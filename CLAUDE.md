@@ -101,9 +101,14 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue.
 - Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
 - Shaders : dans des branches ou boucles divergentes, lire les textures avec `textureLod(..., 0.0)` (dérivées implicites
-  indéfinies → valeurs aléatoires selon le pilote). Les shaders HDR coûteux se terminent par un garde-fou NaN/Inf +
-  plafond : un seul NaN devient un rectangle noir clignotant une fois étalé par le bloom (signalé par Hugo sur le trou
-  noir, non reproduit en headless ; test e2e de non-régression). `half` est un mot réservé en GLSL.
+  indéfinies → valeurs aléatoires selon le pilote). `half` est un mot réservé en GLSL.
+- **Rectangles noirs clignotants** (signalés par Hugo sur le trou noir puis les planètes, jamais reproduits en headless
+  où le GPU neutralise lui-même les NaN) : deux défenses. (1) Une passe `SanitizeShader` après le RenderPass, avant le
+  bloom, pour **tous** les objets : un pixel NaN/Inf devient noir, plafond 1000. Détection par les bits
+  (`floatBitsToUint & 0x7f800000`) car `isnan`/`isinf` peuvent être supprimés par l'optimiseur. (2) `Viewer.capture`
+  rend **hors écran** (composer dédié + cible 8 bits relue par bandes) : redimensionner le canvas affiché provoquait
+  un flash noir à chaque vignette ou export. Pour tester un NaN : `sqrt(u - 1.0)` avec `u = 0` en uniforme
+  (le compilateur simplifie `x / x` en 1).
 - Teinte artistique (étoile, disque du trou noir) : une seule couleur ; blanc = couleur physique, une couleur saturée
   la remplace en gardant la luminance (le couple teinte + force était déroutant : changer la couleur ne faisait rien).
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.

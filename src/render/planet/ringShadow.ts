@@ -32,7 +32,8 @@ float ringShadow() {
   float r = length(vRingWorld + uRingSunDir * t - uRingCenter);
   float u = (r - uRingInner) / (uRingOuter - uRingInner);
   if (u < 0.0 || u > 1.0) return 1.0;
-  return 1.0 - texture2D(uRingMap, vec2(u, 0.5)).a * 0.92;
+  // Niveau explicite : on est dans une branche, les dérivées implicites y sont indéfinies.
+  return 1.0 - textureLod(uRingMap, vec2(u, 0.5), 0.0).a * 0.92;
 }
 `;
 

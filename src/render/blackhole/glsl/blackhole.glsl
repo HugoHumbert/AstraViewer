@@ -167,6 +167,8 @@ void main() {
   }
   vec3 outCol = col + trans * sky;
   // Garde-fou : un NaN ou une valeur énorme serait étalé en rectangles noirs par le bloom.
-  if (any(isnan(outCol)) || any(isinf(outCol))) outCol = vec3(0.0);
+  // Test sur les bits : isnan/isinf peuvent être supprimés par l'optimiseur de certains pilotes.
+  bvec3 bad = equal(floatBitsToUint(outCol) & 0x7f800000u, uvec3(0x7f800000u));
+  if (any(bad)) outCol = vec3(0.0);
   gl_FragColor = vec4(clamp(outCol, 0.0, 1000.0), 1.0);
 }

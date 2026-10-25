@@ -45,7 +45,7 @@ vec3 galaxies(vec3 dir) {
     l.y /= 0.2 + 0.8 * r2.y; // inclinaison du disque
     float rr = length(l);
     if (rr > 4.0) continue;
-    float arms = 0.5 + 0.5 * sin(atan(l.y, l.x) * 2.0 - log(rr + 0.05) * 4.0);
+    float arms = rr < 1e-4 ? 0.5 : 0.5 + 0.5 * sin(atan(l.y, l.x) * 2.0 - log(rr + 0.05) * 4.0); // atan(0, 0) est indéfini
     float disk = exp(-rr * 2.5) * (0.55 + 0.45 * arms);
     float core = exp(-rr * rr * 30.0);
     col += mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.65), core) * (disk * 0.35 + core * 1.5);

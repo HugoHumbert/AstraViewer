@@ -217,3 +217,31 @@ test('trou noir : aucune valeur invalide (NaN/Inf) dans le rendu HDR, caméra pr
   });
   expect(bad).toBe(0);
 });
+
+test('filet de sécurité : NaN, infinis et valeurs aberrantes sont neutralisés avant le bloom', async ({ page }) => {
+  await open(page);
+  const out = await page.evaluate(() =>
+    window.astra.sanitizePixels([NaN, 0.5, Infinity, 1, -Infinity, 2, 3, 1, 5000, -2, 0.25, 1]),
+  );
+  // Pixel invalide → noir opaque ; valeurs valides conservées ; plafond à 1000 ; négatifs ramenés à 0.
+  expect(out.slice(0, 4)).toEqual([0, 0, 0, 1]);
+  expect(out.slice(4, 8)).toEqual([0, 0, 0, 1]);
+  expect(out.slice(8, 12)).toEqual([1000, 0, 0.25, 1]);
+});
+
+test('les captures ne redimensionnent pas le canvas affiché (pas de flash noir)', async ({ page }) => {
+  await open(page);
+  const calls = await page.evaluate(async () => {
+    const r = window.astra.viewer.renderer;
+    const original = r.setSize.bind(r);
+    let n = 0;
+    r.setSize = (...args: unknown[]) => { n++; return original(...(args as [number, number, boolean?])); };
+    const before = [r.domElement.width, r.domElement.height];
+    await window.astra.viewer.capture(256, 256);
+    await window.astra.viewer.capture(1920, 1080, 2);
+    r.setSize = original;
+    return { n, same: before[0] === r.domElement.width && before[1] === r.domElement.height };
+  });
+  expect(calls.n).toBe(0);
+  expect(calls.same).toBe(true);
+});

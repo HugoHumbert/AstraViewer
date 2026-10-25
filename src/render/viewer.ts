@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Sky } from './sky/Sky.ts';
 import { defaults } from '../../shared/spec.ts';
 import { skyboxSpec, type SkyboxParams } from '../../shared/skybox.ts';
@@ -16,6 +17,60 @@ export interface LightSettings {
 
 export type CameraMode = 'orbit' | 'inside';
 
+/**
+ * Filet de sécurité avant le bloom : remplace toute valeur invalide (NaN, infini) et plafonne.
+ * Sans lui, un seul pixel invalide, quel que soit le shader fautif, est étalé par le bloom
+ * en tache ou en rectangle (blanc ou noir selon le pilote).
+ */
+const SanitizeShader = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      // Test sur les bits (exposant à 1 = NaN ou infini) : isnan/isinf peuvent être supprimés
+      // par l'optimiseur de certains pilotes, pas cette comparaison entière.
+      bvec4 bad = equal(floatBitsToUint(c) & 0x7f800000u, uvec4(0x7f800000u));
+      if (any(bad)) c = vec4(0.0, 0.0, 0.0, 1.0); // pixel entier corrompu
+      gl_FragColor = clamp(c, 0.0, 1000.0);
+    }`,
+};
+
+/** Passe le filet de sécurité sur des pixels RGBA flottants donnés (vérification automatique). */
+export function sanitizePixels(renderer: THREE.WebGLRenderer, rgba: Float32Array): Float32Array {
+  const n = rgba.length / 4;
+  const input = new THREE.DataTexture(rgba, n, 1, THREE.RGBAFormat, THREE.FloatType);
+  input.needsUpdate = true;
+  const target = new THREE.WebGLRenderTarget(n, 1, { type: THREE.FloatType, depthBuffer: false });
+  const pass = new ShaderPass(SanitizeShader);
+  const out = new Float32Array(rgba.length);
+  try {
+    pass.render(renderer, target, { texture: input } as unknown as THREE.WebGLRenderTarget, 0, false);
+    renderer.readRenderTargetPixels(target, 0, 0, n, 1, out);
+  } finally {
+    renderer.setRenderTarget(null);
+    input.dispose();
+    target.dispose();
+    pass.dispose();
+  }
+  return out;
+}
+
+const BLOOM = { strength: 0.5, radius: 0.6, threshold: 0.85 };
+
+/** Chaîne de rendu commune à l'affichage et aux captures : scène HDR, nettoyage, bloom. */
+function addScenePasses(composer: EffectComposer, scene: THREE.Scene, camera: THREE.Camera, size: THREE.Vector2) {
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new ShaderPass(SanitizeShader));
+  const bloom = new UnrealBloomPass(size, BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+  composer.addPass(bloom);
+  return bloom;
+}
+
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -27,7 +82,6 @@ export class Viewer {
   readonly sky: Sky;
   private mode: CameraMode = 'orbit';
   private orbitPosition = new THREE.Vector3(0, 0.6, 4.2);
-  private bloom: UnrealBloomPass;
   private timer = new THREE.Timer();
   private tickers: ((dt: number) => void)[] = [];
 
@@ -64,9 +118,7 @@ export class Viewer {
       samples: Math.min(4, this.renderer.capabilities.maxSamples),
     });
     this.composer = new EffectComposer(this.renderer, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.6, 0.85);
-    this.composer.addPass(this.bloom);
+    addScenePasses(this.composer, this.scene, this.camera, new THREE.Vector2(256, 256));
     this.composer.addPass(new OutputPass());
 
     // En vue intérieure (skybox), la molette change le champ de vision.
@@ -169,43 +221,76 @@ export class Viewer {
   }
 
   /**
-   * Rendu hors écran à une résolution donnée (export PNG, vignettes).
-   * Suréchantillonné : rendu à `supersample` fois la taille puis réduit, en plus du MSAA.
+   * Rendu hors écran à une résolution donnée (export PNG, vignettes), suréchantillonné :
+   * rendu à `supersample` fois la taille puis réduit, en plus du MSAA. Le canvas affiché n'est
+   * jamais touché (le redimensionner provoquait un flash noir visible).
    */
   async capture(width: number, height: number, supersample = 2): Promise<Blob> {
-    const max = Math.min(this.renderer.capabilities.maxTextureSize, 16384);
+    const r = this.renderer;
+    const max = Math.min(r.capabilities.maxTextureSize, 16384);
     const factor = Math.max(1, Math.min(supersample, Math.floor(max / Math.max(width, height))));
     const rw = width * factor;
     const rh = height * factor;
-    const ratio = this.renderer.getPixelRatio();
-    this.renderer.setAnimationLoop(null);
+    const aspect = this.camera.aspect;
+    const ratio = r.getPixelRatio();
+
+    const composer = new EffectComposer(
+      r,
+      new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: Math.min(4, r.capabilities.maxSamples) }),
+    );
+    composer.renderToScreen = false;
+    composer.setPixelRatio(1);
+    composer.setSize(rw, rh);
+    const bloom = addScenePasses(composer, this.scene, this.camera, new THREE.Vector2(rw, rh));
+    const output = new OutputPass();
+    const ldr = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.UnsignedByteType, depthBuffer: false });
+
     try {
-      this.renderer.setPixelRatio(1);
-      this.renderer.setSize(rw, rh, false);
-      this.composer.setPixelRatio(1);
-      this.composer.setSize(rw, rh);
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
       // Étoiles dimensionnées pour l'image finale, pas pour le rendu suréchantillonné.
       this.sky.position.copy(this.camera.position);
       this.updatePixelAngle(height);
-      this.composer.render();
-      // Copie immédiate, avant que le navigateur n'efface le tampon WebGL.
-      const out = document.createElement('canvas');
-      out.width = width;
-      out.height = height;
-      const ctx = out.getContext('2d')!;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(this.renderer.domElement, 0, 0, rw, rh, 0, 0, width, height);
+      composer.render();
+      // Tonemapping et sRGB vers une cible 8 bits, relue ensuite par bandes.
+      output.render(r, ldr, composer.readBuffer, 0, false);
+
+      const full = document.createElement('canvas');
+      full.width = rw;
+      full.height = rh;
+      const fctx = full.getContext('2d')!;
+      const img = fctx.createImageData(rw, rh);
+      const rows = 512;
+      const strip = new Uint8Array(rw * rows * 4);
+      const row = rw * 4;
+      for (let y = 0; y < rh; y += rows) {
+        const n = Math.min(rows, rh - y);
+        r.readRenderTargetPixels(ldr, 0, y, rw, n, strip);
+        for (let i = 0; i < n; i++) img.data.set(strip.subarray(i * row, (i + 1) * row), (rh - 1 - (y + i)) * row);
+      }
+      fctx.putImageData(img, 0, 0);
+
+      let canvas = full;
+      if (factor > 1) {
+        canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(full, 0, 0, width, height);
+      }
       return await new Promise<Blob>((resolve, reject) =>
-        out.toBlob((b) => (b ? resolve(b) : reject(new Error('Capture impossible'))), 'image/png'),
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Capture impossible'))), 'image/png'),
       );
     } finally {
-      this.renderer.setPixelRatio(ratio);
-      this.composer.setPixelRatio(ratio);
-      this.resize();
-      this.renderer.setAnimationLoop(() => this.frame());
+      this.camera.aspect = aspect;
+      this.camera.updateProjectionMatrix();
+      this.updatePixelAngle(this.container.clientHeight * ratio);
+      bloom.dispose();
+      output.dispose();
+      ldr.dispose();
+      composer.dispose();
     }
   }
 }

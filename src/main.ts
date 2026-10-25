@@ -2,7 +2,7 @@ import { defaults, sanitize, type Params } from '../shared/spec.ts';
 import { skyboxSpec, type SkyboxParams } from '../shared/skybox.ts';
 import type { LibraryEntry, LlmStatus } from '../shared/registry.ts';
 import { api } from './api.ts';
-import { Viewer, type LightSettings } from './render/viewer.ts';
+import { Viewer, sanitizePixels, type LightSettings } from './render/viewer.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { download, fileName } from './export/planet.ts';
 import type { Editor } from './editors/types.ts';
@@ -542,5 +542,6 @@ Object.assign(window, {
     get planet() { return planetEditor.planet; },
     setParams: (p: Params) => setObject(state().id, state().name, p, true),
     switchEditor,
+    sanitizePixels: (values: number[]) => Array.from(sanitizePixels(viewer.renderer, new Float32Array(values))),
   },
 });

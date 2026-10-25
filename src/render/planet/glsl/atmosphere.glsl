@@ -66,7 +66,7 @@ void main() {
     float lit = along > 0.0 ? 1.0 : smoothstep(0.97, 1.03, axisDist);
     if (lit <= 0.0) continue;
 
-    float tl = raySphere(p, uSunDir, atm).y;
+    float tl = max(raySphere(p, uSunDir, atm).y, 0.0);
     float dl = tl / float(LIGHT_STEPS);
     float odLight = 0.0;
     for (int j = 0; j < LIGHT_STEPS; j++) {
