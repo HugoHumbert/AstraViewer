@@ -1,4 +1,5 @@
 import type { Field, ObjectSpec, Params, Value } from '../../shared/spec.ts';
+import { specLabel, t } from '../i18n/index.ts';
 
 export type ChangeKind = 'input' | 'commit';
 
@@ -23,12 +24,17 @@ export class ControlsPanel {
     this.render();
   }
 
+  /** Reconstruit les contrôles (après un changement de langue). */
+  refresh() {
+    if (this.params) this.render();
+  }
+
   private render() {
     this.el.replaceChildren();
-    this.el.append(this.section('__root', 'Général', this.spec.root, null));
+    this.el.append(this.section('__root', t('controls.general'), this.spec.root, null));
     for (const g of this.spec.groups) {
       if (g.visibleIf && !g.visibleIf(this.params)) continue;
-      this.el.append(this.section(g.key, g.label, g.fields, g.key));
+      this.el.append(this.section(g.key, specLabel(`${this.spec.type}.${g.key}`, g.label), g.fields, g.key));
     }
   }
 
@@ -61,7 +67,8 @@ export class ControlsPanel {
     row.title = f.doc;
     const name = document.createElement('span');
     name.className = 'row-label';
-    name.textContent = f.label;
+    const path = groupKey ? `${this.spec.type}.${groupKey}.${f.key}` : `${this.spec.type}.${f.key}`;
+    name.textContent = specLabel(path, f.label);
     row.append(name);
     const value = this.get(f, groupKey);
 
@@ -92,7 +99,7 @@ export class ControlsPanel {
         const dice = document.createElement('button');
         dice.type = 'button';
         dice.className = 'icon';
-        dice.title = 'Graine aléatoire';
+        dice.title = t('controls.randomSeed');
         dice.textContent = '⚄';
         dice.addEventListener('click', (e) => {
           e.preventDefault();
@@ -117,7 +124,7 @@ export class ControlsPanel {
       row.append(input);
     } else {
       const select = document.createElement('select');
-      for (const o of f.options) select.add(new Option(o.label, o.value, false, o.value === value));
+      for (const o of f.options) select.add(new Option(specLabel(`${path}.${o.value}`, o.label), o.value, false, o.value === value));
       select.addEventListener('change', () => this.setValue(f, groupKey, select.value, 'commit'));
       row.append(select);
     }

@@ -19,7 +19,9 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 
 ## Façon de travailler (préférences d'Hugo)
 
-- Échanges en français ; interface et commentaires du code en français.
+- Échanges en français ; commentaires du code en français.
+- **Interface multilingue** (français, anglais ; d'autres langues à venir) : aucun texte d'interface en dur, tout passe
+  par `t('clé')` (voir « Langues »). Langue par défaut = celle du système, sinon l'anglais.
 - **Tester souvent et ajouter des tests régulièrement** : tests unitaires pour la logique, tests de bout en bout pour
   l'application. Vérifier aussi le rendu visuellement (captures avec Playwright) avant d'annoncer qu'un rendu est bon.
 - Dépôt : https://github.com/HugoHumbert/AstraViewer (branche `main`). Avant chaque push : vérifier qu'aucun secret ne
@@ -50,6 +52,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false`).
 - `src/editors/` : un éditeur par type (`Editor` dans `types.ts`) : rendu, exports, textes d'UI. `main.ts` est générique
   (un état par type, onglets, bibliothèque, prompt, exports).
+- `src/i18n/` : langues. `fr.ts` est la source des textes (le type `MessageKey` en dérive), `en.ts` doit avoir toutes les
+  clés (vérifié par TypeScript). Les libellés des paramètres restent en français dans `shared/*.ts` et sont traduits
+  dans `spec.<langue>.ts` par chemin (`planet.terrain.size`). Pour une nouvelle langue : `xx.ts` + `spec.xx.ts`, l'inscrire
+  dans `locales` ; `tests/i18n.test.ts` signale tout manque. Dans le HTML : `data-i18n`, `data-i18n-title`,
+  `data-i18n-aria`. Les `doc` des paramètres (lus par l'IA) restent en anglais.
 - `src/render/viewer.ts` : renderer, caméra (`orbit` pour les objets, `inside` pour les skyboxes), post-traitement.
 - `src/render/planet/` : shaders précalculés en textures équirectangulaires (`bake.ts`), atmosphère par diffusion
   Rayleigh/Mie (lancer de rayons), anneaux et ombre analytique des anneaux (`ringShadow.ts`).
@@ -77,7 +84,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Convention UV : celle de `SphereGeometry` (voir `dirFromUv`). Relecture WebGL de bas en haut, d'où les retournements.
 - GLB : l'atmosphère n'est pas exportable comme géométrie ; ses paramètres vont dans les extras glTF
   (`astraviewer.atmosphere`). Import Blender/Unreal pas encore vérifié par Hugo (surveiller le canal vert des normales).
+- Import : bouton « Importer » ou glisser-déposer d'une fiche exportée (`{ type, name, version, params }`) ; l'objet
+  arrive non enregistré dans l'onglet de son type, validé par `sanitize`.
+- Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
+  remplace par un vrai nom.
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.
+  Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue.
 - Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 

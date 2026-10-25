@@ -120,3 +120,40 @@ test('mise en page mobile : le bouton Modifier est visible', async ({ browser })
   await expect(page.locator('#edit')).toBeVisible();
   await page.close();
 });
+
+test('la langue suit le système et peut être changée', async ({ browser }) => {
+  const page = await browser.newPage({ locale: 'en-US' });
+  await open(page);
+  await expect(page.locator('#save')).toHaveText('Save');
+  await expect(page.locator('#name')).toHaveValue('New planet');
+  await page.click('.tabs button[data-tab="manual"]');
+  await expect(page.locator('.controls summary').nth(1)).toHaveText('Terrain');
+  await page.selectOption('#language', 'fr');
+  await expect(page.locator('#save')).toHaveText('Enregistrer');
+  await expect(page.locator('#name')).toHaveValue('Nouvelle planète');
+  await expect(page.locator('.controls summary').nth(1)).toHaveText('Relief');
+  await page.reload();
+  await page.waitForFunction(() => window.astra?.state);
+  await expect(page.locator('#save')).toHaveText('Enregistrer');
+  await page.close();
+});
+
+test('import d’une fiche JSON exportée : bascule sur le bon type', async ({ page }) => {
+  await open(page);
+  const sheet = { type: 'star', name: 'Bételgeuse', version: 1, params: { temperature: 3500, radiusSolar: 800 } };
+  await page.setInputFiles('#import-file', { name: 'betelgeuse.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sheet)) });
+  await expect(page.locator('.modes button[data-type="star"]')).toHaveClass(/active/);
+  await expect(page.locator('#name')).toHaveValue('Bételgeuse');
+  expect(await page.evaluate(() => window.astra.state.params.temperature)).toBe(3500);
+  await page.setInputFiles('#import-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('pas du json') });
+  await expect(page.locator('#toast')).toContainText('Import impossible');
+});
+
+test('le choix du fond est visible pour les planètes et les étoiles, pas pour les skyboxes', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#background')).toBeVisible();
+  await page.click('.modes button[data-type="star"]');
+  await expect(page.locator('#background')).toBeVisible();
+  await page.click('.modes button[data-type="skybox"]');
+  await expect(page.locator('#background')).toBeHidden();
+});

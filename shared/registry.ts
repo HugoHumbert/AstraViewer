@@ -41,6 +41,8 @@ export interface GenerateRequest {
   model: string;
   /** Tirer une nouvelle graine (premier prompt sur une planète vierge). */
   randomizeSeed?: boolean;
+  /** Le nom actuel est le nom par défaut : l'IA doit en inventer un. */
+  nameIsPlaceholder?: boolean;
 }
 
 export interface GenerateResponse {

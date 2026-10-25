@@ -2,7 +2,8 @@ import { zipSync } from 'fflate';
 import { skyboxSpec, type SkyboxParams } from '../../shared/skybox.ts';
 import type { Params } from '../../shared/spec.ts';
 import { fileName } from '../export/planet.ts';
-import type { Editor, EditorContext, ExportOption } from './types.ts';
+import { editorTexts, type Editor, type EditorContext, type ExportOption } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 const FACES = ['px', 'nx', 'py', 'ny', 'pz', 'nz'];
 
@@ -12,14 +13,18 @@ const canvasToPng = (canvas: HTMLCanvasElement) =>
 export class SkyboxEditor implements Editor {
   readonly type = 'skybox';
   readonly spec = skyboxSpec;
-  readonly texts = {
-    tab: 'Skyboxes',
-    newName: 'Nouvelle skybox',
-    newButton: '+ Nouvelle skybox',
-    empty: 'Aucune skybox enregistrée.',
-    placeholder: 'Une nébuleuse rouge et dorée traversée de poussière sombre, près du cœur lumineux de la galaxie…',
-  };
-  readonly exports: ExportOption[];
+  get texts() {
+    return editorTexts('skybox');
+  }
+  get exports(): ExportOption[] {
+    const k = this.hdrWidth / 1024;
+    return [
+      { id: 'hdr', label: t('export.hdr', { k }) },
+      { id: 'png-pano', label: t('export.pngPano', { k }) },
+      { id: 'cube', label: t('export.cube') },
+      { id: 'png-view', label: t('export.view') },
+    ];
+  }
   readonly usesBackground = false;
 
   private params: SkyboxParams | null = null;
@@ -29,13 +34,6 @@ export class SkyboxEditor implements Editor {
   constructor(private ctx: EditorContext) {
     this.previewWidth = ctx.mobile ? 1024 : 4096;
     this.hdrWidth = ctx.mobile ? 4096 : 8192;
-    const k = this.hdrWidth / 1024;
-    this.exports = [
-      { id: 'hdr', label: `Panorama HDR ${k}K (.hdr) — Blender, Unreal` },
-      { id: 'png-pano', label: `Panorama PNG ${k}K` },
-      { id: 'cube', label: 'Cubemap PNG 6 × 2048 (.zip)' },
-      { id: 'png-view', label: 'Image de la vue 1920×1080' },
-    ];
   }
 
   activate() {

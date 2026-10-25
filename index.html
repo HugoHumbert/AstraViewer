@@ -9,23 +9,27 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- Textes : data-i18n (contenu), data-i18n-title (infobulle), data-i18n-aria (libellé accessible). -->
     <header class="topbar">
       <div class="brand">Astra<span>Viewer</span></div>
       <nav class="modes">
-        <button data-type="planet" class="active">Planètes</button>
-        <button data-type="star">Étoiles</button>
-        <button disabled title="Bientôt">Trous noirs</button>
-        <button data-type="skybox">Skyboxes</button>
-        <button disabled title="Bientôt">Vues</button>
+        <button data-type="planet" class="active" data-i18n="mode.planet"></button>
+        <button data-type="star" data-i18n="mode.star"></button>
+        <button disabled data-i18n="mode.blackhole" data-i18n-title="mode.soon"></button>
+        <button data-type="skybox" data-i18n="mode.skybox"></button>
+        <button disabled data-i18n="mode.views" data-i18n-title="mode.soon"></button>
       </nav>
       <div class="doc">
-        <input id="name" aria-label="Nom de l'objet" spellcheck="false" />
-        <span id="dirty" title="Modifications non enregistrées">●</span>
-        <button id="save" class="primary">Enregistrer</button>
+        <input id="name" data-i18n-aria="header.nameLabel" spellcheck="false" />
+        <span id="dirty" data-i18n-title="header.unsaved">●</span>
+        <button id="save" class="primary" data-i18n="header.save"></button>
+        <button id="import-btn" data-i18n="header.import" data-i18n-title="header.importTitle"></button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden />
         <div class="menu">
-          <button id="export-btn">Exporter ▾</button>
+          <button id="export-btn" data-i18n="header.export"></button>
           <div class="menu-items" id="export-menu" hidden></div>
         </div>
+        <select id="language" data-i18n-aria="header.language" data-i18n-title="header.language"></select>
       </div>
     </header>
 
@@ -37,27 +41,28 @@
 
       <section class="stage">
         <div id="viewport"></div>
+        <label class="bg-picker" id="background-row"><span data-i18n="stage.background"></span> <select id="background"></select></label>
         <details class="light">
-          <summary>Lumière</summary>
-          <label id="background-row">Fond <select id="background"></select></label>
-          <label>Direction <input id="light-az" type="range" min="-180" max="180" step="1" /></label>
-          <label>Hauteur <input id="light-el" type="range" min="-60" max="60" step="1" /></label>
-          <label>Exposition <input id="light-exp" type="range" min="0.2" max="3" step="0.01" /></label>
+          <summary data-i18n="stage.light"></summary>
+          <label><span data-i18n="stage.direction"></span> <input id="light-az" type="range" min="-180" max="180" step="1" /></label>
+          <label><span data-i18n="stage.height"></span> <input id="light-el" type="range" min="-60" max="60" step="1" /></label>
+          <label><span data-i18n="stage.exposure"></span> <input id="light-exp" type="range" min="0.2" max="3" step="0.01" /></label>
         </details>
+        <div id="drop-hint" hidden><span data-i18n="stage.drop"></span></div>
         <div id="busy" hidden><div class="spinner"></div><span id="busy-text"></span></div>
       </section>
 
       <aside class="panel">
         <div class="tabs">
-          <button data-tab="prompt" class="active">Prompt</button>
-          <button data-tab="manual">Réglages</button>
+          <button data-tab="prompt" class="active" data-i18n="panel.prompt"></button>
+          <button data-tab="manual" data-i18n="panel.manual"></button>
         </div>
         <div class="tab" data-tab="prompt">
           <textarea id="prompt" rows="5"></textarea>
           <div class="prompt-actions">
-            <button id="edit" class="primary" title="Modifier la planète affichée selon le texte (Ctrl+Entrée)">Modifier</button>
+            <button id="edit" class="primary" data-i18n="panel.edit" data-i18n-title="panel.editTitle"></button>
           </div>
-          <label class="model">Modèle <select id="model"></select></label>
+          <label class="model"><span data-i18n="panel.model"></span> <select id="model"></select></label>
           <p id="llm-status" class="hint"></p>
           <ol id="history"></ol>
         </div>

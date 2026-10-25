@@ -1,0 +1,82 @@
+// Textes de l'interface en français (langue source).
+// Les libellés des paramètres viennent directement des spécifications (shared/*.ts).
+export const fr = {
+  'mode.planet': 'Planètes',
+  'mode.star': 'Étoiles',
+  'mode.blackhole': 'Trous noirs',
+  'mode.skybox': 'Skyboxes',
+  'mode.views': 'Vues',
+  'mode.soon': 'Bientôt',
+
+  'header.nameLabel': "Nom de l'objet",
+  'header.unsaved': 'Modifications non enregistrées',
+  'header.save': 'Enregistrer',
+  'header.import': 'Importer',
+  'header.importTitle': 'Importer une fiche JSON exportée (ou la déposer sur la vue)',
+  'header.export': 'Exporter ▾',
+  'header.language': 'Langue',
+
+  'stage.background': 'Fond',
+  'stage.defaultSky': 'Ciel par défaut',
+  'stage.light': 'Lumière',
+  'stage.direction': 'Direction',
+  'stage.height': 'Hauteur',
+  'stage.exposure': 'Exposition',
+  'stage.drop': 'Déposer la fiche JSON pour l’importer',
+
+  'panel.prompt': 'Prompt',
+  'panel.manual': 'Réglages',
+  'panel.edit': 'Modifier',
+  'panel.editTitle': "Modifier l'objet affiché selon le texte (Ctrl+Entrée)",
+  'panel.model': 'Modèle',
+  'panel.emptyPrompt': 'Décris ce que tu veux dans le champ de texte.',
+  'panel.noModel': 'Aucun modèle disponible.',
+  'panel.noModelDetail': 'aucun modèle',
+  'panel.editing': 'Modification avec {model}…',
+  'panel.result': '→ {name} ({secs} s)',
+
+  'controls.general': 'Général',
+  'controls.randomSeed': 'Graine aléatoire',
+
+  'library.delete': 'Supprimer',
+  'library.confirmDelete': 'Supprimer « {name} » ?',
+  'library.unavailable': 'Bibliothèque indisponible : {error}',
+  'library.saved': '« {name} » enregistré',
+  'library.saveFailed': "Échec de l'enregistrement : {error}",
+  'library.untitled': 'Sans nom',
+
+  'confirm.discard': 'Les modifications non enregistrées seront perdues. Continuer ?',
+
+  'export.json': 'Fiche de paramètres (JSON)',
+  'export.failed': "Échec de l'export : {error}",
+  'export.png1080': 'Image PNG 1920×1080',
+  'export.png4k': 'Image PNG 3840×2160',
+  'export.glbTextures': 'Modèle GLB, textures {k}K',
+  'export.glbEmissive': 'Modèle GLB, texture émissive 4K',
+  'export.hdr': 'Panorama HDR {k}K (.hdr) — Blender, Unreal',
+  'export.pngPano': 'Panorama PNG {k}K',
+  'export.cube': 'Cubemap PNG 6 × 2048 (.zip)',
+  'export.view': 'Image de la vue 1920×1080',
+
+  'import.done': '« {name} » importé — pense à l’enregistrer',
+  'import.failed': 'Import impossible : {error}',
+  'import.notJson': 'le fichier n’est pas un JSON valide',
+  'import.unknownType': 'type d’objet inconnu « {type} »',
+  'import.noParams': 'aucun paramètre trouvé',
+  'import.newer': 'fiche créée par une version plus récente : certains réglages peuvent être ignorés',
+
+  'editor.planet.newName': 'Nouvelle planète',
+  'editor.planet.newButton': '+ Nouvelle planète',
+  'editor.planet.empty': 'Aucune planète enregistrée.',
+  'editor.planet.placeholder': 'Une géante gazeuse violette aux bandes turbulentes, avec de fins anneaux glacés…',
+  'editor.star.newName': 'Nouvelle étoile',
+  'editor.star.newButton': '+ Nouvelle étoile',
+  'editor.star.empty': 'Aucune étoile enregistrée.',
+  'editor.star.placeholder': 'Une géante bleue furieuse, couverte de taches, avec une couronne immense et des aigrettes…',
+  'editor.skybox.newName': 'Nouvelle skybox',
+  'editor.skybox.newButton': '+ Nouvelle skybox',
+  'editor.skybox.empty': 'Aucune skybox enregistrée.',
+  'editor.skybox.placeholder': 'Une nébuleuse rouge et dorée traversée de poussière sombre, près du cœur lumineux de la galaxie…',
+};
+
+export type MessageKey = keyof typeof fr;

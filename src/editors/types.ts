@@ -1,11 +1,22 @@
 import type { ObjectSpec, Params } from '../../shared/spec.ts';
 import type { Viewer } from '../render/viewer.ts';
 import type { SkyboxParams } from '../../shared/skybox.ts';
+import { t } from '../i18n/index.ts';
 
 export interface ExportOption {
   id: string;
   label: string;
   desktopOnly?: boolean;
+}
+
+/** Textes d'un éditeur, lus dans les fichiers de langue (`editor.<type>.*`). */
+export function editorTexts(type: 'planet' | 'star' | 'skybox') {
+  return {
+    newName: t(`editor.${type}.newName`),
+    newButton: t(`editor.${type}.newButton`),
+    empty: t(`editor.${type}.empty`),
+    placeholder: t(`editor.${type}.placeholder`),
+  };
 }
 
 export interface EditorContext {
@@ -21,7 +32,8 @@ export interface EditorContext {
 export interface Editor {
   readonly type: string;
   readonly spec: ObjectSpec;
-  readonly texts: { tab: string; newName: string; newButton: string; empty: string; placeholder: string };
+  /** Textes d'interface dans la langue courante. */
+  readonly texts: { newName: string; newButton: string; empty: string; placeholder: string };
   readonly exports: ExportOption[];
   /** L'objet s'affiche devant la skybox de fond choisie dans le panneau Lumière. */
   readonly usesBackground: boolean;

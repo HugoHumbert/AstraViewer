@@ -9,6 +9,7 @@ import type { Editor } from './editors/types.ts';
 import { PlanetEditor } from './editors/planet.ts';
 import { SkyboxEditor } from './editors/skybox.ts';
 import { StarEditor } from './editors/star.ts';
+import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const mobile = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
@@ -21,6 +22,8 @@ const storage = {
     try { localStorage.setItem(key, value); } catch { /* stockage indisponible */ }
   },
 };
+
+setLocale(detectLocale(), false);
 
 // ---------------------------------------------------------------- rendu et éditeurs
 
@@ -152,7 +155,7 @@ async function busy<T>(text: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const confirmDiscard = () => !state().dirty || confirm('Les modifications non enregistrées seront perdues. Continuer ?');
+const confirmDiscard = () => !state().dirty || confirm(t('confirm.discard'));
 
 // ---------------------------------------------------------------- changement de type d'objet
 
@@ -188,7 +191,7 @@ async function refreshLibrary() {
   try {
     library = await api.list(type);
   } catch (e) {
-    toast(`Bibliothèque indisponible : ${(e as Error).message}`, true);
+    toast(t('library.unavailable', { error: (e as Error).message }), true);
   }
   if (type !== editor.type) return; // l'utilisateur a changé d'onglet entre-temps
   const list = $('#library-list');
@@ -201,10 +204,10 @@ async function refreshLibrary() {
     li.dataset.id = entry.id;
     const img = entry.thumb ? Object.assign(document.createElement('img'), { src: entry.thumb, alt: '' }) : Object.assign(document.createElement('div'), { className: 'noimg' });
     const name = Object.assign(document.createElement('span'), { className: 'lib-name', textContent: entry.name, title: entry.name });
-    const del = Object.assign(document.createElement('button'), { className: 'del', textContent: '×', title: 'Supprimer' });
+    const del = Object.assign(document.createElement('button'), { className: 'del', textContent: '×', title: t('library.delete') });
     del.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (!confirm(`Supprimer « ${entry.name} » ?`)) return;
+      if (!confirm(t('library.confirmDelete', { name: entry.name }))) return;
       await api.remove(type, entry.id);
       if (states[type].id === entry.id) states[type].id = null;
       refreshLibrary();
@@ -245,18 +248,18 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 async function save() {
   const s = state();
   const type = editor.type;
-  const name = s.name.trim() || 'Sans nom';
+  const name = s.name.trim() || t('library.untitled');
   const id = s.id ?? `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`;
   try {
     const thumbnail = await blobToDataUrl(await viewer.capture(256, 256));
     await api.save(type, id, { name, params: s.params, thumbnail });
     s.id = id;
     markDirty(false);
-    toast(`« ${name} » enregistrée`);
+    toast(t('library.saved', { name }));
     refreshLibrary();
     if (type === 'skybox') refreshBackgrounds();
   } catch (e) {
-    toast(`Échec de l'enregistrement : ${(e as Error).message}`, true);
+    toast(t('library.saveFailed', { error: (e as Error).message }), true);
   }
 }
 
@@ -289,7 +292,7 @@ async function refreshBackgrounds() {
     skies = await api.list('skybox');
   } catch { /* fond par défaut seulement */ }
   const current = storage.get(BACKGROUND_KEY) ?? '';
-  backgroundSelect.replaceChildren(new Option('Ciel par défaut', ''));
+  backgroundSelect.replaceChildren(new Option(t('stage.defaultSky'), ''));
   for (const s of skies) backgroundSelect.add(new Option(s.name, s.id, false, s.id === current));
   if (current && !skies.some((s) => s.id === current)) storage.set(BACKGROUND_KEY, '');
 }
@@ -320,7 +323,7 @@ document.addEventListener('click', () => (exportMenu.hidden = true));
 
 function buildExportMenu() {
   exportMenu.replaceChildren();
-  for (const o of [...editor.exports, { id: 'json', label: 'Fiche de paramètres (JSON)', desktopOnly: false }]) {
+  for (const o of [...editor.exports, { id: 'json', label: t('export.json'), desktopOnly: false }]) {
     if (o.desktopOnly && mobile) continue;
     const btn = Object.assign(document.createElement('button'), { textContent: o.label });
     btn.dataset.export = o.id;
@@ -340,7 +343,7 @@ async function runExport(id: string, label: string) {
     const { blob, filename } = await busy(`${label}…`, () => editor.export(id, s.name, s.params));
     download(blob, filename);
   } catch (e) {
-    toast(`Échec de l'export : ${(e as Error).message}`, true);
+    toast(t('export.failed', { error: (e as Error).message }), true);
   }
 }
 
@@ -371,7 +374,7 @@ async function refreshLlm() {
   const available = llm.providers.some((p) => p.available);
   $('#llm-status').textContent = available
     ? ''
-    : `Aucun modèle disponible. ${llm.providers.map((p) => `${p.label} : ${p.error ?? 'aucun modèle'}`).join(' · ')}`;
+    : `${t('panel.noModel')} ${llm.providers.map((p) => `${p.label} : ${p.error ?? t('panel.noModelDetail')}`).join(' · ')}`;
   $<HTMLButtonElement>('#edit').disabled = !available;
 }
 modelSelect.addEventListener('change', () => storage.set(MODEL_KEY, modelSelect.value));
@@ -389,14 +392,14 @@ function renderHistory() {
 
 async function runPrompt() {
   const prompt = $<HTMLTextAreaElement>('#prompt').value.trim();
-  if (!prompt) return toast('Décris ce que tu veux dans le champ de texte.', true);
+  if (!prompt) return toast(t('panel.emptyPrompt'), true);
   const [provider, ...rest] = modelSelect.value.split(':');
   const model = rest.join(':');
   const type = editor.type;
   const s = state();
   const t0 = performance.now();
   try {
-    const res = await busy(`Modification avec ${model}…`, () =>
+    const res = await busy(t('panel.editing', { model }), () =>
       api.generate({
         type,
         prompt,
@@ -404,10 +407,11 @@ async function runPrompt() {
         model,
         current: { name: s.name, params: s.params },
         randomizeSeed: s.id === null && !s.dirty,
+        nameIsPlaceholder: s.name === editors[type].texts.newName,
       }),
     );
     const secs = ((performance.now() - t0) / 1000).toFixed(0);
-    s.history.push({ prompt, result: `→ ${res.name} (${secs} s)`, error: false });
+    s.history.push({ prompt, result: t('panel.result', { name: res.name, secs }), error: false });
     if (type === editor.type) {
       setObject(s.id, res.name, res.params as Params, true);
       renderHistory();
@@ -424,8 +428,94 @@ $<HTMLTextAreaElement>('#prompt').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runPrompt();
 });
 
+// ---------------------------------------------------------------- import d'une fiche JSON
+
+const importInput = $<HTMLInputElement>('#import-file');
+$('#import-btn').addEventListener('click', () => importInput.click());
+importInput.addEventListener('change', () => {
+  const file = importInput.files?.[0];
+  importInput.value = '';
+  if (file) importFile(file);
+});
+
+/** Charge une fiche exportée ({ type, name, version, params }) comme nouvel objet non enregistré. */
+async function importFile(file: File) {
+  try {
+    let data: { type?: unknown; name?: unknown; version?: unknown; params?: unknown };
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      throw new Error(t('import.notJson'));
+    }
+    const type = typeof data.type === 'string' ? data.type : editor.type;
+    if (!editors[type]) throw new Error(t('import.unknownType', { type: String(data.type) }));
+    if (!data.params || typeof data.params !== 'object') throw new Error(t('import.noParams'));
+    if (type !== editor.type) switchEditor(type);
+    if (!confirmDiscard()) return;
+    const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 80) : file.name.replace(/\.json$/i, '');
+    state().history = [];
+    renderHistory();
+    setObject(null, name, data.params as Params, true);
+    toast(t('import.done', { name }));
+    if (typeof data.version === 'number' && data.version > editor.spec.version) toast(t('import.newer'), true);
+  } catch (e) {
+    toast(t('import.failed', { error: (e as Error).message }), true);
+  }
+}
+
+// Glisser-déposer une fiche sur la vue.
+const stage = $('.stage');
+const dropHint = $('#drop-hint');
+const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
+stage.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dropHint.hidden = false;
+});
+stage.addEventListener('dragleave', (e) => {
+  if (!stage.contains(e.relatedTarget as Node)) dropHint.hidden = true;
+});
+stage.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dropHint.hidden = true;
+  const file = e.dataTransfer!.files[0];
+  if (file) importFile(file);
+});
+
+// ---------------------------------------------------------------- langue
+
+function applyStaticTexts() {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-i18n]')) el.textContent = t(el.dataset.i18n as MessageKey);
+  for (const el of document.querySelectorAll<HTMLElement>('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle as MessageKey);
+  for (const el of document.querySelectorAll<HTMLElement>('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria as MessageKey));
+}
+
+const languageSelect = $<HTMLSelectElement>('#language');
+for (const [code, def] of Object.entries(locales)) languageSelect.add(new Option(def.name, code, false, code === getLocale()));
+languageSelect.addEventListener('change', () => {
+  // Les objets encore nommés par défaut prennent le nom par défaut de la nouvelle langue.
+  const oldNames = Object.fromEntries(Object.values(editors).map((e) => [e.type, e.texts.newName]));
+  setLocale(languageSelect.value as Locale);
+  for (const e of Object.values(editors)) {
+    const s = states[e.type];
+    if (s.name === oldNames[e.type]) s.name = e.texts.newName;
+  }
+  nameInput.value = state().name;
+});
+
+onLocaleChange(() => {
+  applyStaticTexts();
+  showEditorUi();
+  for (const p of Object.values(panels)) p.refresh();
+  refreshLibrary();
+  refreshBackgrounds();
+  refreshLlm();
+});
+
 // ---------------------------------------------------------------- démarrage
 
+applyStaticTexts();
 showEditorUi();
 editor.activate();
 setObject(null, state().name, state().params, false);

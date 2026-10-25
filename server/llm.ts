@@ -53,7 +53,7 @@ ${JSON.stringify(req.current.params)}
 
 Modify it according to this request. The request may describe a completely different planet: then change whatever is needed, including the kind.
 For small adjustments, keep every other parameter unchanged.
-Keep the name unless asked to rename it or unless it is a generic placeholder like "Nouvelle planète", "Nouvelle étoile" or "Nouvelle skybox", in which case give it an evocative name matching the result.
+${req.nameIsPlaceholder ? 'The current name is a placeholder: give the object an evocative name matching the result, in the language of the request.' : 'Keep the name unless asked to rename it.'}
 Request: ${req.prompt}`;
 }
 

@@ -11,6 +11,7 @@ export default defineConfig({
     baseURL: 'http://localhost:5173',
     channel: 'msedge',
     viewport: { width: 1400, height: 850 },
+    locale: 'fr-FR',
     launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11'] },
   },
   webServer: {

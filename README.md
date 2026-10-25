@@ -24,6 +24,15 @@ npm run check      # TypeScript + tout
 L'IA passe par Ollama (`OLLAMA_URL`, par défaut http://localhost:11434 ; modèle par défaut
 `OLLAMA_MODEL=qwen3:14b`). Le modèle se choisit dans l'onglet Prompt.
 
+## Langues
+
+Interface en français et en anglais (langue du système par défaut, sélecteur en haut à droite).
+Ajouter une langue : voir [src/i18n/index.ts](src/i18n/index.ts).
+
+## Import
+
+Une fiche JSON exportée se réimporte avec le bouton « Importer » ou en la déposant sur la vue.
+
 ## Principe
 
 Un objet est une **fiche de paramètres**. Le schéma de chaque type ([shared/planet.ts](shared/planet.ts))

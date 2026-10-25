@@ -4,23 +4,22 @@ import { starSpec, type StarParams } from '../../shared/star.ts';
 import type { Params } from '../../shared/spec.ts';
 import { StarObject, starColor } from '../render/star/StarObject.ts';
 import { fileName } from '../export/planet.ts';
-import type { Editor, EditorContext, ExportOption } from './types.ts';
+import { editorTexts, type Editor, type EditorContext, type ExportOption } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 export class StarEditor implements Editor {
   readonly type = 'star';
   readonly spec = starSpec;
-  readonly texts = {
-    tab: 'Étoiles',
-    newName: 'Nouvelle étoile',
-    newButton: '+ Nouvelle étoile',
-    empty: 'Aucune étoile enregistrée.',
-    placeholder: 'Une géante bleue furieuse, couverte de taches, avec une couronne immense et des aigrettes…',
-  };
-  readonly exports: ExportOption[] = [
-    { id: 'png-1080', label: 'Image PNG 1920×1080' },
-    { id: 'png-4k', label: 'Image PNG 3840×2160' },
-    { id: 'glb-4k', label: 'Modèle GLB, texture émissive 4K' },
-  ];
+  get texts() {
+    return editorTexts('star');
+  }
+  get exports(): ExportOption[] {
+    return [
+      { id: 'png-1080', label: t('export.png1080') },
+      { id: 'png-4k', label: t('export.png4k') },
+      { id: 'glb-4k', label: t('export.glbEmissive') },
+    ];
+  }
   readonly usesBackground = true;
 
   readonly star: StarObject;

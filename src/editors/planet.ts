@@ -2,24 +2,23 @@ import { planetSpec, type PlanetParams } from '../../shared/planet.ts';
 import type { Params } from '../../shared/spec.ts';
 import { PlanetObject } from '../render/planet/PlanetObject.ts';
 import { exportPlanetGlb, fileName } from '../export/planet.ts';
-import type { Editor, EditorContext } from './types.ts';
+import { editorTexts, type Editor, type EditorContext, type ExportOption } from './types.ts';
+import { t } from '../i18n/index.ts';
 
 export class PlanetEditor implements Editor {
   readonly type = 'planet';
   readonly spec = planetSpec;
-  readonly texts = {
-    tab: 'Planètes',
-    newName: 'Nouvelle planète',
-    newButton: '+ Nouvelle planète',
-    empty: 'Aucune planète enregistrée.',
-    placeholder: 'Une géante gazeuse violette aux bandes turbulentes, avec de fins anneaux glacés…',
-  };
-  readonly exports = [
-    { id: 'png-1080', label: 'Image PNG 1920×1080' },
-    { id: 'png-4k', label: 'Image PNG 3840×2160' },
-    { id: 'glb-4k', label: 'Modèle GLB, textures 4K' },
-    { id: 'glb-8k', label: 'Modèle GLB, textures 8K', desktopOnly: true },
-  ];
+  get texts() {
+    return editorTexts('planet');
+  }
+  get exports(): ExportOption[] {
+    return [
+      { id: 'png-1080', label: t('export.png1080') },
+      { id: 'png-4k', label: t('export.png4k') },
+      { id: 'glb-4k', label: t('export.glbTextures', { k: 4 }) },
+      { id: 'glb-8k', label: t('export.glbTextures', { k: 8 }), desktopOnly: true },
+    ];
+  }
 
   readonly usesBackground = true;
   readonly planet: PlanetObject;
