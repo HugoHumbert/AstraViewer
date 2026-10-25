@@ -6,7 +6,7 @@ Hugo prépare un court métrage ou un jeu vidéo sur le Surfer d'argent. AstraVi
 spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réaliste et artistique
 (références : Star Citizen, Mass Effect).
 
-- Types d'objets : planètes (fait), skyboxes (fait), étoiles, trous noirs, vaisseaux/stations (à venir).
+- Types d'objets : planètes, skyboxes, étoiles (faits) ; trous noirs, puis vaisseaux/stations tout à la fin.
 - Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
 - Les objets s'enregistrent et se nomment (bibliothèque).
 - Plus tard : des **vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie
@@ -14,6 +14,8 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
   possible plus tard.
 - Exports : images (PNG haute résolution) **et** environnements pour naviguer dans Blender ou Unreal (GLB, HDR, cubemaps).
 - Cible : navigateur desktop et mobile.
+- **À terme, un service en ligne avec des comptes** : chacun retrouve ses créations. À garder en tête dans chaque
+  choix d'architecture (voir « Préparer le service multi-utilisateur »).
 
 ## Façon de travailler (préférences d'Hugo)
 
@@ -43,7 +45,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   - `spec.ts` : description des paramètres. **Une seule source** pour les curseurs du mode manuel, le JSON Schema imposé
     à l'IA et la validation (`sanitize` borne, complète, rejette). Le champ `doc` (en anglais) est lu par l'IA : y mettre
     des valeurs typiques.
-  - `planet.ts`, `skybox.ts` : spécifications par type. `registry.ts` : registre et types d'API.
+  - `planet.ts`, `skybox.ts`, `star.ts` : spécifications par type (`star.ts` contient aussi `blackbody`). `registry.ts` : registre et types d'API.
 - `server/` : Express. `app.ts` (`createApp(dossierBibliothèque)`, testable), `index.ts` (démarrage), `llm.ts`
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false`).
 - `src/editors/` : un éditeur par type (`Editor` dans `types.ts`) : rendu, exports, textes d'UI. `main.ts` est générique
@@ -54,6 +56,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `src/render/sky/` : ciel. Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond
   diffus porte la transmission de la poussière (elle masque les étoiles).
+- `src/render/star/` : photosphère animée en direct (Worley pour la granulation, taches, assombrissement centre-bord),
+  couronne et effets de lentille sur des panneaux face caméra (`halo.glsl`). Couleur = corps noir de la température.
+  Les intensités sont calibrées pour que le disque ne sature pas à la luminosité 1 (au-delà de 1,5, il devient blanc).
 - `src/render/glsl/noise.glsl` : bruit simplex 3D, fBm, crêtes, cratères, `dirFromUv`.
 - `src/export/` : GLB planète, encodeur HDR (RGBE), téléchargement.
 
@@ -72,12 +77,30 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Convention UV : celle de `SphereGeometry` (voir `dirFromUv`). Relecture WebGL de bas en haut, d'où les retournements.
 - GLB : l'atmosphère n'est pas exportable comme géométrie ; ses paramètres vont dans les extras glTF
   (`astraviewer.atmosphere`). Import Blender/Unreal pas encore vérifié par Hugo (surveiller le canal vert des normales).
+- Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.
+- Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
+
+## Préparer le service multi-utilisateur
+
+Rien n'est encore fait côté comptes, mais l'architecture actuelle s'y prête ; ne pas s'en éloigner :
+- **Le rendu reste dans le navigateur** (GPU du visiteur) : le serveur ne fait que stocker et appeler l'IA, ce qui
+  garde l'hébergement peu coûteux. Éviter tout rendu côté serveur.
+- **Un objet = une petite fiche JSON** (+ vignette) : facile à stocker en base. Le serveur valide toujours avec
+  `sanitize` (ne jamais faire confiance au client).
+- Le stockage passera de fichiers (`library/`) à une base de données + stockage d'objets pour les vignettes : garder
+  l'accès à la bibliothèque concentré dans `server/app.ts` pour pouvoir le remplacer par une interface de stockage
+  (`LibraryStore`) avec un identifiant d'utilisateur.
+- L'IA locale (Ollama) ne convient pas à un service public : il faudra un fournisseur hébergé (Claude), avec la clé
+  côté serveur uniquement, et des quotas par compte.
+- Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter
+  par le serveur.
 
 ## Feuille de route
 
-1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond des planètes au choix)
-2. Étoiles, puis trous noirs (lentille gravitationnelle, disque d'accrétion)
-3. Vaisseaux / stations spatiales (à cadrer : génération par modules assemblés, voir discussion du 2026-10-25)
-4. Vues composées par prompt (composition à l'écran → placement caméra/objets)
-5. Claude comme fournisseur d'IA ; script d'import Blender fidèle (matériaux, atmosphère)
+1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~
+2. Trous noirs (lentille gravitationnelle, disque d'accrétion)
+3. Vues composées par prompt (composition à l'écran → placement caméra/objets)
+4. Claude comme fournisseur d'IA ; script d'import Blender fidèle (matériaux, atmosphère)
+5. Comptes utilisateurs et hébergement (service en ligne)
+6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)

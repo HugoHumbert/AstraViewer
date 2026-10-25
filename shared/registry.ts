@@ -1,9 +1,11 @@
 import type { ObjectSpec } from './spec.ts';
 import { planetSpec } from './planet.ts';
 import { skyboxSpec } from './skybox.ts';
+import { starSpec } from './star.ts';
 
 export const specs: Record<string, ObjectSpec> = {
   planet: planetSpec,
+  star: starSpec,
   skybox: skyboxSpec,
 };
 

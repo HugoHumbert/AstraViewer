@@ -1,6 +1,6 @@
 # AstraViewer
 
-Générateur de décors spatiaux (planètes et skyboxes, puis étoiles, trous noirs et vues),
+Générateur de décors spatiaux (planètes, étoiles et skyboxes, puis trous noirs et vues),
 piloté par prompt ou par réglages manuels, avec export d'images et de modèles 3D.
 
 ## Lancer
@@ -39,6 +39,8 @@ Les objets enregistrés sont dans `library/<type>/<id>.json` (+ vignette `.png`)
 |---|---|---|
 | Planète | PNG 1080p / 4K | la vue, textures 8K et suréchantillonnage 2× |
 | Planète | GLB 4K / 8K | sphère + textures (couleur, normales, rugosité, émission), nuages, anneaux. 1 unité = 1 rayon planétaire |
+| Étoile | PNG 1080p / 4K | la vue (surface, couronne, effets de lentille) |
+| Étoile | GLB | sphère émissive, texture 4K |
 | Skybox | HDR 8K (.hdr) | panorama équirectangulaire HDR : fond de scène Blender (World), HDRI Backdrop Unreal |
 | Skybox | PNG 8K | panorama tonemappé |
 | Skybox | Cubemap (.zip) | 6 faces PNG 2048 (px, nx, py, ny, pz, nz) |

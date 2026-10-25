@@ -20,6 +20,7 @@ export class SkyboxEditor implements Editor {
     placeholder: 'Une nébuleuse rouge et dorée traversée de poussière sombre, près du cœur lumineux de la galaxie…',
   };
   readonly exports: ExportOption[];
+  readonly usesBackground = false;
 
   private params: SkyboxParams | null = null;
   private previewWidth: number;

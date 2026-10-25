@@ -1,6 +1,5 @@
 import { planetSpec, type PlanetParams } from '../../shared/planet.ts';
-import { defaults, type Params } from '../../shared/spec.ts';
-import { skyboxSpec, type SkyboxParams } from '../../shared/skybox.ts';
+import type { Params } from '../../shared/spec.ts';
 import { PlanetObject } from '../render/planet/PlanetObject.ts';
 import { exportPlanetGlb, fileName } from '../export/planet.ts';
 import type { Editor, EditorContext } from './types.ts';
@@ -22,9 +21,8 @@ export class PlanetEditor implements Editor {
     { id: 'glb-8k', label: 'Modèle GLB, textures 8K', desktopOnly: true },
   ];
 
+  readonly usesBackground = true;
   readonly planet: PlanetObject;
-  /** Skybox affichée derrière la planète. */
-  background: SkyboxParams = defaults(skyboxSpec) as unknown as SkyboxParams;
   private previewWidth: number;
   private draftWidth: number;
   private exportWidth: number;
@@ -43,20 +41,11 @@ export class PlanetEditor implements Editor {
   activate() {
     this.ctx.viewer.setCameraMode('orbit');
     this.planet.visible = true;
-    this.showBackground();
+    this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.mobile ? 1024 : 2048);
   }
 
   deactivate() {
     this.planet.visible = false;
-  }
-
-  setBackground(p: SkyboxParams) {
-    this.background = p;
-    if (this.planet.visible) this.showBackground();
-  }
-
-  private showBackground() {
-    this.ctx.viewer.sky.update(this.background, this.ctx.mobile ? 1024 : 2048);
   }
 
   update(params: Params, draft: boolean) {

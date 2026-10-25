@@ -8,6 +8,7 @@ import { download, fileName } from './export/planet.ts';
 import type { Editor } from './editors/types.ts';
 import { PlanetEditor } from './editors/planet.ts';
 import { SkyboxEditor } from './editors/skybox.ts';
+import { StarEditor } from './editors/star.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const mobile = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
@@ -31,9 +32,10 @@ try {
   Object.assign(light, JSON.parse(storage.get(LIGHT_KEY) ?? '{}'));
 } catch { /* réglages par défaut */ }
 
-const ctx = { viewer, mobile, exposure: () => light.exposure };
+let backgroundParams = defaults(skyboxSpec) as unknown as SkyboxParams;
+const ctx = { viewer, mobile, exposure: () => light.exposure, background: () => backgroundParams };
 const planetEditor = new PlanetEditor(ctx);
-const editors: Record<string, Editor> = { planet: planetEditor, skybox: new SkyboxEditor(ctx) };
+const editors: Record<string, Editor> = { planet: planetEditor, star: new StarEditor(ctx), skybox: new SkyboxEditor(ctx) };
 
 // ---------------------------------------------------------------- état (un objet en cours par type)
 
@@ -160,7 +162,7 @@ function showEditorUi() {
   for (const b of modeButtons) b.classList.toggle('active', b.dataset.type === editor.type);
   $('#new').textContent = editor.texts.newButton;
   $<HTMLTextAreaElement>('#prompt').placeholder = editor.texts.placeholder;
-  $('#background-row').hidden = editor.type !== 'planet';
+  $('#background-row').hidden = !editor.usesBackground;
   $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
   buildExportMenu();
   renderHistory();
@@ -302,7 +304,8 @@ async function applyBackground(id: string) {
     }
   }
   storage.set(BACKGROUND_KEY, id);
-  planetEditor.setBackground(params as unknown as SkyboxParams);
+  backgroundParams = params as unknown as SkyboxParams;
+  if (editor.usesBackground) viewer.sky.update(backgroundParams, mobile ? 1024 : 2048);
 }
 backgroundSelect.addEventListener('change', () => applyBackground(backgroundSelect.value));
 

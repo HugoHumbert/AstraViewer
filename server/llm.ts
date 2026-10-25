@@ -29,6 +29,12 @@ HINTS.skybox = `Art direction hints:
 - If the user wants an empty, lonely sky: nebula amount 0, milky way intensity low.
 - Milky way intensity 0 if the description does not mention a galaxy band and wants a clean sky.`;
 
+HINTS.star = `Art direction hints:
+- Temperature drives the color: red dwarf 2800-3500, orange 4000-5000, Sun-like 5500-6000, white 7500-10000, blue 15000-40000. Keep tintAmount 0 unless the user asks for an unnatural color.
+- Red dwarfs: small, many spots, active flares. Giants and supergiants: big cellSize (2-3), large corona.
+- A calm, realistic star: streamers 0.3-0.5, prominences 0.2-0.4, glow 0.4-0.8, spikes 0, streak 0.
+- Cinematic sci-fi look: glow around 1, optional spikes 4 or 6, optional anamorphic streak 0.3-0.6.`;
+
 function systemPrompt(spec: ObjectSpec): string {
   return `You are the art director of AstraViewer, a tool that creates realistic yet artistic space scenery, in the visual style of Mass Effect and Star Citizen.
 You translate a description into the parameters of a procedural generator of type "${spec.type}" (${spec.label}).
@@ -47,7 +53,7 @@ ${JSON.stringify(req.current.params)}
 
 Modify it according to this request. The request may describe a completely different planet: then change whatever is needed, including the kind.
 For small adjustments, keep every other parameter unchanged.
-Keep the name unless asked to rename it or unless it is a generic placeholder like "Nouvelle planète" or "Nouvelle skybox", in which case give it an evocative name matching the result.
+Keep the name unless asked to rename it or unless it is a generic placeholder like "Nouvelle planète", "Nouvelle étoile" or "Nouvelle skybox", in which case give it an evocative name matching the result.
 Request: ${req.prompt}`;
 }
 

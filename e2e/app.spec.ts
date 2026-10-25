@@ -77,6 +77,19 @@ test('le mode skybox affiche un ciel et garde un état séparé', async ({ page 
   expect(errors).toEqual([]);
 });
 
+test('le mode étoile s’affiche sans erreur et exporte un GLB', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="star"]');
+  await page.waitForTimeout(800);
+  const s = await viewStats(page);
+  expect(s.mean).toBeGreaterThan(10);
+  await page.click('#export-btn');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb-4k"]')]);
+  expect(dl.suggestedFilename()).toMatch(/\.glb$/);
+  expect(errors).toEqual([]);
+});
+
 test('export HDR d’une skybox : en-tête Radiance valide', async ({ page }) => {
   await open(page);
   await page.click('.modes button[data-type="skybox"]');

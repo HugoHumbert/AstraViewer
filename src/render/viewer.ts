@@ -128,6 +128,12 @@ export class Viewer {
     this.mode = mode;
   }
 
+  /** Recule la caméra si l'objet (rayon englobant `extent`) ne tient pas dans le champ. */
+  fitDistance(extent: number) {
+    const min = extent / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.15;
+    if (this.camera.position.length() < min) this.camera.position.setLength(min);
+  }
+
   /** Netteté des étoiles : taille angulaire d'un pixel pour une image de `heightPx` de haut. */
   private updatePixelAngle(heightPx: number) {
     this.sky.setPixelAngle(THREE.MathUtils.degToRad(this.camera.fov) / heightPx);
