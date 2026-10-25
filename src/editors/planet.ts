@@ -38,9 +38,9 @@ export class PlanetEditor implements Editor {
   }
 
   activate() {
-    this.ctx.viewer.setCameraMode('orbit');
+    this.ctx.viewer.setCameraMode('orbit', { min: 1.25, max: 40 });
     this.planet.visible = true;
-    this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.mobile ? 1024 : 2048);
+    this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.mobile ? 2048 : 4096);
   }
 
   deactivate() {

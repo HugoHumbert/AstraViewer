@@ -6,7 +6,7 @@ Hugo prépare un court métrage ou un jeu vidéo sur le Surfer d'argent. AstraVi
 spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réaliste et artistique
 (références : Star Citizen, Mass Effect).
 
-- Types d'objets : planètes, skyboxes, étoiles (faits) ; trous noirs, puis vaisseaux/stations tout à la fin.
+- Types d'objets : planètes, étoiles, trous noirs, skyboxes (faits) ; ceintures d'astéroïdes (à venir) ; vaisseaux/stations tout à la fin.
 - Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
 - Les objets s'enregistrent et se nomment (bibliothèque).
 - Plus tard : des **vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie
@@ -47,8 +47,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   - `spec.ts` : description des paramètres. **Une seule source** pour les curseurs du mode manuel, le JSON Schema imposé
     à l'IA et la validation (`sanitize` borne, complète, rejette). Le champ `doc` (en anglais) est lu par l'IA : y mettre
     des valeurs typiques.
-  - `planet.ts`, `skybox.ts`, `star.ts` : spécifications par type (`star.ts` contient aussi `blackbody`). `registry.ts` : registre et types d'API.
-- `server/` : Express. `app.ts` (`createApp(dossierBibliothèque)`, testable), `index.ts` (démarrage), `llm.ts`
+  - `planet.ts`, `star.ts`, `blackhole.ts`, `skybox.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
+    Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle. `registry.ts` : registre et types d'API.
+- `server/` : Express. `app.ts` (`createApp(store, { userOf })`, testable), `store.ts` (`LibraryStore` cloisonné par
+  utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false`).
 - `src/editors/` : un éditeur par type (`Editor` dans `types.ts`) : rendu, exports, textes d'UI. `main.ts` est générique
   (un état par type, onglets, bibliothèque, prompt, exports).
@@ -62,10 +64,17 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Rayleigh/Mie (lancer de rayons), anneaux et ombre analytique des anneaux (`ringShadow.ts`).
 - `src/render/sky/` : ciel. Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond
-  diffus porte la transmission de la poussière (elle masque les étoiles).
+  diffus porte la transmission de la poussière (elle masque les étoiles). Sur ordinateur, le fond diffus est
+  calculé **en direct** à la résolution de l'écran (`setLiveDiffuse`) ; le panorama précalculé (lu en bicubique)
+  ne sert que sur mobile.
 - `src/render/star/` : photosphère animée en direct (Worley pour la granulation, taches, assombrissement centre-bord),
   couronne et effets de lentille sur des panneaux face caméra (`halo.glsl`). Couleur = corps noir de la température.
   Les intensités sont calibrées pour que le disque ne sature pas à la luminosité 1 (au-delà de 1,5, il devient blanc).
+- `src/render/blackhole/` : lancer de rayons courbés (Schwarzschild, Rs = 1, `WORLD_PER_RS` = 0,25 unité de scène).
+  Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
+  faible analytique au-delà (pas de couture). Le ciel est capturé dans une cubemap (`captureSky`) à chaque changement
+  de fond (`Editor.backgroundChanged`). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
+  et décalage gravitationnel réglables. Export 4K sans suréchantillonnage (coût du lancer de rayons).
 - `src/render/glsl/noise.glsl` : bruit simplex 3D, fBm, crêtes, cratères, `dirFromUv`.
 - `src/export/` : GLB planète, encodeur HDR (RGBE), téléchargement.
 
@@ -95,14 +104,14 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 
 ## Préparer le service multi-utilisateur
 
-Rien n'est encore fait côté comptes, mais l'architecture actuelle s'y prête ; ne pas s'en éloigner :
+Pas encore de comptes, mais le stockage est déjà derrière `LibraryStore` avec un identifiant d'utilisateur
+(`userOf(req)` renvoie `local` en attendant l'authentification ; le cloisonnement est testé). Ne pas s'en éloigner :
 - **Le rendu reste dans le navigateur** (GPU du visiteur) : le serveur ne fait que stocker et appeler l'IA, ce qui
   garde l'hébergement peu coûteux. Éviter tout rendu côté serveur.
 - **Un objet = une petite fiche JSON** (+ vignette) : facile à stocker en base. Le serveur valide toujours avec
   `sanitize` (ne jamais faire confiance au client).
-- Le stockage passera de fichiers (`library/`) à une base de données + stockage d'objets pour les vignettes : garder
-  l'accès à la bibliothèque concentré dans `server/app.ts` pour pouvoir le remplacer par une interface de stockage
-  (`LibraryStore`) avec un identifiant d'utilisateur.
+- Le stockage passera de `FileStore` à une implémentation base de données + stockage d'objets pour les vignettes,
+  et `userOf` lira la session (401 sans session). Ne jamais accéder aux fichiers de la bibliothèque hors de `store.ts`.
 - L'IA locale (Ollama) ne convient pas à un service public : il faudra un fournisseur hébergé (Claude), avec la clé
   côté serveur uniquement, et des quotas par compte.
 - Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter
@@ -110,8 +119,8 @@ Rien n'est encore fait côté comptes, mais l'architecture actuelle s'y prête ;
 
 ## Feuille de route
 
-1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~
-2. Trous noirs (lentille gravitationnelle, disque d'accrétion)
+1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~ · ~~Trous noirs~~
+2. Ceintures d'astéroïdes (idée d'Hugo, 2026-10-25) : champ d'astéroïdes procéduraux instanciés, exportable en GLB
 3. Vues composées par prompt (composition à l'écran → placement caméra/objets)
 4. Claude comme fournisseur d'IA ; script d'import Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)

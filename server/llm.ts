@@ -35,6 +35,13 @@ HINTS.star = `Art direction hints:
 - A calm, realistic star: streamers 0.3-0.5, prominences 0.2-0.4, glow 0.4-0.8, spikes 0, streak 0.
 - Cinematic sci-fi look: glow around 1, optional spikes 4 or 6, optional anamorphic streak 0.3-0.6.`;
 
+HINTS.blackhole = `Art direction hints:
+- Interstellar (Gargantua) look: disk temperature 4000-5000, doppler 0-0.2, tilt 3-10 (nearly edge-on view), turbulence 0.4-0.6, no jets.
+- Physically accurate look: doppler 1, redshift 1, lensing 1.
+- Quasar / active galactic nucleus: very hot disk (15000-30000), high brightness, jets enabled.
+- Quiet or dormant black hole: disk disabled or very faint; the lensing of the background stars is what shows it.
+- Keep lensing at 1 unless the user explicitly wants an exaggerated or weaker effect.`;
+
 function systemPrompt(spec: ObjectSpec): string {
   return `You are the art director of AstraViewer, a tool that creates realistic yet artistic space scenery, in the visual style of Mass Effect and Star Citizen.
 You translate a description into the parameters of a procedural generator of type "${spec.type}" (${spec.label}).

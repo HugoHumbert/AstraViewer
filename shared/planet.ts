@@ -17,7 +17,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 1234, doc: 'Random seed; change it for a different layout with the same style' },
-    { type: 'number', key: 'radiusKm', label: 'Rayon (km)', min: 200, max: 150000, step: 100, default: 6371, doc: 'Physical radius in km (Earth 6371, Moon 1737, Jupiter 69911); used for scale in scenes' },
+    { type: 'number', key: 'radiusKm', label: 'Rayon (km)', min: 200, max: 150000, step: 100, default: 6371, doc: 'Physical radius in km (Earth 6371, Moon 1737, Jupiter 69911); used for scale in scenes', note: 'controls.scaleNote' },
   ],
   groups: [
     {

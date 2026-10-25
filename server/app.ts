@@ -1,11 +1,11 @@
 import express from 'express';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitize } from '../shared/spec.ts';
 import { specs, type GenerateRequest, type LibraryEntry, type LibraryItem } from '../shared/registry.ts';
 import { generate, llmStatus } from './llm.ts';
+import { LOCAL_USER, type LibraryStore } from './store.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -17,10 +17,18 @@ function checkId(id: string) {
   if (!ID.test(id)) throw Object.assign(new Error(`Identifiant invalide : ${id}`), { status: 400 });
 }
 
-export function createApp(library: string) {
+export interface AppOptions {
+  /**
+   * Identifie l'utilisateur d'une requête. Sans comptes : toujours l'utilisateur local.
+   * Avec les comptes, ce sera la session authentifiée (et une erreur 401 si absente).
+   */
+  userOf?: (req: express.Request) => string;
+}
+
+export function createApp(store: LibraryStore, options: AppOptions = {}) {
+  const userOf = options.userOf ?? (() => LOCAL_USER);
   const app = express();
   app.use(express.json({ limit: '20mb' }));
-  const typeDir = (type: string) => join(library, type);
 
   // Les erreurs des routes async remontent au gestionnaire d'erreurs (Express 5).
   app.get('/api/llm/status', async (_req, res) => {
@@ -37,15 +45,13 @@ export function createApp(library: string) {
   app.get('/api/library/:type', async (req, res) => {
     const { type } = req.params;
     checkType(type);
-    const dir = typeDir(type);
-    if (!existsSync(dir)) return void res.json([]);
-    const entries: LibraryEntry[] = [];
-    for (const f of await readdir(dir)) {
-      if (!f.endsWith('.json')) continue;
-      const item = JSON.parse(await readFile(join(dir, f), 'utf8')) as LibraryItem;
-      const thumb = existsSync(join(dir, `${item.id}.png`)) ? `/api/library/${type}/${item.id}/thumb.png?v=${encodeURIComponent(item.updatedAt)}` : null;
-      entries.push({ id: item.id, type, name: item.name, updatedAt: item.updatedAt, thumb });
-    }
+    const entries: LibraryEntry[] = (await store.list(userOf(req), type)).map(({ item, hasThumbnail }) => ({
+      id: item.id,
+      type,
+      name: item.name,
+      updatedAt: item.updatedAt,
+      thumb: hasThumbnail ? `/api/library/${type}/${item.id}/thumb.png?v=${encodeURIComponent(item.updatedAt)}` : null,
+    }));
     entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     res.json(entries);
   });
@@ -54,31 +60,30 @@ export function createApp(library: string) {
     const { type, id } = req.params;
     checkType(type);
     checkId(id);
-    const file = join(typeDir(type), `${id}.json`);
-    if (!existsSync(file)) throw Object.assign(new Error('Objet introuvable'), { status: 404 });
-    const item = JSON.parse(await readFile(file, 'utf8')) as LibraryItem;
+    const item = await store.get(userOf(req), type, id);
+    if (!item) throw Object.assign(new Error('Objet introuvable'), { status: 404 });
     // Une fiche d'une version antérieure est complétée avec les valeurs par défaut.
     item.params = sanitize(specs[type], item.params);
     res.json(item);
   });
 
-  app.get('/api/library/:type/:id/thumb.png', (req, res) => {
+  app.get('/api/library/:type/:id/thumb.png', async (req, res) => {
     const { type, id } = req.params;
     checkType(type);
     checkId(id);
-    res.sendFile(join(typeDir(type), `${id}.png`));
+    const png = await store.thumbnail(userOf(req), type, id);
+    if (!png) throw Object.assign(new Error('Vignette introuvable'), { status: 404 });
+    res.type('png').send(png);
   });
 
   app.put('/api/library/:type/:id', async (req, res) => {
     const { type, id } = req.params;
     checkType(type);
     checkId(id);
+    const user = userOf(req);
     const { name, params, thumbnail } = req.body as { name: string; params: unknown; thumbnail?: string };
-    const dir = typeDir(type);
-    await mkdir(dir, { recursive: true });
-    const file = join(dir, `${id}.json`);
+    const prev = await store.get(user, type, id);
     const now = new Date().toISOString();
-    const prev = existsSync(file) ? (JSON.parse(await readFile(file, 'utf8')) as LibraryItem) : null;
     const item: LibraryItem = {
       id,
       type,
@@ -88,10 +93,8 @@ export function createApp(library: string) {
       createdAt: prev?.createdAt ?? now,
       updatedAt: now,
     };
-    await writeFile(file, JSON.stringify(item, null, 2));
-    if (thumbnail?.startsWith('data:image/png;base64,')) {
-      await writeFile(join(dir, `${id}.png`), Buffer.from(thumbnail.split(',')[1], 'base64'));
-    }
+    const png = thumbnail?.startsWith('data:image/png;base64,') ? Buffer.from(thumbnail.split(',')[1], 'base64') : undefined;
+    await store.put(user, item, png);
     res.json(item);
   });
 
@@ -99,8 +102,7 @@ export function createApp(library: string) {
     const { type, id } = req.params;
     checkType(type);
     checkId(id);
-    await rm(join(typeDir(type), `${id}.json`), { force: true });
-    await rm(join(typeDir(type), `${id}.png`), { force: true });
+    await store.remove(userOf(req), type, id);
     res.json({ ok: true });
   });
 

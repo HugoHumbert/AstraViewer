@@ -157,3 +157,27 @@ test('le choix du fond est visible pour les planètes et les étoiles, pas pour 
   await page.click('.modes button[data-type="skybox"]');
   await expect(page.locator('#background')).toBeHidden();
 });
+
+test('le mode trou noir s’affiche sans erreur, avec une ombre noire au centre', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="blackhole"]');
+  await page.waitForTimeout(1000);
+  // Vue de face pour avoir l'ombre au centre de l'image.
+  await page.evaluate(() => window.astra.viewer.camera.position.set(0, 2, 8));
+  await page.waitForTimeout(300);
+  const center = await page.evaluate(async () => {
+    const blob: Blob = await window.astra.viewer.capture(200, 200, 1);
+    const c = new OffscreenCanvas(200, 200);
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(await createImageBitmap(blob), 0, 0);
+    const d = ctx.getImageData(95, 95, 10, 10).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
+    return sum / (d.length / 4) / 3;
+  });
+  expect(center).toBeLessThan(20);
+  const s = await viewStats(page);
+  expect(s.mean).toBeGreaterThan(5);
+  expect(errors).toEqual([]);
+});

@@ -9,6 +9,7 @@ import type { Editor } from './editors/types.ts';
 import { PlanetEditor } from './editors/planet.ts';
 import { SkyboxEditor } from './editors/skybox.ts';
 import { StarEditor } from './editors/star.ts';
+import { BlackholeEditor } from './editors/blackhole.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -28,6 +29,7 @@ setLocale(detectLocale(), false);
 // ---------------------------------------------------------------- rendu et éditeurs
 
 const viewer = new Viewer($('#viewport'));
+viewer.sky.setLiveDiffuse(!mobile);
 
 const LIGHT_KEY = 'astra.light';
 const light: LightSettings = { azimuth: 80, elevation: 10, exposure: 1 };
@@ -38,7 +40,12 @@ try {
 let backgroundParams = defaults(skyboxSpec) as unknown as SkyboxParams;
 const ctx = { viewer, mobile, exposure: () => light.exposure, background: () => backgroundParams };
 const planetEditor = new PlanetEditor(ctx);
-const editors: Record<string, Editor> = { planet: planetEditor, star: new StarEditor(ctx), skybox: new SkyboxEditor(ctx) };
+const editors: Record<string, Editor> = {
+  planet: planetEditor,
+  star: new StarEditor(ctx),
+  blackhole: new BlackholeEditor(ctx),
+  skybox: new SkyboxEditor(ctx),
+};
 
 // ---------------------------------------------------------------- état (un objet en cours par type)
 
@@ -308,7 +315,10 @@ async function applyBackground(id: string) {
   }
   storage.set(BACKGROUND_KEY, id);
   backgroundParams = params as unknown as SkyboxParams;
-  if (editor.usesBackground) viewer.sky.update(backgroundParams, mobile ? 1024 : 2048);
+  if (editor.usesBackground) {
+    viewer.sky.update(backgroundParams, mobile ? 2048 : 4096);
+    editor.backgroundChanged?.();
+  }
 }
 backgroundSelect.addEventListener('change', () => applyBackground(backgroundSelect.value));
 

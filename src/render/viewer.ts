@@ -105,9 +105,16 @@ export class Viewer {
   }
 
   /** 'orbit' : on tourne autour de l'objet. 'inside' : on regarde autour de soi (skybox). */
-  setCameraMode(mode: CameraMode) {
-    if (mode === this.mode) return;
+  setCameraMode(mode: CameraMode, limits = { min: 1.25, max: 40 }) {
     const c = this.controls;
+    if (mode === 'orbit') {
+      c.minDistance = limits.min;
+      c.maxDistance = limits.max;
+    }
+    if (mode === this.mode) {
+      c.update();
+      return;
+    }
     if (mode === 'inside') {
       this.orbitPosition.copy(this.camera.position);
       // La caméra tourne autour d'un point tout proche : on regarde autour de soi.
@@ -116,8 +123,6 @@ export class Viewer {
       c.enableZoom = false;
       c.rotateSpeed = -0.35;
     } else {
-      c.minDistance = 1.25;
-      c.maxDistance = 40;
       c.enableZoom = true;
       c.rotateSpeed = 1;
       this.camera.fov = 35;

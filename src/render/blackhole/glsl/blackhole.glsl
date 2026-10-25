@@ -1,0 +1,158 @@
+// Trou noir de Schwarzschild par lancer de rayons courbés.
+// Unités : rayon de Schwarzschild (Rs) = 1, trou noir à l'origine du repère local, disque dans le plan y = 0.
+// Le ciel (déjà déformé par rien) est lu dans une cubemap dans la direction finale du rayon.
+
+//#vertex
+varying vec3 vWorld;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+
+//#fragment
+#include <noise>
+varying vec3 vWorld;
+
+uniform samplerCube uSky;
+uniform sampler2D uBlackbody;   // couleur du corps noir, 1000 K → 40000 K
+uniform mat4 uWorldToLocal;
+uniform mat4 uLocalToWorld;
+uniform float uTime;
+uniform vec3 uSeed;
+
+uniform float uLensing;
+uniform bool uDisk;
+uniform float uInner, uOuter, uTemp, uBrightness, uOpacity, uTurbulence, uSpeed;
+uniform vec3 uTint;
+uniform float uTintAmount;
+uniform float uDoppler, uRedshift;
+uniform bool uJets;
+uniform float uJetLength, uJetWidth, uJetIntensity;
+uniform vec3 uJetColor;
+uniform float uMarchRadius;     // en deçà, on intègre la trajectoire ; au-delà, déviation analytique
+
+#ifndef MAX_STEPS
+#define MAX_STEPS 400
+#endif
+
+vec3 blackbodyColor(float kelvin) {
+  return texture2D(uBlackbody, vec2(clamp((kelvin - 1000.0) / 39000.0, 0.0, 1.0), 0.5)).rgb;
+}
+
+// Déviation faible restante pour un rayon (pos, dir) jusqu'à l'infini : α = (1/b)(1 - s/√(s²+b²)).
+vec3 weakDeflection(vec3 pos, vec3 dir) {
+  float s = dot(pos, dir);
+  vec3 c = pos - dir * s;          // du trou noir vers le point d'approche minimale
+  float b = length(c);
+  if (b < 1e-4) return dir;
+  float alpha = uLensing * (1.0 - s / sqrt(s * s + b * b)) / b;
+  return normalize(dir - c / b * alpha);
+}
+
+vec4 diskSample(vec3 hit, vec3 rayDir) {
+  float r = length(hit.xz);
+  if (r < uInner || r > uOuter) return vec4(0.0);
+  float edge = smoothstep(uInner, uInner * 1.08, r) * (1.0 - smoothstep(uOuter * 0.75, uOuter, r));
+
+  // Rotation différentielle (képlérienne) : le gaz intérieur tourne plus vite.
+  float phi = atan(hit.z, hit.x) + uTime * uSpeed * 3.0 * pow(r / uInner, -1.5);
+  vec3 q = vec3(cos(phi) * 1.6, sin(phi) * 1.6, r * 0.9) + uSeed;
+  float arcs = fbm(vec3(q.xy, r * 3.5), 5) * 0.5 + 0.5;          // étiré le long de l'orbite
+  float clumps = fbm(q * 2.5 + 7.0, 4) * 0.5 + 0.5;
+  float dens = mix(1.0, 0.25 + 1.2 * arcs * (0.6 + 0.6 * clumps), uTurbulence);
+
+  // Profil de température d'un disque mince (Shakura-Sunyaev), normalisé à son maximum.
+  float x = r / uInner;
+  float prof = pow(x, -0.75) * pow(max(1.0 - inversesqrt(x), 0.0), 0.25) / 0.4878;
+  float T = uTemp * prof;
+
+  // Doppler relativiste : vitesse orbitale v = 1/√(2(r-1)) (en c), sens direct autour de +y.
+  float beta = min(inversesqrt(2.0 * max(r - 1.0, 0.05)), 0.95);
+  vec3 vel = normalize(vec3(-hit.z, 0.0, hit.x)) * beta;
+  float gamma = inversesqrt(1.0 - beta * beta);
+  float D = 1.0 / (gamma * (1.0 - dot(vel, -rayDir)));
+  float g = sqrt(max(1.0 - 1.0 / r, 0.0));                        // décalage gravitationnel
+  float shift = mix(1.0, D, uDoppler) * mix(1.0, g, uRedshift);
+
+  vec3 col = blackbodyColor(T * shift);
+  col = mix(col, uTint, uTintAmount);
+  // Émission ∝ T⁴ ; le renforcement Doppler est plafonné pour garder le côté brillant lisible.
+  float I = pow(prof, 4.0) * min(pow(shift, 3.0), 6.0) * uBrightness * 0.7;
+  float a = clamp(dens * uOpacity * edge * (0.4 + 0.6 * min(prof * 1.3, 1.0)), 0.0, 1.0);
+  return vec4(col * I * dens * edge, a);
+}
+
+float jetDensity(vec3 p) {
+  float y = abs(p.y);
+  if (y > uJetLength || y < 0.5) return 0.0;
+  float w = uJetWidth * (0.35 + y * 0.06);
+  float rho = length(p.xz);
+  float n = 0.6 + 0.8 * (fbm(vec3(p.xz * 1.5, y * 0.4 - uTime * 2.0) + uSeed, 3) * 0.5 + 0.5);
+  return exp(-rho * rho / (w * w)) * (1.0 - y / uJetLength) * n / (0.3 + y * 0.05);
+}
+
+void main() {
+  vec3 camLocal = (uWorldToLocal * vec4(cameraPosition, 1.0)).xyz;
+  vec3 dir = normalize(mat3(uWorldToLocal) * normalize(vWorld - cameraPosition));
+  vec3 pos = camLocal;
+  vec3 col = vec3(0.0);
+  float trans = 1.0;
+
+  // Avance en ligne droite jusqu'à la sphère d'intégration, si on est dehors.
+  float R = uMarchRadius;
+  bool inside = dot(pos, pos) < R * R;
+  if (!inside) {
+    float b0 = dot(pos, dir);
+    float c0 = dot(pos, pos) - R * R;
+    float h = b0 * b0 - c0;
+    if (h > 0.0 && -b0 - sqrt(h) > 0.0) {
+      pos += dir * (-b0 - sqrt(h));
+      inside = true;
+    }
+  }
+
+  if (inside && uLensing > 0.0) {
+    vec3 L = cross(pos, dir);
+    float h2 = dot(L, L);
+    int hits = 0;
+    for (int i = 0; i < MAX_STEPS; i++) {
+      float r2 = dot(pos, pos);
+      float r = sqrt(r2);
+      if (r < 1.0) { trans = 0.0; break; }                       // horizon des événements
+      if (r > R * 1.01 && dot(pos, dir) > 0.0) break;               // s'échappe
+      float dt = clamp(0.06 * (r - 0.85), 0.006, 0.9);
+      vec3 acc = -1.5 * uLensing * h2 * pos / (r2 * r2 * r);
+      vec3 ndir = dir + acc * dt;
+      vec3 npos = pos + ndir * dt;
+
+      if (uDisk && hits < 4 && pos.y * npos.y < 0.0) {
+        vec3 hit = mix(pos, npos, pos.y / (pos.y - npos.y));
+        vec4 d = diskSample(hit, normalize(ndir));
+        col += trans * d.rgb;
+        trans *= 1.0 - d.a;
+        hits++;
+      }
+      if (uJets) col += trans * uJetColor * jetDensity(npos) * uJetIntensity * dt * 0.6;
+      pos = npos;
+      dir = ndir;
+      if (trans < 0.003) break;
+    }
+    dir = normalize(dir);
+  } else if (inside) {
+    // Sans lentille : disque et jets vus en ligne droite.
+    if (uDisk && pos.y * dir.y < 0.0) {
+      vec3 hit = pos - dir * (pos.y / dir.y);
+      vec4 d = diskSample(hit, dir);
+      col += d.rgb;
+      trans *= 1.0 - d.a;
+    }
+  }
+
+  vec3 sky = vec3(0.0);
+  if (trans > 0.0) {
+    if (uLensing > 0.0) dir = weakDeflection(pos, dir);
+    sky = textureCube(uSky, normalize(mat3(uLocalToWorld) * dir)).rgb;
+  }
+  gl_FragColor = vec4(col + trans * sky, 1.0);
+}

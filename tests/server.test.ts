@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { createApp } from '../server/app.ts';
+import { FileStore } from '../server/store.ts';
 import { defaults } from '../shared/spec.ts';
 import { specs } from '../shared/registry.ts';
 
@@ -12,10 +13,13 @@ let server: Server;
 let base: string;
 const realFetch = globalThis.fetch;
 
-async function call(method: string, path: string, body?: unknown) {
+async function call(method: string, path: string, body?: unknown, user?: string) {
+  const headers: Record<string, string> = {};
+  if (body) headers['content-type'] = 'application/json';
+  if (user) headers['x-test-user'] = user;
   const res = await realFetch(base + path, {
     method,
-    headers: body ? { 'content-type': 'application/json' } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json() };
@@ -30,7 +34,8 @@ function fakeOllama(reply: unknown) {
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'astra-'));
-  server = createApp(dir).listen(0);
+  // Utilisateur choisi par un en-tête, pour vérifier le cloisonnement en attendant les vrais comptes.
+  server = createApp(new FileStore(dir), { userOf: (req) => String(req.headers['x-test-user'] ?? 'local') }).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
@@ -64,6 +69,15 @@ describe('bibliothèque', () => {
 
     expect((await call('DELETE', '/api/library/planet/terra-1')).status).toBe(200);
     expect((await call('GET', '/api/library/planet/terra-1')).status).toBe(404);
+  });
+
+  it('cloisonne les bibliothèques par utilisateur', async () => {
+    await call('PUT', '/api/library/planet/secret-1', { name: 'À Alice', params: {} }, 'alice');
+    expect((await call('GET', '/api/library/planet', undefined, 'alice')).body).toHaveLength(1);
+    expect((await call('GET', '/api/library/planet', undefined, 'bob')).body).toHaveLength(0);
+    expect((await call('GET', '/api/library/planet/secret-1', undefined, 'bob')).status).toBe(404);
+    await call('DELETE', '/api/library/planet/secret-1', undefined, 'bob');
+    expect((await call('GET', '/api/library/planet/secret-1', undefined, 'alice')).status).toBe(200);
   });
 
   it('refuse les identifiants dangereux et les types inconnus', async () => {

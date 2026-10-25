@@ -1,5 +1,5 @@
 import type { Field, ObjectSpec, Params, Value } from '../../shared/spec.ts';
-import { specLabel, t } from '../i18n/index.ts';
+import { specLabel, t, type MessageKey } from '../i18n/index.ts';
 
 export type ChangeKind = 'input' | 'commit';
 
@@ -61,7 +61,16 @@ export class ControlsPanel {
     if (f.type === 'enum' && kind === 'commit') this.render();
   }
 
-  private row(f: Field, groupKey: string | null) {
+  private row(f: Field, groupKey: string | null): Node {
+    const row = this.control(f, groupKey);
+    if (!f.note) return row;
+    const wrap = document.createDocumentFragment();
+    const note = Object.assign(document.createElement('p'), { className: 'row-note', textContent: t(f.note as MessageKey) });
+    wrap.append(row, note);
+    return wrap;
+  }
+
+  private control(f: Field, groupKey: string | null) {
     const row = document.createElement('label');
     row.className = `row row-${f.type}`;
     row.title = f.doc;

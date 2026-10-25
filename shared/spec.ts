@@ -3,12 +3,14 @@
 // - imposer le format de sortie à l'IA (JSON Schema),
 // - valider et compléter les fiches (enregistrées ou produites par l'IA).
 
-export type Field =
+/** `note` : clé de traduction d'une remarque affichée sous le contrôle. */
+export type Field = { note?: string } & (
   | { type: 'number'; key: string; label: string; doc: string; min: number; max: number; step?: number; default: number }
   | { type: 'int'; key: string; label: string; doc: string; min: number; max: number; default: number }
   | { type: 'color'; key: string; label: string; doc: string; default: string }
   | { type: 'bool'; key: string; label: string; doc: string; default: boolean }
-  | { type: 'enum'; key: string; label: string; doc: string; options: { value: string; label: string }[]; default: string };
+  | { type: 'enum'; key: string; label: string; doc: string; options: { value: string; label: string }[]; default: string }
+);
 
 export interface Group {
   key: string;

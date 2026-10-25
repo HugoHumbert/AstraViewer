@@ -26,10 +26,40 @@ const LIVE_FRAGMENT = /* glsl */ `
 #include <sky>
 varying vec3 vDir;
 uniform sampler2D uDiffuse;
+uniform vec2 uDiffuseSize;
 uniform float uPixelAngle;
+
+// Filtrage bicubique (B-spline) en 4 lectures bilinéaires : lisse l'agrandissement du panorama.
+vec4 cubicWeights(float v) {
+  vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v;
+  vec4 s = n * n * n;
+  float x = s.x;
+  float y = s.y - 4.0 * s.x;
+  float z = s.z - 4.0 * s.y + 6.0 * s.x;
+  return vec4(x, y, z, 6.0 - x - y - z) / 6.0;
+}
+vec4 textureBicubic(sampler2D tex, vec2 uv, vec2 size) {
+  vec2 p = uv * size - 0.5;
+  vec2 f = fract(p);
+  p -= f;
+  vec4 xc = cubicWeights(f.x);
+  vec4 yc = cubicWeights(f.y);
+  vec4 c = p.xxyy + vec2(-0.5, 1.5).xyxy;
+  vec4 s = vec4(xc.xz + xc.yw, yc.xz + yc.yw);
+  vec4 o = (c + vec4(xc.yw, yc.yw) / s) / size.xxyy;
+  vec4 s0 = texture2D(tex, o.xz), s1 = texture2D(tex, o.yz), s2 = texture2D(tex, o.xw), s3 = texture2D(tex, o.yw);
+  float sx = s.x / (s.x + s.y);
+  float sy = s.z / (s.z + s.w);
+  return mix(mix(s3, s2, sx), mix(s1, s0, sx), sy);
+}
+
 void main() {
   vec3 dir = normalize(vDir);
-  vec4 d = texture2D(uDiffuse, equirectUv(dir));
+#ifdef LIVE_DIFFUSE
+  vec4 d = skyDiffuse(dir); // calculé à la résolution de l'écran : aucun texel visible
+#else
+  vec4 d = textureBicubic(uDiffuse, equirectUv(dir), uDiffuseSize);
+#endif
   gl_FragColor = vec4(d.rgb + stars(dir, uPixelAngle) * d.a, 1.0);
 }
 `;
@@ -55,6 +85,8 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
   private quadCamera = new THREE.Camera();
   private diffuse: THREE.WebGLRenderTarget | null = null;
   params!: SkyboxParams;
+  private live = false;
+  private lastWidth = 2048;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     const uniforms: Record<string, THREE.IUniform> = Object.fromEntries(
@@ -68,7 +100,7 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
       new THREE.ShaderMaterial({
         vertexShader: LIVE_VERTEX,
         fragmentShader: expand(LIVE_FRAGMENT),
-        uniforms: { ...uniforms, uDiffuse: { value: null }, uPixelAngle: { value: 0.001 } },
+        uniforms: { ...uniforms, uDiffuse: { value: null }, uDiffuseSize: { value: new THREE.Vector2(1, 1) }, uPixelAngle: { value: 0.001 } },
         side: THREE.BackSide,
         depthWrite: false,
         depthTest: false,
@@ -124,10 +156,25 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
     set('uGalaxySize', p.galaxies.size);
   }
 
-  /** Recalcule le fond diffus (largeur du panorama précalculé). */
+  /**
+   * Fond diffus calculé en direct à chaque image (net à toute résolution, GPU de bureau)
+   * plutôt que lu dans un panorama précalculé (mobile).
+   */
+  setLiveDiffuse(live: boolean) {
+    if (live === this.live) return;
+    this.live = live;
+    if (live) this.material.defines.LIVE_DIFFUSE = '';
+    else delete this.material.defines.LIVE_DIFFUSE;
+    this.material.needsUpdate = true;
+    if (!live && this.params) this.update(this.params, this.lastWidth);
+  }
+
+  /** Met à jour le ciel ; en mode précalculé, `width` est la largeur du panorama. */
   update(p: SkyboxParams, width: number) {
     this.params = p;
+    this.lastWidth = width;
     this.setUniforms(p);
+    if (this.live) return;
     if (!this.diffuse || this.diffuse.width !== width) {
       this.diffuse?.dispose();
       // Pas de mipmaps : le contenu est doux, et cela évite une couture au raccord du panorama.
@@ -141,6 +188,7 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
     }
     this.render(this.diffuse, { mode: 0, face: -1, pixelAngle: 0, exposure: 1 });
     this.material.uniforms.uDiffuse.value = this.diffuse.texture;
+    this.material.uniforms.uDiffuseSize.value.set(width, width / 2);
   }
 
   /** Taille angulaire d'un pixel de l'image finale : fixe la netteté des étoiles. */

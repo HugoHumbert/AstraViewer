@@ -38,6 +38,7 @@ export const en: Record<MessageKey, string> = {
 
   'controls.general': 'General',
   'controls.randomSeed': 'Random seed',
+  'controls.scaleNote': 'Real size: does not change the preview, keeps objects in proportion in future composed views.',
 
   'library.delete': 'Delete',
   'library.confirmDelete': 'Delete “{name}”?',
@@ -74,6 +75,10 @@ export const en: Record<MessageKey, string> = {
   'editor.star.newButton': '+ New star',
   'editor.star.empty': 'No saved stars.',
   'editor.star.placeholder': 'A furious blue giant covered in spots, with a huge corona and diffraction spikes…',
+  'editor.blackhole.newName': 'New black hole',
+  'editor.blackhole.newButton': '+ New black hole',
+  'editor.blackhole.empty': 'No saved black holes.',
+  'editor.blackhole.placeholder': 'An Interstellar-style supermassive black hole, golden disk seen almost edge-on…',
   'editor.skybox.newName': 'New skybox',
   'editor.skybox.newButton': '+ New skybox',
   'editor.skybox.empty': 'No saved skyboxes.',

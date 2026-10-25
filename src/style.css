@@ -237,6 +237,7 @@ select {
   font-size: 13px;
 }
 .row-label { color: var(--muted); }
+.row-note { margin: 0 0 6px; font-size: 11.5px; color: var(--muted); opacity: 0.8; line-height: 1.35; }
 .row:has(button.icon) { grid-template-columns: 110px 1fr 58px auto; }
 .row-color, .row-bool, .row-enum { grid-template-columns: 110px 1fr; }
 .row input[type='range'] { width: 100%; accent-color: var(--accent); }

@@ -10,7 +10,7 @@ export interface ExportOption {
 }
 
 /** Textes d'un éditeur, lus dans les fichiers de langue (`editor.<type>.*`). */
-export function editorTexts(type: 'planet' | 'star' | 'skybox') {
+export function editorTexts(type: 'planet' | 'star' | 'blackhole' | 'skybox') {
   return {
     newName: t(`editor.${type}.newName`),
     newButton: t(`editor.${type}.newButton`),
@@ -42,4 +42,6 @@ export interface Editor {
   /** Recalcule le rendu ; `draft` = résolution réduite pendant un glissement de curseur. */
   update(params: Params, draft: boolean): void;
   export(id: string, name: string, params: Params): Promise<{ blob: Blob; filename: string }>;
+  /** Appelé quand la skybox de fond change (si `usesBackground`). */
+  backgroundChanged?(): void;
 }

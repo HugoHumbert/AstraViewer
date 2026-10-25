@@ -37,6 +37,7 @@ export const fr = {
 
   'controls.general': 'Général',
   'controls.randomSeed': 'Graine aléatoire',
+  'controls.scaleNote': 'Taille réelle : ne change pas l’aperçu, sert à respecter les proportions entre objets dans les futures vues.',
 
   'library.delete': 'Supprimer',
   'library.confirmDelete': 'Supprimer « {name} » ?',
@@ -73,6 +74,10 @@ export const fr = {
   'editor.star.newButton': '+ Nouvelle étoile',
   'editor.star.empty': 'Aucune étoile enregistrée.',
   'editor.star.placeholder': 'Une géante bleue furieuse, couverte de taches, avec une couronne immense et des aigrettes…',
+  'editor.blackhole.newName': 'Nouveau trou noir',
+  'editor.blackhole.newButton': '+ Nouveau trou noir',
+  'editor.blackhole.empty': 'Aucun trou noir enregistré.',
+  'editor.blackhole.placeholder': 'Un trou noir supermassif façon Interstellar, disque doré presque vu par la tranche…',
   'editor.skybox.newName': 'Nouvelle skybox',
   'editor.skybox.newButton': '+ Nouvelle skybox',
   'editor.skybox.empty': 'Aucune skybox enregistrée.',
