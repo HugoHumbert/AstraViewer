@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+import type { PlanetParams } from '../../../shared/planet.ts';
+import noiseSrc from './glsl/noise.glsl?raw';
+import heightSrc from './glsl/height.frag?raw';
+import surfaceSrc from './glsl/surface.frag?raw';
+
+const VERTEX = /* glsl */ `
+in vec3 position;
+in vec2 uv;
+out vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc);
+
+export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds';
+const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4 };
+const SRGB_LAYERS: Layer[] = ['map', 'emissive', 'clouds'];
+export const LAYERS: Layer[] = ['map', 'normal', 'rough', 'emissive', 'clouds'];
+
+/** Décalage de bruit déterministe à partir de la graine (petit, pour garder la précision float). */
+export function seedVector(seed: number): THREE.Vector3 {
+  let a = seed >>> 0;
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return new THREE.Vector3(rnd() * 60, rnd() * 60, rnd() * 60);
+}
+
+/** Convertit la couverture océanique (0..1) en seuil de hauteur (la hauteur suit à peu près une gaussienne). */
+export function seaThreshold(level: number): number {
+  if (level <= 0.01) return -10;
+  if (level >= 0.99) return 10;
+  return 0.1 * Math.log(level / (1 - level));
+}
+
+const color = (hex: string) => new THREE.Color(hex); // converti en linéaire par three
+
+export class PlanetBaker {
+  private quad: THREE.Mesh;
+  private scene = new THREE.Scene();
+  private camera = new THREE.Camera();
+  private heightMat: THREE.RawShaderMaterial;
+  private surfaceMat: THREE.RawShaderMaterial;
+  private heightRT: THREE.WebGLRenderTarget | null = null;
+  readonly targets = new Map<Layer, THREE.WebGLRenderTarget>();
+  width = 0;
+
+  constructor(private renderer: THREE.WebGLRenderer) {
+    this.heightMat = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: VERTEX,
+      fragmentShader: withNoise(heightSrc),
+      uniforms: {
+        uSeed: { value: new THREE.Vector3() },
+        uScale: { value: 1 }, uDetail: { value: 7 }, uWarp: { value: 0 },
+        uMountains: { value: 0 }, uRidges: { value: 0 }, uCraters: { value: 0 },
+      },
+    });
+    this.surfaceMat = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: VERTEX,
+      fragmentShader: withNoise(surfaceSrc),
+      uniforms: Object.fromEntries(
+        ['uOutput', 'uKind', 'uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uDry', 'uHighland',
+          'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uLavaColor', 'uBands', 'uTurbulence',
+          'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
+          'uCloudSwirl', 'uCloudOpacity', 'uCloudColor'].map((k) => [k, { value: null as unknown }]),
+      ),
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
+    this.quad.frustumCulled = false;
+    this.scene.add(this.quad);
+  }
+
+  private ensureTargets(width: number) {
+    if (this.width === width) return;
+    this.disposeTargets();
+    const height = width / 2;
+    const floatOk = this.renderer.extensions.has('EXT_color_buffer_float');
+    this.heightRT = new THREE.WebGLRenderTarget(width, height, {
+      type: floatOk ? THREE.FloatType : THREE.HalfFloatType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: false,
+      wrapS: THREE.RepeatWrapping,
+    });
+    const aniso = this.renderer.capabilities.getMaxAnisotropy();
+    for (const layer of LAYERS) {
+      const rt = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.UnsignedByteType,
+        colorSpace: SRGB_LAYERS.includes(layer) ? THREE.SRGBColorSpace : THREE.NoColorSpace,
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: false,
+        wrapS: THREE.RepeatWrapping,
+        anisotropy: aniso,
+      });
+      this.targets.set(layer, rt);
+    }
+    this.width = width;
+  }
+
+  bake(p: PlanetParams, width: number) {
+    this.ensureTargets(width);
+    const seed = seedVector(p.seed);
+    const prevTarget = this.renderer.getRenderTarget();
+
+    if (p.kind === 'terrestrial') {
+      const h = this.heightMat.uniforms;
+      h.uSeed.value.copy(seed);
+      h.uScale.value = 1.6 / p.terrain.size; // taille → fréquence du bruit
+      h.uDetail.value = p.terrain.detail;
+      h.uWarp.value = p.terrain.warp;
+      h.uMountains.value = p.terrain.mountains;
+      h.uRidges.value = p.terrain.ridges;
+      h.uCraters.value = p.terrain.craters;
+      this.quad.material = this.heightMat;
+      this.renderer.setRenderTarget(this.heightRT);
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    const u = this.surfaceMat.uniforms;
+    const set = (k: string, v: unknown) => (u[k].value = v);
+    set('uKind', p.kind === 'gas' ? 1 : 0);
+    set('uHeight', this.heightRT!.texture);
+    set('uTexel', new THREE.Vector2(1 / width, 2 / width));
+    set('uSeed', seed);
+    set('uSea', seaThreshold(p.ocean.level));
+    set('uDeep', color(p.ocean.deep));
+    set('uShallow', color(p.ocean.shallow));
+    set('uLowland', color(p.land.lowland));
+    set('uDry', color(p.land.dry));
+    set('uHighland', color(p.land.highland));
+    set('uRock', color(p.land.rock));
+    set('uSnow', color(p.land.snow));
+    set('uMoisture', p.land.moisture);
+    set('uSnowLine', p.land.snowLine);
+    set('uCaps', p.ice.caps);
+    set('uIce', color(p.ice.color));
+    set('uLava', p.lava.amount);
+    set('uLavaColor', color(p.lava.color));
+    set('uBands', p.gas.bands);
+    set('uTurbulence', p.gas.turbulence);
+    set('uContrast', p.gas.contrast);
+    set('uStorms', p.gas.storms);
+    set('uGas1', color(p.gas.color1));
+    set('uGas2', color(p.gas.color2));
+    set('uGas3', color(p.gas.color3));
+    set('uStormColor', color(p.gas.storm));
+    set('uCloudCoverage', p.clouds.coverage);
+    set('uCloudScale', 2.5 / p.clouds.size);
+    set('uCloudSwirl', p.clouds.swirl);
+    set('uCloudOpacity', p.clouds.opacity);
+    set('uCloudColor', color(p.clouds.color));
+
+    this.quad.material = this.surfaceMat;
+    for (const layer of LAYERS) {
+      set('uOutput', OUTPUT[layer]);
+      this.renderer.setRenderTarget(this.targets.get(layer)!);
+      this.renderer.render(this.scene, this.camera);
+    }
+    this.renderer.setRenderTarget(prevTarget);
+  }
+
+  texture(layer: Layer): THREE.Texture {
+    return this.targets.get(layer)!.texture;
+  }
+
+  /** Relit une couche dans un canvas (orientation image standard : nord en haut). */
+  toCanvas(layer: Layer): HTMLCanvasElement {
+    const rt = this.targets.get(layer)!;
+    const { width, height } = rt;
+    const px = new Uint8Array(width * height * 4);
+    this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, px);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d')!;
+    const img = ctx.createImageData(width, height);
+    const row = width * 4;
+    for (let y = 0; y < height; y++) img.data.set(px.subarray(y * row, (y + 1) * row), (height - 1 - y) * row);
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
+  private disposeTargets() {
+    this.heightRT?.dispose();
+    for (const rt of this.targets.values()) rt.dispose();
+    this.targets.clear();
+    this.width = 0;
+  }
+
+  dispose() {
+    this.disposeTargets();
+    this.heightMat.dispose();
+    this.surfaceMat.dispose();
+    this.quad.geometry.dispose();
+  }
+}

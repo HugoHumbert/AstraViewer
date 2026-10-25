@@ -1,0 +1,112 @@
+import { jsonSchema, sanitize, type ObjectSpec } from '../shared/spec.ts';
+import type { GenerateRequest, GenerateResponse, LlmStatus } from '../shared/registry.ts';
+
+const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
+const OLLAMA_DEFAULT_MODEL = process.env.OLLAMA_MODEL ?? 'qwen3:14b';
+
+/** Conseils de direction artistique propres à chaque type d'objet. */
+const HINTS: Record<string, string> = {
+  planet: `Art direction hints:
+- Realism first: natural, slightly desaturated tones and dark deep oceans, unless the user asks for vivid or alien colors.
+- Only use features the description implies: no craters, lava or rings unless asked or typical for that kind of world.
+- Earth-like: terrestrial, ocean.level ~0.6, blue atmosphere, clouds coverage ~0.5, green/brown land, small polar caps.
+- Desert world: ocean.level 0, sand/ochre colors for lowland, dry, highland; moisture low; thin orange or pale atmosphere; few clouds.
+- Ice world: ice.caps 0.8-1, pale blue/white colors, thin pale atmosphere.
+- Lava / volcanic world: lava.amount 0.5-0.9, very dark rock colors (near black, dark grey, dark red), ocean.level 0 or low, thin reddish or no atmosphere, clouds low and greyish (ash).
+- Moon or airless rock: craters 0.4-0.9, ocean.level 0, atmosphere disabled, clouds coverage 0, greys or browns, ice.caps 0.
+- Ocean world: ocean.level 0.9-1, few islands, thick clouds.
+- Gas giant: kind gas, clouds coverage 0, atmosphere enabled with thickness 0.02-0.05 tinted like the bands, choose a harmonious 3-color band palette and a storm color; rings optional.
+- Ringed planets: rings.enabled true, inner 1.3-1.6, outer 2.0-2.8.
+- Alien worlds may use unusual palettes (purple vegetation, teal oceans, pink skies) but keep them harmonious and cinematic.
+- Fields of groups that do not apply (e.g. gas group for a terrestrial planet) must still be filled with reasonable values.`,
+};
+
+function systemPrompt(spec: ObjectSpec): string {
+  return `You are the art director of AstraViewer, a tool that creates realistic yet artistic space scenery, in the visual style of Mass Effect and Star Citizen.
+You translate a description into the parameters of a procedural generator of type "${spec.type}" (${spec.label}).
+Answer with a JSON object { "name": string, "params": object } that follows this JSON schema for "params" (every field required, every number within bounds, colors as "#rrggbb"):
+${JSON.stringify(jsonSchema(spec))}
+
+${HINTS[spec.type] ?? ''}
+
+"name" is a short evocative name for the object, in the language of the user's request, unless the user gives one.`;
+}
+
+function userPrompt(req: GenerateRequest): string {
+  if (!req.current) return `Create: ${req.prompt}`;
+  return `Current object "${req.current.name}":
+${JSON.stringify(req.current.params)}
+
+Modify it according to this request. The request may describe a completely different planet: then change whatever is needed, including the kind.
+For small adjustments, keep every other parameter unchanged.
+Keep the name unless asked to rename it or unless it is a generic placeholder like "Nouvelle planète", in which case give it an evocative name matching the result.
+Request: ${req.prompt}`;
+}
+
+function responseSchema(spec: ObjectSpec) {
+  return {
+    type: 'object',
+    properties: { name: { type: 'string' }, params: jsonSchema(spec) },
+    required: ['name', 'params'],
+    additionalProperties: false,
+  };
+}
+
+// ---------------------------------------------------------------- Ollama
+
+async function ollamaModels(): Promise<string[]> {
+  const res = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(3000) });
+  if (!res.ok) throw new Error(`Ollama a répondu ${res.status}`);
+  const data = (await res.json()) as { models: { name: string }[] };
+  return data.models.map((m) => m.name);
+}
+
+async function ollamaGenerate(spec: ObjectSpec, req: GenerateRequest): Promise<unknown> {
+  const res = await fetch(`${OLLAMA_URL}/api/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: req.model,
+      stream: false,
+      think: false,
+      format: responseSchema(spec),
+      options: { temperature: req.current ? 0.3 : 0.8 },
+      messages: [
+        { role: 'system', content: systemPrompt(spec) },
+        { role: 'user', content: userPrompt(req) },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error(`Ollama : ${res.status} ${await res.text()}`);
+  const data = (await res.json()) as { message: { content: string } };
+  return JSON.parse(data.message.content);
+}
+
+// ----------------------------------------------------------------
+
+export async function llmStatus(): Promise<LlmStatus> {
+  const providers: LlmStatus['providers'] = [];
+  try {
+    const models = await ollamaModels();
+    providers.push({
+      id: 'ollama',
+      label: 'Ollama (local)',
+      available: models.length > 0,
+      models,
+      defaultModel: models.includes(OLLAMA_DEFAULT_MODEL) ? OLLAMA_DEFAULT_MODEL : (models[0] ?? null),
+    });
+  } catch (e) {
+    providers.push({ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, error: (e as Error).message });
+  }
+  return { providers };
+}
+
+export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<GenerateResponse> {
+  if (req.provider !== 'ollama') throw new Error(`Fournisseur inconnu : ${req.provider}`);
+  const raw = (await ollamaGenerate(spec, req)) as { name?: unknown; params?: unknown };
+  const params = sanitize(spec, raw.params);
+  // Les modèles choisissent presque toujours les mêmes graines : on en tire une vraie pour un nouvel objet.
+  if ((!req.current || req.randomizeSeed) && 'seed' in params) params.seed = Math.floor(Math.random() * 100000);
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : (req.current?.name ?? spec.label);
+  return { name, params };
+}

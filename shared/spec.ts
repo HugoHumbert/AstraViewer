@@ -1,0 +1,115 @@
+// Description des paramètres d'un type d'objet. Une seule source sert à :
+// - construire les contrôles du mode manuel,
+// - imposer le format de sortie à l'IA (JSON Schema),
+// - valider et compléter les fiches (enregistrées ou produites par l'IA).
+
+export type Field =
+  | { type: 'number'; key: string; label: string; doc: string; min: number; max: number; step?: number; default: number }
+  | { type: 'int'; key: string; label: string; doc: string; min: number; max: number; default: number }
+  | { type: 'color'; key: string; label: string; doc: string; default: string }
+  | { type: 'bool'; key: string; label: string; doc: string; default: boolean }
+  | { type: 'enum'; key: string; label: string; doc: string; options: { value: string; label: string }[]; default: string };
+
+export interface Group {
+  key: string;
+  label: string;
+  fields: Field[];
+  /** Groupe affiché seulement si la condition est vraie (le groupe reste dans la fiche). */
+  visibleIf?: (p: Params) => boolean;
+}
+
+export interface ObjectSpec {
+  type: string;
+  label: string;
+  version: number;
+  /** Paramètres de premier niveau (hors groupes). */
+  root: Field[];
+  groups: Group[];
+}
+
+export type Value = number | string | boolean;
+export type Params = Record<string, Value | Record<string, Value>>;
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+export function defaults(spec: ObjectSpec): Params {
+  const p: Params = {};
+  for (const f of spec.root) p[f.key] = f.default;
+  for (const g of spec.groups) p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, f.default]));
+  return p;
+}
+
+function coerce(f: Field, v: unknown): Value {
+  switch (f.type) {
+    case 'number':
+    case 'int': {
+      let n = typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : NaN;
+      if (!Number.isFinite(n)) return f.default;
+      n = Math.min(f.max, Math.max(f.min, n));
+      return f.type === 'int' ? Math.round(n) : n;
+    }
+    case 'color': {
+      if (typeof v !== 'string') return f.default;
+      const s = v.trim();
+      if (HEX.test(s)) return s.toLowerCase();
+      if (/^#[0-9a-fA-F]{3}$/.test(s)) return ('#' + [...s.slice(1)].map((c) => c + c).join('')).toLowerCase();
+      return f.default;
+    }
+    case 'bool':
+      return typeof v === 'boolean' ? v : v === 'true' ? true : v === 'false' ? false : f.default;
+    case 'enum':
+      return typeof v === 'string' && f.options.some((o) => o.value === v) ? v : f.default;
+  }
+}
+
+/** Complète les valeurs manquantes, borne les nombres, rejette les valeurs invalides. */
+export function sanitize(spec: ObjectSpec, input: unknown): Params {
+  const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const p: Params = {};
+  for (const f of spec.root) p[f.key] = coerce(f, src[f.key]);
+  for (const g of spec.groups) {
+    const gs = (src[g.key] && typeof src[g.key] === 'object' ? src[g.key] : {}) as Record<string, unknown>;
+    p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, coerce(f, gs[f.key])]));
+  }
+  return p;
+}
+
+function fieldSchema(f: Field): Record<string, unknown> {
+  const description = f.doc;
+  switch (f.type) {
+    case 'number':
+      return { type: 'number', minimum: f.min, maximum: f.max, description };
+    case 'int':
+      return { type: 'integer', minimum: f.min, maximum: f.max, description };
+    case 'color':
+      return { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: description + ' (hex #rrggbb)' };
+    case 'bool':
+      return { type: 'boolean', description };
+    case 'enum':
+      return { type: 'string', enum: f.options.map((o) => o.value), description };
+  }
+}
+
+export function jsonSchema(spec: ObjectSpec): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+  for (const f of spec.root) properties[f.key] = fieldSchema(f);
+  for (const g of spec.groups) {
+    properties[g.key] = {
+      type: 'object',
+      description: g.label,
+      properties: Object.fromEntries(g.fields.map((f) => [f.key, fieldSchema(f)])),
+      required: g.fields.map((f) => f.key),
+      additionalProperties: false,
+    };
+  }
+  return {
+    type: 'object',
+    properties,
+    required: [...spec.root.map((f) => f.key), ...spec.groups.map((g) => g.key)],
+    additionalProperties: false,
+  };
+}
+
+export function group<T extends Record<string, Value>>(p: Params, key: string): T {
+  return p[key] as T;
+}

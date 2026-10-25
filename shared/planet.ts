@@ -1,0 +1,138 @@
+import type { ObjectSpec, Params } from './spec.ts';
+
+const isRocky = (p: Params) => p.kind === 'terrestrial';
+const isGas = (p: Params) => p.kind === 'gas';
+
+export const planetSpec: ObjectSpec = {
+  type: 'planet',
+  label: 'Planète',
+  version: 1,
+  root: [
+    {
+      type: 'enum', key: 'kind', label: 'Type', default: 'terrestrial',
+      doc: 'terrestrial = solid surface (rocky, ocean, desert, ice, lava worlds, moons); gas = gas giant with bands',
+      options: [
+        { value: 'terrestrial', label: 'Tellurique' },
+        { value: 'gas', label: 'Géante gazeuse' },
+      ],
+    },
+    { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 1234, doc: 'Random seed; change it for a different layout with the same style' },
+    { type: 'number', key: 'radiusKm', label: 'Rayon (km)', min: 200, max: 150000, step: 100, default: 6371, doc: 'Physical radius in km (Earth 6371, Moon 1737, Jupiter 69911); used for scale in scenes' },
+  ],
+  groups: [
+    {
+      key: 'terrain', label: 'Relief', visibleIf: isRocky,
+      fields: [
+        { type: 'number', key: 'size', label: 'Taille des continents', min: 0.25, max: 4, step: 0.01, default: 1, doc: 'Size of landmasses: 0.3 = many small islands, 1 = Earth-like continents, 3+ = a few huge supercontinents' },
+        { type: 'int', key: 'detail', label: 'Détail', min: 2, max: 10, default: 7, doc: 'Noise octaves; more = finer coastlines and terrain' },
+        { type: 'number', key: 'warp', label: 'Torsion', min: 0, max: 2, step: 0.01, default: 0.6, doc: 'Domain warping: swirly, organic, eroded-looking shapes' },
+        { type: 'number', key: 'mountains', label: 'Montagnes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Amount of mountain ranges on land' },
+        { type: 'number', key: 'ridges', label: 'Crêtes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Sharpness of mountain ridges' },
+        { type: 'number', key: 'craters', label: 'Cratères', min: 0, max: 1, step: 0.01, default: 0, doc: 'Impact craters. 0 for worlds with oceans or thick atmosphere (erosion erases them); 0.3-0.9 for moons and airless rocks' },
+        { type: 'number', key: 'relief', label: 'Intensité du relief', min: 0, max: 3, step: 0.01, default: 1, doc: 'Visual strength of surface bumps (normal map); 1 typical' },
+      ],
+    },
+    {
+      key: 'ocean', label: 'Océans', visibleIf: isRocky,
+      fields: [
+        { type: 'number', key: 'level', label: 'Niveau', min: 0, max: 1, step: 0.01, default: 0.55, doc: 'Ocean coverage: 0 = no ocean (dry world), 0.5 = half, 1 = water world' },
+        { type: 'color', key: 'deep', label: 'Profond', default: '#06213d', doc: 'Deep ocean color, much darker than the shallow color (Earth: #06213d)' },
+        { type: 'color', key: 'shallow', label: 'Côtier', default: '#1c6a85', doc: 'Shallow coastal water color (Earth: #1c6a85)' },
+      ],
+    },
+    {
+      key: 'land', label: 'Couleurs du sol', visibleIf: isRocky,
+      fields: [
+        { type: 'color', key: 'lowland', label: 'Plaines', default: '#3f5f2a', doc: 'Low altitude color (vegetation, sand, basalt...)' },
+        { type: 'color', key: 'dry', label: 'Zones sèches', default: '#a68b5b', doc: 'Arid regions color, mixed with lowland by a moisture pattern' },
+        { type: 'color', key: 'highland', label: 'Plateaux', default: '#6b5a44', doc: 'Mid altitude color' },
+        { type: 'color', key: 'rock', label: 'Roche', default: '#77716b', doc: 'High altitude bare rock color' },
+        { type: 'color', key: 'snow', label: 'Sommets', default: '#eef1f5', doc: 'Peak color (snow or pale rock)' },
+        { type: 'number', key: 'moisture', label: 'Humidité', min: 0, max: 1, step: 0.01, default: 0.55, doc: '0 = everything uses the dry color, 1 = everything uses the lowland color' },
+        { type: 'number', key: 'snowLine', label: 'Limite des neiges', min: 0, max: 1, step: 0.01, default: 0.75, doc: 'Relative altitude where the peak color starts; 0.7-0.85 typical; low values paint most of the land with the peak color; 1 = none' },
+      ],
+    },
+    {
+      key: 'ice', label: 'Glace', visibleIf: isRocky,
+      fields: [
+        { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.25, doc: 'Polar ice caps extent; 1 = fully frozen world' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#e6eef7', doc: 'Ice color' },
+      ],
+    },
+    {
+      key: 'lava', label: 'Lave', visibleIf: isRocky,
+      fields: [
+        { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0, doc: 'Glowing lava cracks in low terrain. 0 for most planets; 0.1-0.3 = a few volcanic regions; 0.5-0.8 = hellish lava world; above 0.75 basins become lava seas' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#ff5a1a', doc: 'Lava glow color' },
+        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 10, step: 0.1, default: 3, doc: 'Lava glow brightness' },
+      ],
+    },
+    {
+      key: 'gas', label: 'Bandes gazeuses', visibleIf: isGas,
+      fields: [
+        { type: 'int', key: 'bands', label: 'Nombre de bandes', min: 2, max: 40, default: 14, doc: 'Number of latitude bands' },
+        { type: 'number', key: 'turbulence', label: 'Turbulence', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Swirls and eddies along bands' },
+        { type: 'number', key: 'contrast', label: 'Contraste', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Color difference between bands' },
+        { type: 'int', key: 'storms', label: 'Tempêtes', min: 0, max: 8, default: 2, doc: 'Number of large oval storms (like the Great Red Spot)' },
+        { type: 'color', key: 'color1', label: 'Couleur 1', default: '#e3d3b4', doc: 'Band palette color 1 (light zones)' },
+        { type: 'color', key: 'color2', label: 'Couleur 2', default: '#b9875a', doc: 'Band palette color 2 (dark belts)' },
+        { type: 'color', key: 'color3', label: 'Couleur 3', default: '#8c5a3c', doc: 'Band palette color 3' },
+        { type: 'color', key: 'storm', label: 'Tempêtes', default: '#c0583a', doc: 'Storm color' },
+      ],
+    },
+    {
+      key: 'clouds', label: 'Nuages',
+      fields: [
+        { type: 'number', key: 'coverage', label: 'Couverture', min: 0, max: 1, step: 0.01, default: 0.45, doc: 'Cloud coverage; 0 = no clouds' },
+        { type: 'number', key: 'size', label: 'Taille', min: 0.3, max: 5, step: 0.01, default: 1, doc: 'Size of cloud systems: small = scattered fine clouds, large = big cloud masses' },
+        { type: 'number', key: 'swirl', label: 'Tourbillons', min: 0, max: 2, step: 0.01, default: 0.8, doc: 'Swirly, cyclone-like distortion of clouds' },
+        { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.9, doc: 'Cloud opacity' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#ffffff', doc: 'Cloud color' },
+      ],
+    },
+    {
+      key: 'atmosphere', label: 'Atmosphère',
+      fields: [
+        { type: 'bool', key: 'enabled', label: 'Activée', default: true, doc: 'Whether the planet has a visible atmosphere' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#5c9dff', doc: 'Scattered sky color seen from space (Earth: blue); sunsets get the complementary tint' },
+        { type: 'number', key: 'density', label: 'Densité', min: 0, max: 4, step: 0.01, default: 1, doc: 'Atmosphere density / glow strength; Earth 1, thin 0.3, very thick 2-3' },
+        { type: 'number', key: 'thickness', label: 'Épaisseur', min: 0.01, max: 0.3, step: 0.005, default: 0.05, doc: 'Atmosphere height relative to planet radius; Earth-like 0.04-0.06' },
+      ],
+    },
+    {
+      key: 'rings', label: 'Anneaux',
+      fields: [
+        { type: 'bool', key: 'enabled', label: 'Activés', default: false, doc: 'Whether the planet has rings' },
+        { type: 'number', key: 'inner', label: 'Rayon intérieur', min: 1.05, max: 4, step: 0.01, default: 1.35, doc: 'Inner ring radius, in planet radii' },
+        { type: 'number', key: 'outer', label: 'Rayon extérieur', min: 1.1, max: 6, step: 0.01, default: 2.3, doc: 'Outer ring radius, in planet radii (must exceed inner)' },
+        { type: 'color', key: 'color1', label: 'Couleur 1', default: '#dccbaa', doc: 'Ring main color' },
+        { type: 'color', key: 'color2', label: 'Couleur 2', default: '#7d6e5c', doc: 'Ring secondary color' },
+        { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.85, doc: 'Ring opacity' },
+        { type: 'number', key: 'gaps', label: 'Divisions', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Amount of thin bands and gaps' },
+      ],
+    },
+    {
+      key: 'orientation', label: 'Orientation',
+      fields: [
+        { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: 0, max: 90, step: 0.5, default: 18, doc: 'Axial tilt in degrees (also tilts the rings)' },
+        { type: 'number', key: 'spin', label: 'Rotation', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'Rotation speed in the viewer (visual only)' },
+      ],
+    },
+  ],
+};
+
+export interface PlanetParams {
+  kind: 'terrestrial' | 'gas';
+  seed: number;
+  radiusKm: number;
+  terrain: { size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; relief: number };
+  ocean: { level: number; deep: string; shallow: string };
+  land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
+  ice: { caps: number; color: string };
+  lava: { amount: number; color: string; intensity: number };
+  gas: { bands: number; turbulence: number; contrast: number; storms: number; color1: string; color2: string; color3: string; storm: string };
+  clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string };
+  atmosphere: { enabled: boolean; color: string; density: number; thickness: number };
+  rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number };
+  orientation: { tilt: number; spin: number };
+}

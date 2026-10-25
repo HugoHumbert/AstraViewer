@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070d" />
+    <title>AstraViewer</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2211%22 fill=%22%235c9dff%22/%3E%3Cellipse cx=%2216%22 cy=%2216%22 rx=%2215%22 ry=%224%22 fill=%22none%22 stroke=%22%23c9d9ff%22 stroke-width=%221.5%22/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">Astra<span>Viewer</span></div>
+      <nav class="modes">
+        <button class="active">Planètes</button>
+        <button disabled title="Bientôt">Étoiles</button>
+        <button disabled title="Bientôt">Trous noirs</button>
+        <button disabled title="Bientôt">Skyboxes</button>
+        <button disabled title="Bientôt">Vues</button>
+      </nav>
+      <div class="doc">
+        <input id="name" aria-label="Nom de l'objet" spellcheck="false" />
+        <span id="dirty" title="Modifications non enregistrées">●</span>
+        <button id="save" class="primary">Enregistrer</button>
+        <div class="menu">
+          <button id="export-btn">Exporter ▾</button>
+          <div class="menu-items" id="export-menu" hidden>
+            <button data-export="png-1080">Image PNG 1920×1080</button>
+            <button data-export="png-4k">Image PNG 3840×2160</button>
+            <button data-export="glb-4k">Modèle GLB, textures 4K</button>
+            <button data-export="glb-8k" class="desktop-only">Modèle GLB, textures 8K</button>
+            <button data-export="json">Fiche de paramètres (JSON)</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="library">
+        <button id="new" class="new">+ Nouvelle planète</button>
+        <ul id="library-list"></ul>
+      </aside>
+
+      <section class="stage">
+        <div id="viewport"></div>
+        <details class="light">
+          <summary>Lumière</summary>
+          <label>Direction <input id="light-az" type="range" min="-180" max="180" step="1" /></label>
+          <label>Hauteur <input id="light-el" type="range" min="-60" max="60" step="1" /></label>
+          <label>Exposition <input id="light-exp" type="range" min="0.2" max="3" step="0.01" /></label>
+        </details>
+        <div id="busy" hidden><div class="spinner"></div><span id="busy-text"></span></div>
+      </section>
+
+      <aside class="panel">
+        <div class="tabs">
+          <button data-tab="prompt" class="active">Prompt</button>
+          <button data-tab="manual">Réglages</button>
+        </div>
+        <div class="tab" data-tab="prompt">
+          <textarea id="prompt" rows="5" placeholder="Une géante gazeuse violette aux bandes turbulentes, avec de fins anneaux glacés…"></textarea>
+          <div class="prompt-actions">
+            <button id="edit" class="primary" title="Modifier la planète affichée selon le texte (Ctrl+Entrée)">Modifier</button>
+          </div>
+          <label class="model">Modèle <select id="model"></select></label>
+          <p id="llm-status" class="hint"></p>
+          <ol id="history"></ol>
+        </div>
+        <div class="tab" data-tab="manual" hidden></div>
+      </aside>
+    </main>
+
+    <div id="toast" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,39 @@
+// Passe 1 : hauteur (R) et humidité (G) en flottant, pour une planète tellurique.
+precision highp float;
+#include <noise>
+
+in vec2 vUv;
+out vec4 outColor;
+
+uniform vec3 uSeed;
+uniform float uScale;
+uniform int uDetail;
+uniform float uWarp;
+uniform float uMountains;
+uniform float uRidges;
+uniform float uCraters;
+
+void main() {
+  vec3 dir = dirFromUv(vUv);
+  vec3 p = dir * uScale + uSeed;
+
+  vec3 q = p + uWarp * 0.6 * vec3(
+    fbm(p + vec3(0.0, 3.1, 7.4), 4),
+    fbm(p + vec3(5.2, 1.3, 2.8), 4),
+    fbm(p + vec3(9.1, 6.7, 0.5), 4));
+
+  float continents = fbm(q, uDetail);
+  // Les montagnes poussent sur les terres émergées, pas au fond des océans.
+  float landMask = smoothstep(-0.05, 0.35, continents);
+  float mountains = ridged(q * 2.2 + 11.0, uDetail, uRidges);
+  float h = continents * 0.75 + uMountains * landMask * (mountains - 0.25) * 0.9;
+
+  if (uCraters > 0.0) {
+    vec3 cp = dir * 6.0 + uSeed * 0.37;
+    float c = craterField(cp) * 0.7 + craterField(cp * 2.7 + 3.0) * 0.4 + craterField(cp * 7.0 + 9.0) * 0.25;
+    h += uCraters * c;
+  }
+
+  float moisture = fbm(dir * 2.0 + uSeed * 1.7 + 40.0, 5);
+  outColor = vec4(h, moisture, 0.0, 1.0);
+}
