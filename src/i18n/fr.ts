@@ -37,6 +37,7 @@ export const fr = {
 
   'controls.general': 'Général',
   'controls.randomSeed': 'Graine aléatoire',
+  'controls.tintNote': 'Blanc = couleurs physiques (selon la température). Plus la couleur choisie est vive, plus elle les remplace.',
   'controls.scaleNote': 'Taille réelle : ne change pas l’aperçu, sert à respecter les proportions entre objets dans les futures vues.',
 
   'library.delete': 'Supprimer',

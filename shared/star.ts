@@ -13,8 +13,7 @@ export const starSpec: ObjectSpec = {
     {
       key: 'look', label: 'Couleur et éclat',
       fields: [
-        { type: 'color', key: 'tint', label: 'Teinte artistique', default: '#ffffff', doc: 'Artistic tint multiplied with the temperature color; keep #ffffff for a physically plausible star' },
-        { type: 'number', key: 'tintAmount', label: 'Force de la teinte', min: 0, max: 1, step: 0.01, default: 0, doc: 'How much the artistic tint replaces the temperature color' },
+        { type: 'color', key: 'tint', label: 'Couleur', default: '#ffffff', doc: 'Star color: white keeps the physical temperature color; any other color replaces it, the more saturated the stronger', note: 'controls.tintNote' },
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0.2, max: 5, step: 0.01, default: 1, doc: 'Overall brightness of the star; above 1.5 the disk saturates to white' },
         { type: 'number', key: 'limbDarkening', label: 'Assombrissement du bord', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Darker, redder edge of the disk (0.6 for the Sun)' },
       ],
@@ -53,7 +52,7 @@ export interface StarParams {
   seed: number;
   temperature: number;
   radiusSolar: number;
-  look: { tint: string; tintAmount: number; brightness: number; limbDarkening: number };
+  look: { tint: string; brightness: number; limbDarkening: number };
   surface: { granulation: number; cellSize: number; spots: number; turbulence: number; speed: number };
   corona: { intensity: number; size: number; streamers: number; prominences: number };
   flare: { glow: number; spikes: number; streak: number };

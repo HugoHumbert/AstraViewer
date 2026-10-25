@@ -100,6 +100,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.
   Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue.
 - Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
+- Shaders : dans des branches ou boucles divergentes, lire les textures avec `textureLod(..., 0.0)` (dérivées implicites
+  indéfinies → valeurs aléatoires selon le pilote). Les shaders HDR coûteux se terminent par un garde-fou NaN/Inf +
+  plafond : un seul NaN devient un rectangle noir clignotant une fois étalé par le bloom (signalé par Hugo sur le trou
+  noir, non reproduit en headless ; test e2e de non-régression). `half` est un mot réservé en GLSL.
+- Teinte artistique (étoile, disque du trou noir) : une seule couleur ; blanc = couleur physique, une couleur saturée
+  la remplace en gardant la luminance (le couple teinte + force était déroutant : changer la couleur ne faisait rien).
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 
 ## Préparer le service multi-utilisateur

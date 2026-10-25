@@ -21,8 +21,7 @@ export const blackholeSpec: ObjectSpec = {
         { type: 'number', key: 'turbulence', label: 'Turbulence', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Streaks, arcs and clumps in the swirling gas' },
         { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: -90, max: 90, step: 0.5, default: 6, doc: 'Tilt of the disk plane, degrees' },
         { type: 'number', key: 'speed', label: 'Rotation', min: 0, max: 2, step: 0.01, default: 0.5, doc: 'Speed of the disk rotation in the viewer' },
-        { type: 'color', key: 'tint', label: 'Teinte artistique', default: '#ffffff', doc: 'Artistic tint over the temperature colors; keep #ffffff for physical colors' },
-        { type: 'number', key: 'tintAmount', label: 'Force de la teinte', min: 0, max: 1, step: 0.01, default: 0, doc: 'How much the artistic tint replaces the temperature colors' },
+        { type: 'color', key: 'tint', label: 'Couleur', default: '#ffffff', doc: 'Disk color: white keeps the physical temperature colors; any other color replaces them, the more saturated the stronger', note: 'controls.tintNote' },
       ],
     },
     {
@@ -49,7 +48,7 @@ export const blackholeSpec: ObjectSpec = {
 export interface BlackholeParams {
   seed: number;
   massLog10: number;
-  disk: { enabled: boolean; inner: number; outer: number; temperature: number; brightness: number; opacity: number; turbulence: number; tilt: number; speed: number; tint: string; tintAmount: number };
+  disk: { enabled: boolean; inner: number; outer: number; temperature: number; brightness: number; opacity: number; turbulence: number; tilt: number; speed: number; tint: string };
   relativity: { lensing: number; doppler: number; redshift: number };
   jets: { enabled: boolean; length: number; width: number; intensity: number; color: string };
 }

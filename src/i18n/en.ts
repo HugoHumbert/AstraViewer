@@ -38,6 +38,7 @@ export const en: Record<MessageKey, string> = {
 
   'controls.general': 'General',
   'controls.randomSeed': 'Random seed',
+  'controls.tintNote': 'White = physical colors (from temperature). The more vivid the chosen color, the more it replaces them.',
   'controls.scaleNote': 'Real size: does not change the preview, keeps objects in proportion in future composed views.',
 
   'library.delete': 'Delete',

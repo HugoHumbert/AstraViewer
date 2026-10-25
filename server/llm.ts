@@ -30,7 +30,7 @@ HINTS.skybox = `Art direction hints:
 - Milky way intensity 0 if the description does not mention a galaxy band and wants a clean sky.`;
 
 HINTS.star = `Art direction hints:
-- Temperature drives the color: red dwarf 2800-3500, orange 4000-5000, Sun-like 5500-6000, white 7500-10000, blue 15000-40000. Keep tintAmount 0 unless the user asks for an unnatural color.
+- Temperature drives the color: red dwarf 2800-3500, orange 4000-5000, Sun-like 5500-6000, white 7500-10000, blue 15000-40000. Keep look.tint #ffffff unless the user asks for an unnatural color (a vivid tint replaces the physical color).
 - Red dwarfs: small, many spots, active flares. Giants and supergiants: big cellSize (2-3), large corona.
 - A calm, realistic star: streamers 0.3-0.5, prominences 0.2-0.4, glow 0.4-0.8, spikes 0, streak 0.
 - Cinematic sci-fi look: glow around 1, optional spikes 4 or 6, optional anamorphic streak 0.3-0.6.`;

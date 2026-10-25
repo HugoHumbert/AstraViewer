@@ -181,3 +181,39 @@ test('le mode trou noir s’affiche sans erreur, avec une ombre noire au centre'
   expect(s.mean).toBeGreaterThan(5);
   expect(errors).toEqual([]);
 });
+
+test('trou noir : aucune valeur invalide (NaN/Inf) dans le rendu HDR, caméra proche ou lointaine', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="blackhole"]');
+  await page.waitForTimeout(800);
+  const bad = await page.evaluate(async () => {
+    const v = window.astra.viewer;
+    const r = v.renderer;
+    const w = 320, h = 200;
+    // Même classe que les cibles du composer, en flottant 32 bits non multi-échantillonné.
+    const RT = v['composer'].renderTarget1.constructor;
+    const rt = new RT(w, h, { type: 1015 });
+    const buf = new Float32Array(w * h * 4);
+    let count = 0;
+    for (const outer of [10, 16, 40]) {
+      const p = structuredClone(window.astra.state.params);
+      p.disk.outer = outer;
+      p.jets.enabled = outer === 40;
+      window.astra.setParams(p);
+      await new Promise((res) => setTimeout(res, 200));
+      for (const cam of [[0, 1.2, 7.1], [0, 0.05, 1.0], [0, 0, 7.6], [3, 4, 2], [0, 12, 0.01]]) {
+        v.camera.position.set(...cam);
+        v.camera.lookAt(0, 0, 0);
+        for (const t of v['tickers']) t(0.016);
+        r.setRenderTarget(rt);
+        r.render(v.scene, v.camera);
+        r.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+        r.setRenderTarget(null);
+        for (const x of buf) if (!Number.isFinite(x)) count++;
+      }
+    }
+    rt.dispose();
+    return count;
+  });
+  expect(bad).toBe(0);
+});

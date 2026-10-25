@@ -25,7 +25,6 @@ uniform float uLensing;
 uniform bool uDisk;
 uniform float uInner, uOuter, uTemp, uBrightness, uOpacity, uTurbulence, uSpeed;
 uniform vec3 uTint;
-uniform float uTintAmount;
 uniform float uDoppler, uRedshift;
 uniform bool uJets;
 uniform float uJetLength, uJetWidth, uJetIntensity;
@@ -33,11 +32,21 @@ uniform vec3 uJetColor;
 uniform float uMarchRadius;     // en deçà, on intègre la trajectoire ; au-delà, déviation analytique
 
 #ifndef MAX_STEPS
-#define MAX_STEPS 400
+#define MAX_STEPS 500
 #endif
 
+// Teinte artistique : blanc = couleur physique ; une couleur saturée la remplace en gardant la luminance.
+vec3 applyTint(vec3 col) {
+  float hi = max(uTint.r, max(uTint.g, uTint.b));
+  float chroma = hi - min(uTint.r, min(uTint.g, uTint.b));
+  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  vec3 tinted = uTint / max(hi, 1e-4) * lum / max(dot(uTint / max(hi, 1e-4), vec3(0.2126, 0.7152, 0.0722)), 0.05);
+  return mix(col, tinted, clamp(chroma * 1.2, 0.0, 1.0));
+}
+
 vec3 blackbodyColor(float kelvin) {
-  return texture2D(uBlackbody, vec2(clamp((kelvin - 1000.0) / 39000.0, 0.0, 1.0), 0.5)).rgb;
+  // Niveau explicite : appelé dans des branches divergentes, où les dérivées implicites sont indéfinies.
+  return textureLod(uBlackbody, vec2(clamp((kelvin - 1000.0) / 39000.0, 0.0, 1.0), 0.5), 0.0).rgb;
 }
 
 // Déviation faible restante pour un rayon (pos, dir) jusqu'à l'infini : α = (1/b)(1 - s/√(s²+b²)).
@@ -75,8 +84,7 @@ vec4 diskSample(vec3 hit, vec3 rayDir) {
   float g = sqrt(max(1.0 - 1.0 / r, 0.0));                        // décalage gravitationnel
   float shift = mix(1.0, D, uDoppler) * mix(1.0, g, uRedshift);
 
-  vec3 col = blackbodyColor(T * shift);
-  col = mix(col, uTint, uTintAmount);
+  vec3 col = applyTint(blackbodyColor(T * shift));
   // Émission ∝ T⁴ ; le renforcement Doppler est plafonné pour garder le côté brillant lisible.
   float I = pow(prof, 4.0) * min(pow(shift, 3.0), 6.0) * uBrightness * 0.7;
   float a = clamp(dens * uOpacity * edge * (0.4 + 0.6 * min(prof * 1.3, 1.0)), 0.0, 1.0);
@@ -121,10 +129,13 @@ void main() {
       float r = sqrt(r2);
       if (r < 1.0) { trans = 0.0; break; }                       // horizon des événements
       if (r > R * 1.01 && dot(pos, dir) > 0.0) break;               // s'échappe
-      float dt = clamp(0.06 * (r - 0.85), 0.006, 0.9);
+      float dt = clamp(0.05 * (r - 0.85), 0.005, 0.8);
+      // Saute-mouton : demi-pas de vitesse, pas de position, demi-pas de vitesse.
       vec3 acc = -1.5 * uLensing * h2 * pos / (r2 * r2 * r);
-      vec3 ndir = dir + acc * dt;
-      vec3 npos = pos + ndir * dt;
+      vec3 vh = dir + acc * (0.5 * dt);
+      vec3 npos = pos + vh * dt;
+      float nr2 = dot(npos, npos);
+      vec3 ndir = vh - 1.5 * uLensing * h2 * npos / (nr2 * nr2 * sqrt(nr2)) * (0.5 * dt);
 
       if (uDisk && hits < 4 && pos.y * npos.y < 0.0) {
         vec3 hit = mix(pos, npos, pos.y / (pos.y - npos.y));
@@ -152,7 +163,10 @@ void main() {
   vec3 sky = vec3(0.0);
   if (trans > 0.0) {
     if (uLensing > 0.0) dir = weakDeflection(pos, dir);
-    sky = textureCube(uSky, normalize(mat3(uLocalToWorld) * dir)).rgb;
+    sky = textureLod(uSky, normalize(mat3(uLocalToWorld) * dir), 0.0).rgb;
   }
-  gl_FragColor = vec4(col + trans * sky, 1.0);
+  vec3 outCol = col + trans * sky;
+  // Garde-fou : un NaN ou une valeur énorme serait étalé en rectangles noirs par le bloom.
+  if (any(isnan(outCol)) || any(isinf(outCol))) outCol = vec3(0.0);
+  gl_FragColor = vec4(clamp(outCol, 0.0, 1000.0), 1.0);
 }

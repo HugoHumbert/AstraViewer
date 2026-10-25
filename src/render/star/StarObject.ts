@@ -57,11 +57,21 @@ out vec4 outColor;
 void main() { outColor = vec4(clamp(starSurface(dirFromUv(vUv), 0.0), 0.0, 1.0), 1.0); }
 `;
 
-/** Couleur de la photosphère : corps noir à la température donnée, mêlé à la teinte artistique. */
+/**
+ * Couleur de la photosphère : corps noir à la température donnée. Une couleur choisie saturée la
+ * remplace (en gardant la luminance) ; le blanc laisse la couleur physique.
+ */
 export function starColor(p: StarParams): THREE.Color {
   const [r, g, b] = blackbody(p.temperature);
-  const c = new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
-  return c.lerp(new THREE.Color(p.look.tint), p.look.tintAmount);
+  const physical = new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+  const tint = new THREE.Color(p.look.tint);
+  const hi = Math.max(tint.r, tint.g, tint.b);
+  const chroma = hi - Math.min(tint.r, tint.g, tint.b);
+  if (hi <= 0 || chroma <= 0) return physical;
+  const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const pure = tint.clone().multiplyScalar(1 / hi);
+  const tinted = pure.multiplyScalar(lum(physical) / Math.max(lum(pure), 0.05));
+  return physical.lerp(tinted, Math.min(1, chroma * 1.2));
 }
 
 /** Étoile : photosphère animée, couronne et effets de lentille. Rayon 1 en unités de scène. */

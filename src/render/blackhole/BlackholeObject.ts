@@ -64,7 +64,7 @@ export class BlackholeObject extends THREE.Group {
           uDisk: { value: true },
           uInner: { value: 3 }, uOuter: { value: 14 }, uTemp: { value: 7000 }, uBrightness: { value: 1 },
           uOpacity: { value: 1 }, uTurbulence: { value: 0.5 }, uSpeed: { value: 0.5 },
-          uTint: { value: new THREE.Color() }, uTintAmount: { value: 0 },
+          uTint: { value: new THREE.Color() },
           uDoppler: { value: 0.7 }, uRedshift: { value: 0.5 },
           uJets: { value: false }, uJetLength: { value: 30 }, uJetWidth: { value: 0.6 }, uJetIntensity: { value: 1 },
           uJetColor: { value: new THREE.Color() },
@@ -95,7 +95,6 @@ export class BlackholeObject extends THREE.Group {
     u.uTurbulence.value = p.disk.turbulence;
     u.uSpeed.value = p.disk.speed;
     u.uTint.value.set(p.disk.tint);
-    u.uTintAmount.value = p.disk.tintAmount;
     u.uDoppler.value = p.relativity.doppler;
     u.uRedshift.value = p.relativity.redshift;
     u.uJets.value = p.jets.enabled;
