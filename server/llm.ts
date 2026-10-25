@@ -21,6 +21,14 @@ const HINTS: Record<string, string> = {
 - Fields of groups that do not apply (e.g. gas group for a terrestrial planet) must still be filled with reasonable values.`,
 };
 
+HINTS.skybox = `Art direction hints:
+- A skybox is the distant background of a space scene: stars, the band of our galaxy (milky way), nebulae, distant galaxies.
+- Keep background near black. Stars: density 0.3-0.7 usually; very crowded only near a galactic core.
+- Nebula palettes: emission nebulae are red/pink hydrogen (#c8325a) with teal oxygen (#2fb8a8) and gold cores; reflection nebulae are blue (#3a5bd9); dark nebulae use high dust.
+- Cinematic sci-fi skies (Mass Effect, Star Citizen) favor one or two strong nebula colors with contrast, wisps 0.4-0.7, some dust.
+- If the user wants an empty, lonely sky: nebula amount 0, milky way intensity low.
+- Milky way intensity 0 if the description does not mention a galaxy band and wants a clean sky.`;
+
 function systemPrompt(spec: ObjectSpec): string {
   return `You are the art director of AstraViewer, a tool that creates realistic yet artistic space scenery, in the visual style of Mass Effect and Star Citizen.
 You translate a description into the parameters of a procedural generator of type "${spec.type}" (${spec.label}).
@@ -39,7 +47,7 @@ ${JSON.stringify(req.current.params)}
 
 Modify it according to this request. The request may describe a completely different planet: then change whatever is needed, including the kind.
 For small adjustments, keep every other parameter unchanged.
-Keep the name unless asked to rename it or unless it is a generic placeholder like "Nouvelle planète", in which case give it an evocative name matching the result.
+Keep the name unless asked to rename it or unless it is a generic placeholder like "Nouvelle planète" or "Nouvelle skybox", in which case give it an evocative name matching the result.
 Request: ${req.prompt}`;
 }
 

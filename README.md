@@ -1,6 +1,6 @@
 # AstraViewer
 
-Générateur de décors spatiaux (planètes, puis étoiles, trous noirs, skyboxes et vues),
+Générateur de décors spatiaux (planètes et skyboxes, puis étoiles, trous noirs et vues),
 piloté par prompt ou par réglages manuels, avec export d'images et de modèles 3D.
 
 ## Lancer
@@ -13,6 +13,14 @@ npm run dev
 - Interface : http://localhost:5173 (depuis un téléphone sur le même réseau : http://<ip-du-pc>:5173)
 - API : http://localhost:5174 (bibliothèque et appels à l'IA)
 
+## Tests
+
+```
+npm test           # unitaires (Vitest)
+npm run test:e2e   # bout en bout dans Edge (Playwright)
+npm run check      # TypeScript + tout
+```
+
 L'IA passe par Ollama (`OLLAMA_URL`, par défaut http://localhost:11434 ; modèle par défaut
 `OLLAMA_MODEL=qwen3:14b`). Le modèle se choisit dans l'onglet Prompt.
 
@@ -23,15 +31,18 @@ sert à la fois aux curseurs du mode manuel, au format imposé à l'IA et à la 
 Le rendu est calculé à partir de la fiche par des shaders procéduraux, précalculés en textures
 équirectangulaires ([src/render/planet/](src/render/planet/)) : ce que montre la visionneuse est ce qui est exporté.
 
-Les objets enregistrés sont dans `library/<type>/<id>.json` (+ vignette `.png`).
+Les objets enregistrés sont dans `library/<type>/<id>.json` (+ vignette `.png`), non versionnés.
 
 ## Exports
 
-| Format | Contenu |
-|---|---|
-| PNG 1080p / 4K | la vue actuelle |
-| GLB 4K / 8K | sphère + textures (couleur, normales, rugosité, émission), nuages, anneaux. 1 unité = 1 rayon planétaire |
-| JSON | la fiche de paramètres |
+| Type | Format | Contenu |
+|---|---|---|
+| Planète | PNG 1080p / 4K | la vue, textures 8K et suréchantillonnage 2× |
+| Planète | GLB 4K / 8K | sphère + textures (couleur, normales, rugosité, émission), nuages, anneaux. 1 unité = 1 rayon planétaire |
+| Skybox | HDR 8K (.hdr) | panorama équirectangulaire HDR : fond de scène Blender (World), HDRI Backdrop Unreal |
+| Skybox | PNG 8K | panorama tonemappé |
+| Skybox | Cubemap (.zip) | 6 faces PNG 2048 (px, nx, py, ny, pz, nz) |
+| Tous | JSON | la fiche de paramètres |
 
 L'atmosphère est un effet de rendu : elle n'est pas dans le GLB, mais ses paramètres sont dans les
 extras glTF (`astraviewer.atmosphere`) pour la recréer dans Blender ou Unreal.

@@ -134,6 +134,8 @@ button.icon { padding: 2px 8px; }
 }
 .light summary { cursor: pointer; color: var(--muted); }
 .light label { display: grid; grid-template-columns: 80px 140px; align-items: center; margin-top: 6px; }
+.light select { width: 100%; }
+#background-row[hidden] { display: none; }
 #busy {
   position: absolute;
   inset: 0;

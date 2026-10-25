@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
-import noiseSrc from './glsl/noise.glsl?raw';
+import noiseSrc from '../glsl/noise.glsl?raw';
 import heightSrc from './glsl/height.frag?raw';
 import surfaceSrc from './glsl/surface.frag?raw';
 

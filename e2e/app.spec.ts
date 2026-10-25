@@ -1,0 +1,109 @@
+import { expect, test, type Page } from '@playwright/test';
+
+declare global {
+  interface Window {
+    astra: any;
+  }
+}
+
+/** Capture la vue en petit et renvoie la luminance moyenne et son écart-type (0..255). */
+async function viewStats(page: Page) {
+  return page.evaluate(async () => {
+    const blob: Blob = await window.astra.viewer.capture(96, 96, 1);
+    const bmp = await createImageBitmap(blob);
+    const c = new OffscreenCanvas(96, 96);
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(bmp, 0, 0);
+    const d = ctx.getImageData(0, 0, 96, 96).data;
+    let sum = 0, sq = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      sum += l;
+      sq += l * l;
+    }
+    const n = d.length / 4;
+    const mean = sum / n;
+    return { mean, std: Math.sqrt(sq / n - mean * mean) };
+  });
+}
+
+function collectErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  return errors;
+}
+
+async function open(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => window.astra?.state);
+  await page.waitForTimeout(800);
+}
+
+test('la planète par défaut s’affiche sans erreur', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  const s = await viewStats(page);
+  expect(s.mean).toBeGreaterThan(10);
+  expect(s.std).toBeGreaterThan(10);
+  expect(errors).toEqual([]);
+});
+
+test('les curseurs modifient la planète', async ({ page }) => {
+  await open(page);
+  const before = await viewStats(page);
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.kind = 'gas';
+    window.astra.setParams(p);
+  });
+  await page.waitForTimeout(500);
+  const after = await viewStats(page);
+  expect(Math.abs(after.mean - before.mean) + Math.abs(after.std - before.std)).toBeGreaterThan(1);
+});
+
+test('le mode skybox affiche un ciel et garde un état séparé', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.fill('#name', 'Ma planète');
+  await page.click('.modes button[data-type="skybox"]');
+  await page.waitForTimeout(800);
+  await expect(page.locator('#name')).toHaveValue('Nouvelle skybox');
+  await expect(page.locator('#new')).toHaveText('+ Nouvelle skybox');
+  const s = await viewStats(page);
+  expect(s.mean).toBeGreaterThan(1);
+  await page.click('.modes button[data-type="planet"]');
+  await expect(page.locator('#name')).toHaveValue('Ma planète');
+  expect(errors).toEqual([]);
+});
+
+test('export HDR d’une skybox : en-tête Radiance valide', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="skybox"]');
+  await page.waitForTimeout(500);
+  const header = await page.evaluate(async () => {
+    const blob: Blob = window.astra.viewer.sky.exportHdr(512);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return { text: new TextDecoder().decode(bytes.slice(0, 80)), size: bytes.length };
+  });
+  expect(header.text).toMatch(/^#\?RADIANCE\nFORMAT=32-bit_rle_rgbe\n/);
+  expect(header.text).toContain('-Y 256 +X 512');
+  expect(header.size).toBeGreaterThan(512 * 256 * 4);
+});
+
+test('exports de planète : PNG et GLB téléchargés', async ({ page }) => {
+  await open(page);
+  for (const [id, ext] of [['png-1080', '.png'], ['glb-4k', '.glb']]) {
+    await page.click('#export-btn');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click(`[data-export="${id}"]`)]);
+    expect(dl.suggestedFilename()).toMatch(new RegExp(`\\${ext}$`));
+  }
+});
+
+test('mise en page mobile : le bouton Modifier est visible', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await open(page);
+  await page.locator('#edit').scrollIntoViewIfNeeded();
+  await expect(page.locator('#edit')).toBeVisible();
+  await page.close();
+});

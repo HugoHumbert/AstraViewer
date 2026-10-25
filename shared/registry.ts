@@ -1,8 +1,10 @@
 import type { ObjectSpec } from './spec.ts';
 import { planetSpec } from './planet.ts';
+import { skyboxSpec } from './skybox.ts';
 
 export const specs: Record<string, ObjectSpec> = {
   planet: planetSpec,
+  skybox: skyboxSpec,
 };
 
 /** Objet enregistré dans la bibliothèque. */

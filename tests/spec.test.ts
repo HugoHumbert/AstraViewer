@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { defaults, jsonSchema, sanitize } from '../shared/spec.ts';
+import { specs } from '../shared/registry.ts';
+
+describe.each(Object.values(specs))('spécification $type', (spec) => {
+  it('les valeurs par défaut sont valides', () => {
+    const d = defaults(spec);
+    expect(sanitize(spec, d)).toEqual(d);
+  });
+
+  it('chaque champ a un libellé, une doc et des bornes cohérentes', () => {
+    for (const f of [...spec.root, ...spec.groups.flatMap((g) => g.fields)]) {
+      expect(f.label, f.key).toBeTruthy();
+      expect(f.doc, f.key).toBeTruthy();
+      if (f.type === 'number' || f.type === 'int') {
+        expect(f.min, f.key).toBeLessThan(f.max);
+        expect(f.default, f.key).toBeGreaterThanOrEqual(f.min);
+        expect(f.default, f.key).toBeLessThanOrEqual(f.max);
+      }
+      if (f.type === 'color') expect(f.default, f.key).toMatch(/^#[0-9a-f]{6}$/);
+      if (f.type === 'enum') expect(f.options.map((o) => o.value), f.key).toContain(f.default);
+    }
+    const groupKeys = spec.groups.map((g) => g.key);
+    expect(new Set(groupKeys).size).toBe(groupKeys.length);
+  });
+
+  it('le JSON Schema exige tous les champs', () => {
+    const s = jsonSchema(spec) as { required: string[]; properties: Record<string, { required?: string[] }> };
+    expect(s.required).toEqual([...spec.root.map((f) => f.key), ...spec.groups.map((g) => g.key)]);
+    for (const g of spec.groups) expect(s.properties[g.key].required).toEqual(g.fields.map((f) => f.key));
+  });
+});
+
+describe('sanitize', () => {
+  const spec = specs.planet;
+  const d = defaults(spec) as any;
+
+  it('complète une fiche vide avec les valeurs par défaut', () => {
+    expect(sanitize(spec, {})).toEqual(d);
+    expect(sanitize(spec, null)).toEqual(d);
+  });
+
+  it('borne les nombres et arrondit les entiers', () => {
+    const p = sanitize(spec, { seed: 12.7, terrain: { size: 99, detail: -3 } }) as any;
+    expect(p.seed).toBe(13);
+    expect(p.terrain.size).toBe(4);
+    expect(p.terrain.detail).toBe(2);
+  });
+
+  it('accepte les nombres écrits en texte', () => {
+    expect((sanitize(spec, { terrain: { warp: '1.5' } }) as any).terrain.warp).toBe(1.5);
+  });
+
+  it('normalise les couleurs et rejette les invalides', () => {
+    const p = sanitize(spec, { ocean: { deep: '#ABC', shallow: 'bleu' } }) as any;
+    expect(p.ocean.deep).toBe('#aabbcc');
+    expect(p.ocean.shallow).toBe(d.ocean.shallow);
+  });
+
+  it('rejette les valeurs hors énumération et ignore les champs inconnus', () => {
+    const p = sanitize(spec, { kind: 'cube', bogus: 1, rings: { enabled: 'true', extra: 3 } }) as any;
+    expect(p.kind).toBe('terrestrial');
+    expect(p.bogus).toBeUndefined();
+    expect(p.rings.enabled).toBe(true);
+    expect(p.rings.extra).toBeUndefined();
+  });
+});

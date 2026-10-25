@@ -4,31 +4,17 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-
-/** Champ d'étoiles provisoire, en attendant les skyboxes. */
-function starfield(count = 6000): THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> {
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < count; i++) {
-    const v = new THREE.Vector3().randomDirection().multiplyScalar(900);
-    pos.set([v.x, v.y, v.z], i * 3);
-    const t = Math.random();
-    c.setHSL(t < 0.7 ? 0.6 : 0.08, 0.5 * Math.random(), 0.5 + 0.5 * Math.random() ** 3);
-    const b = 0.3 + 2.5 * Math.random() ** 8;
-    col.set([c.r * b, c.g * b, c.b * b], i * 3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true }));
-}
+import { Sky } from './sky/Sky.ts';
+import { defaults } from '../../shared/spec.ts';
+import { skyboxSpec, type SkyboxParams } from '../../shared/skybox.ts';
 
 export interface LightSettings {
   azimuth: number; // degrés
   elevation: number; // degrés
   exposure: number;
 }
+
+export type CameraMode = 'orbit' | 'inside';
 
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -38,7 +24,9 @@ export class Viewer {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3.2);
   readonly sunDir = new THREE.Vector3(1, 0, 0);
   private composer: EffectComposer;
-  private stars: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  readonly sky: Sky;
+  private mode: CameraMode = 'orbit';
+  private orbitPosition = new THREE.Vector3(0, 0.6, 4.2);
   private bloom: UnrealBloomPass;
   private timer = new THREE.Timer();
   private tickers: ((dt: number) => void)[] = [];
@@ -59,8 +47,9 @@ export class Viewer {
     this.controls.maxDistance = 40;
     this.controls.enablePan = false;
 
-    this.stars = starfield();
-    this.scene.add(this.stars);
+    this.sky = new Sky(this.renderer);
+    this.sky.update(defaults(skyboxSpec) as unknown as SkyboxParams, 2048);
+    this.scene.add(this.sky);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.015));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -79,6 +68,18 @@ export class Viewer {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.6, 0.85);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+
+    // En vue intérieure (skybox), la molette change le champ de vision.
+    this.renderer.domElement.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.mode !== 'inside') return;
+        e.preventDefault();
+        this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 10, 110);
+        this.camera.updateProjectionMatrix();
+      },
+      { passive: false },
+    );
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -103,6 +104,35 @@ export class Viewer {
     cam.updateProjectionMatrix();
   }
 
+  /** 'orbit' : on tourne autour de l'objet. 'inside' : on regarde autour de soi (skybox). */
+  setCameraMode(mode: CameraMode) {
+    if (mode === this.mode) return;
+    const c = this.controls;
+    if (mode === 'inside') {
+      this.orbitPosition.copy(this.camera.position);
+      // La caméra tourne autour d'un point tout proche : on regarde autour de soi.
+      c.minDistance = c.maxDistance = 0.01;
+      this.camera.position.set(0, 0, 0.01);
+      c.enableZoom = false;
+      c.rotateSpeed = -0.35;
+    } else {
+      c.minDistance = 1.25;
+      c.maxDistance = 40;
+      c.enableZoom = true;
+      c.rotateSpeed = 1;
+      this.camera.fov = 35;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(this.orbitPosition);
+    }
+    c.update();
+    this.mode = mode;
+  }
+
+  /** Netteté des étoiles : taille angulaire d'un pixel pour une image de `heightPx` de haut. */
+  private updatePixelAngle(heightPx: number) {
+    this.sky.setPixelAngle(THREE.MathUtils.degToRad(this.camera.fov) / heightPx);
+  }
+
   onTick(fn: (dt: number) => void) {
     this.tickers.push(fn);
   }
@@ -122,6 +152,8 @@ export class Viewer {
     const dt = Math.min(this.timer.getDelta(), 0.1);
     this.controls.update();
     for (const t of this.tickers) t(dt);
+    this.sky.position.copy(this.camera.position);
+    this.updatePixelAngle(this.container.clientHeight * this.renderer.getPixelRatio());
     this.composer.render();
   }
 
@@ -135,7 +167,6 @@ export class Viewer {
     const rw = width * factor;
     const rh = height * factor;
     const ratio = this.renderer.getPixelRatio();
-    const starSize = this.stars.material.size;
     this.renderer.setAnimationLoop(null);
     try {
       this.renderer.setPixelRatio(1);
@@ -144,8 +175,9 @@ export class Viewer {
       this.composer.setSize(rw, rh);
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
-      // Les étoiles ont une taille en pixels : on la garde constante dans l'image finale.
-      this.stars.material.size = starSize * factor;
+      // Étoiles dimensionnées pour l'image finale, pas pour le rendu suréchantillonné.
+      this.sky.position.copy(this.camera.position);
+      this.updatePixelAngle(height);
       this.composer.render();
       // Copie immédiate, avant que le navigateur n'efface le tampon WebGL.
       const out = document.createElement('canvas');
@@ -159,7 +191,6 @@ export class Viewer {
         out.toBlob((b) => (b ? resolve(b) : reject(new Error('Capture impossible'))), 'image/png'),
       );
     } finally {
-      this.stars.material.size = starSize;
       this.renderer.setPixelRatio(ratio);
       this.composer.setPixelRatio(ratio);
       this.resize();

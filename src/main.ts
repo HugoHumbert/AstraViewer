@@ -1,68 +1,81 @@
-import { planetSpec, type PlanetParams } from '../shared/planet.ts';
 import { defaults, sanitize, type Params } from '../shared/spec.ts';
+import { skyboxSpec, type SkyboxParams } from '../shared/skybox.ts';
 import type { LibraryEntry, LlmStatus } from '../shared/registry.ts';
 import { api } from './api.ts';
 import { Viewer, type LightSettings } from './render/viewer.ts';
-import { PlanetObject } from './render/planet/PlanetObject.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
-import { download, exportPlanetGlb, fileName } from './export/planet.ts';
+import { download, fileName } from './export/planet.ts';
+import type { Editor } from './editors/types.ts';
+import { PlanetEditor } from './editors/planet.ts';
+import { SkyboxEditor } from './editors/skybox.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
-const TYPE = 'planet';
-const spec = planetSpec;
-
 const mobile = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
-const PREVIEW_WIDTH = mobile ? 1024 : 4096;
-const DRAFT_WIDTH = mobile ? 512 : 1024;
-/** Textures utilisées le temps d'un export d'image. */
-const EXPORT_WIDTH = mobile ? 2048 : 8192;
 
-// ---------------------------------------------------------------- état
+const storage = {
+  get(key: string): string | null {
+    try { return localStorage.getItem(key); } catch { return null; }
+  },
+  set(key: string, value: string) {
+    try { localStorage.setItem(key, value); } catch { /* stockage indisponible */ }
+  },
+};
 
+// ---------------------------------------------------------------- rendu et éditeurs
+
+const viewer = new Viewer($('#viewport'));
+
+const LIGHT_KEY = 'astra.light';
+const light: LightSettings = { azimuth: 80, elevation: 10, exposure: 1 };
+try {
+  Object.assign(light, JSON.parse(storage.get(LIGHT_KEY) ?? '{}'));
+} catch { /* réglages par défaut */ }
+
+const ctx = { viewer, mobile, exposure: () => light.exposure };
+const planetEditor = new PlanetEditor(ctx);
+const editors: Record<string, Editor> = { planet: planetEditor, skybox: new SkyboxEditor(ctx) };
+
+// ---------------------------------------------------------------- état (un objet en cours par type)
+
+interface HistoryEntry { prompt: string; result: string; error: boolean }
 interface State {
   id: string | null;
   name: string;
   params: Params;
   dirty: boolean;
+  history: HistoryEntry[];
 }
-const state: State = { id: null, name: 'Nouvelle planète', params: defaults(spec), dirty: false };
+const states: Record<string, State> = Object.fromEntries(
+  Object.values(editors).map((e) => [e.type, { id: null, name: e.texts.newName, params: defaults(e.spec), dirty: false, history: [] }]),
+);
+let editor: Editor = editors.planet;
+const state = () => states[editor.type];
 
-// ---------------------------------------------------------------- rendu
-
-const viewer = new Viewer($('#viewport'));
-const planet = new PlanetObject(viewer.renderer);
-viewer.scene.add(planet);
-viewer.onTick((dt) => planet.tick(dt, viewer.sunDir));
+// ---------------------------------------------------------------- recalcul du rendu
 
 let bakeQueued: number | null = null;
-let pendingWidth = 0;
-/** Regroupe les recalculs dans la prochaine image ; la résolution la plus haute demandée l'emporte. */
-function scheduleBake(width: number) {
-  pendingWidth = Math.max(pendingWidth, width);
+let pendingDraft = true;
+/** Regroupe les recalculs dans la prochaine image ; une demande en pleine résolution l'emporte. */
+function scheduleBake(draft: boolean) {
+  pendingDraft &&= draft;
   if (bakeQueued !== null) return;
   bakeQueued = requestAnimationFrame(() => {
     bakeQueued = null;
-    const w = pendingWidth;
-    pendingWidth = 0;
-    planet.update(state.params as unknown as PlanetParams, w);
-    viewer.setShadowExtent(planet.extent);
+    const d = pendingDraft;
+    pendingDraft = true;
+    editor.update(state().params, d);
   });
 }
 
 // ---------------------------------------------------------------- lumière
 
-const LIGHT_KEY = 'astra.light';
-const light: LightSettings = { azimuth: 80, elevation: 10, exposure: 1 };
-try {
-  Object.assign(light, JSON.parse(localStorage.getItem(LIGHT_KEY) ?? '{}'));
-} catch { /* réglages par défaut */ }
 const lightInputs = { azimuth: $<HTMLInputElement>('#light-az'), elevation: $<HTMLInputElement>('#light-el'), exposure: $<HTMLInputElement>('#light-exp') };
 for (const [k, input] of Object.entries(lightInputs) as [keyof LightSettings, HTMLInputElement][]) {
   input.value = String(light[k]);
   input.addEventListener('input', () => {
     light[k] = Number(input.value);
     viewer.setLight(light);
-    try { localStorage.setItem(LIGHT_KEY, JSON.stringify(light)); } catch { /* stockage indisponible */ }
+    storage.set(LIGHT_KEY, JSON.stringify(light));
   });
 }
 viewer.setLight(light);
@@ -73,35 +86,38 @@ const nameInput = $<HTMLInputElement>('#name');
 const dirtyMark = $('#dirty');
 let draftTimer: number | undefined;
 
-const controls = new ControlsPanel(spec, (params, kind: ChangeKind) => {
-  state.params = params;
-  markDirty();
-  clearTimeout(draftTimer);
-  if (kind === 'input') {
-    scheduleBake(DRAFT_WIDTH);
-    draftTimer = window.setTimeout(() => scheduleBake(PREVIEW_WIDTH), 300);
-  } else scheduleBake(PREVIEW_WIDTH);
-});
-$('.tab[data-tab="manual"]').append(controls.el);
+const panels: Record<string, ControlsPanel> = {};
+for (const e of Object.values(editors)) {
+  panels[e.type] = new ControlsPanel(e.spec, (params, kind: ChangeKind) => {
+    states[e.type].params = params;
+    markDirty();
+    clearTimeout(draftTimer);
+    if (kind === 'input') {
+      scheduleBake(true);
+      draftTimer = window.setTimeout(() => scheduleBake(false), 300);
+    } else scheduleBake(false);
+  });
+}
 
 function markDirty(on = true) {
-  state.dirty = on;
+  state().dirty = on;
   dirtyMark.classList.toggle('on', on);
 }
 
 function setObject(id: string | null, name: string, params: Params, dirty: boolean) {
-  state.id = id;
-  state.name = name;
-  state.params = sanitize(spec, params);
+  const s = state();
+  s.id = id;
+  s.name = name;
+  s.params = sanitize(editor.spec, params);
   nameInput.value = name;
-  controls.set(state.params);
+  panels[editor.type].set(s.params);
   markDirty(dirty);
-  scheduleBake(PREVIEW_WIDTH);
+  scheduleBake(false);
   highlightLibrary();
 }
 
 nameInput.addEventListener('input', () => {
-  state.name = nameInput.value;
+  state().name = nameInput.value;
   markDirty();
 });
 
@@ -134,26 +150,49 @@ async function busy<T>(text: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const confirmDiscard = () => !state.dirty || confirm('Les modifications non enregistrées seront perdues. Continuer ?');
+const confirmDiscard = () => !state().dirty || confirm('Les modifications non enregistrées seront perdues. Continuer ?');
+
+// ---------------------------------------------------------------- changement de type d'objet
+
+const modeButtons = document.querySelectorAll<HTMLButtonElement>('.modes button[data-type]');
+
+function showEditorUi() {
+  for (const b of modeButtons) b.classList.toggle('active', b.dataset.type === editor.type);
+  $('#new').textContent = editor.texts.newButton;
+  $<HTMLTextAreaElement>('#prompt').placeholder = editor.texts.placeholder;
+  $('#background-row').hidden = editor.type !== 'planet';
+  $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
+  buildExportMenu();
+  renderHistory();
+}
+
+function switchEditor(type: string) {
+  if (type === editor.type) return;
+  editor.deactivate();
+  editor = editors[type];
+  showEditorUi();
+  editor.activate();
+  const s = state();
+  setObject(s.id, s.name, s.params, s.dirty);
+  refreshLibrary();
+}
+for (const b of modeButtons) b.addEventListener('click', () => switchEditor(b.dataset.type!));
 
 // ---------------------------------------------------------------- bibliothèque
 
-let library: LibraryEntry[] = [];
-
 async function refreshLibrary() {
+  const type = editor.type;
+  let library: LibraryEntry[] = [];
   try {
-    library = await api.list(TYPE);
+    library = await api.list(type);
   } catch (e) {
     toast(`Bibliothèque indisponible : ${(e as Error).message}`, true);
-    library = [];
   }
+  if (type !== editor.type) return; // l'utilisateur a changé d'onglet entre-temps
   const list = $('#library-list');
   list.replaceChildren();
   if (!library.length) {
-    const li = document.createElement('li');
-    li.className = 'empty';
-    li.textContent = 'Aucune planète enregistrée.';
-    list.append(li);
+    list.append(Object.assign(document.createElement('li'), { className: 'empty', textContent: editor.texts.empty }));
   }
   for (const entry of library) {
     const li = document.createElement('li');
@@ -164,17 +203,19 @@ async function refreshLibrary() {
     del.addEventListener('click', async (e) => {
       e.stopPropagation();
       if (!confirm(`Supprimer « ${entry.name} » ?`)) return;
-      await api.remove(TYPE, entry.id);
-      if (state.id === entry.id) state.id = null;
+      await api.remove(type, entry.id);
+      if (states[type].id === entry.id) states[type].id = null;
       refreshLibrary();
+      if (type === 'skybox') refreshBackgrounds();
     });
     li.append(img, name, del);
     li.addEventListener('click', async () => {
-      if (entry.id === state.id || !confirmDiscard()) return;
+      if (entry.id === state().id || !confirmDiscard()) return;
       try {
-        const item = await api.load(TYPE, entry.id);
+        const item = await api.load(type, entry.id);
+        state().history = [];
+        renderHistory();
         setObject(item.id, item.name, item.params as Params, false);
-        $('#history').replaceChildren();
       } catch (err) {
         toast((err as Error).message, true);
       }
@@ -185,7 +226,7 @@ async function refreshLibrary() {
 }
 
 function highlightLibrary() {
-  for (const li of document.querySelectorAll<HTMLElement>('#library-list li')) li.classList.toggle('current', li.dataset.id === state.id);
+  for (const li of document.querySelectorAll<HTMLElement>('#library-list li')) li.classList.toggle('current', li.dataset.id === state().id);
 }
 
 const slug = (s: string) =>
@@ -200,15 +241,18 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 async function save() {
-  const name = state.name.trim() || 'Sans nom';
-  const id = state.id ?? `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`;
+  const s = state();
+  const type = editor.type;
+  const name = s.name.trim() || 'Sans nom';
+  const id = s.id ?? `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`;
   try {
     const thumbnail = await blobToDataUrl(await viewer.capture(256, 256));
-    await api.save(TYPE, id, { name, params: state.params, thumbnail });
-    state.id = id;
+    await api.save(type, id, { name, params: s.params, thumbnail });
+    s.id = id;
     markDirty(false);
     toast(`« ${name} » enregistrée`);
     refreshLibrary();
+    if (type === 'skybox') refreshBackgrounds();
   } catch (e) {
     toast(`Échec de l'enregistrement : ${(e as Error).message}`, true);
   }
@@ -222,27 +266,47 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('beforeunload', (e) => {
-  if (state.dirty) e.preventDefault();
+  if (Object.values(states).some((s) => s.dirty)) e.preventDefault();
 });
 
 $('#new').addEventListener('click', () => {
   if (!confirmDiscard()) return;
-  setObject(null, 'Nouvelle planète', defaults(spec), false);
-  $('#history').replaceChildren();
+  state().history = [];
+  renderHistory();
+  setObject(null, editor.texts.newName, defaults(editor.spec), false);
 });
 
-// ---------------------------------------------------------------- export
+// ---------------------------------------------------------------- fond des planètes
 
-/** Image d'export : textures recalculées en haute résolution, puis rendu suréchantillonné. */
-async function captureHd(width: number, height: number): Promise<Blob> {
-  const params = state.params as unknown as PlanetParams;
-  planet.update(params, EXPORT_WIDTH);
+const BACKGROUND_KEY = 'astra.background';
+const backgroundSelect = $<HTMLSelectElement>('#background');
+
+async function refreshBackgrounds() {
+  let skies: LibraryEntry[] = [];
   try {
-    return await viewer.capture(width, height, mobile ? 1 : 2);
-  } finally {
-    planet.update(params, PREVIEW_WIDTH);
-  }
+    skies = await api.list('skybox');
+  } catch { /* fond par défaut seulement */ }
+  const current = storage.get(BACKGROUND_KEY) ?? '';
+  backgroundSelect.replaceChildren(new Option('Ciel par défaut', ''));
+  for (const s of skies) backgroundSelect.add(new Option(s.name, s.id, false, s.id === current));
+  if (current && !skies.some((s) => s.id === current)) storage.set(BACKGROUND_KEY, '');
 }
+
+async function applyBackground(id: string) {
+  let params: Params = defaults(skyboxSpec);
+  if (id) {
+    try {
+      params = (await api.load('skybox', id)).params as Params;
+    } catch {
+      id = '';
+    }
+  }
+  storage.set(BACKGROUND_KEY, id);
+  planetEditor.setBackground(params as unknown as SkyboxParams);
+}
+backgroundSelect.addEventListener('change', () => applyBackground(backgroundSelect.value));
+
+// ---------------------------------------------------------------- export
 
 const exportMenu = $('#export-menu');
 $('#export-btn').addEventListener('click', (e) => {
@@ -251,52 +315,46 @@ $('#export-btn').addEventListener('click', (e) => {
 });
 document.addEventListener('click', () => (exportMenu.hidden = true));
 
-for (const btn of exportMenu.querySelectorAll<HTMLButtonElement>('button')) {
-  btn.addEventListener('click', async () => {
-    exportMenu.hidden = true;
-    const base = fileName(state.name);
-    try {
-      switch (btn.dataset.export) {
-        case 'png-1080':
-          download(await busy('Rendu de l’image…', () => captureHd(1920, 1080)), `${base}.png`);
-          break;
-        case 'png-4k':
-          download(await busy('Rendu de l’image 4K…', () => captureHd(3840, 2160)), `${base}_4k.png`);
-          break;
-        case 'glb-4k':
-        case 'glb-8k': {
-          const w = btn.dataset.export === 'glb-8k' ? 8192 : 4096;
-          const blob = await busy(`Calcul des textures ${w / 1024}K et export…`, () => exportPlanetGlb(planet, state.name, w, PREVIEW_WIDTH));
-          download(blob, `${base}.glb`);
-          break;
-        }
-        case 'json':
-          download(
-            new Blob([JSON.stringify({ type: TYPE, name: state.name, version: spec.version, params: state.params }, null, 2)], { type: 'application/json' }),
-            `${base}.json`,
-          );
-          break;
-      }
-    } catch (e) {
-      toast(`Échec de l'export : ${(e as Error).message}`, true);
+function buildExportMenu() {
+  exportMenu.replaceChildren();
+  for (const o of [...editor.exports, { id: 'json', label: 'Fiche de paramètres (JSON)', desktopOnly: false }]) {
+    if (o.desktopOnly && mobile) continue;
+    const btn = Object.assign(document.createElement('button'), { textContent: o.label });
+    btn.dataset.export = o.id;
+    btn.addEventListener('click', () => runExport(o.id, o.label));
+    exportMenu.append(btn);
+  }
+}
+
+async function runExport(id: string, label: string) {
+  exportMenu.hidden = true;
+  const s = state();
+  try {
+    if (id === 'json') {
+      const json = JSON.stringify({ type: editor.type, name: s.name, version: editor.spec.version, params: s.params }, null, 2);
+      return download(new Blob([json], { type: 'application/json' }), `${fileName(s.name)}.json`);
     }
-  });
+    const { blob, filename } = await busy(`${label}…`, () => editor.export(id, s.name, s.params));
+    download(blob, filename);
+  } catch (e) {
+    toast(`Échec de l'export : ${(e as Error).message}`, true);
+  }
 }
 
 // ---------------------------------------------------------------- prompt
 
 const modelSelect = $<HTMLSelectElement>('#model');
 const MODEL_KEY = 'astra.model';
-let llm: LlmStatus | null = null;
 
 async function refreshLlm() {
+  let llm: LlmStatus;
   try {
     llm = await api.llmStatus();
   } catch {
     llm = { providers: [] };
   }
   modelSelect.replaceChildren();
-  const saved = localStorage.getItem(MODEL_KEY);
+  const saved = storage.get(MODEL_KEY);
   for (const p of llm.providers) {
     if (!p.available) continue;
     const group = document.createElement('optgroup');
@@ -313,13 +371,17 @@ async function refreshLlm() {
     : `Aucun modèle disponible. ${llm.providers.map((p) => `${p.label} : ${p.error ?? 'aucun modèle'}`).join(' · ')}`;
   $<HTMLButtonElement>('#edit').disabled = !available;
 }
-modelSelect.addEventListener('change', () => localStorage.setItem(MODEL_KEY, modelSelect.value));
+modelSelect.addEventListener('change', () => storage.set(MODEL_KEY, modelSelect.value));
 
-function addHistory(prompt: string, result: string, error = false) {
-  const li = document.createElement('li');
-  li.className = error ? 'err' : '';
-  li.append(Object.assign(document.createElement('b'), { textContent: prompt }), document.createElement('br'), result);
-  $('#history').prepend(li);
+function renderHistory() {
+  const ol = $('#history');
+  ol.replaceChildren();
+  for (const h of state().history) {
+    const li = document.createElement('li');
+    li.className = h.error ? 'err' : '';
+    li.append(Object.assign(document.createElement('b'), { textContent: h.prompt }), document.createElement('br'), h.result);
+    ol.prepend(li);
+  }
 }
 
 async function runPrompt() {
@@ -327,24 +389,30 @@ async function runPrompt() {
   if (!prompt) return toast('Décris ce que tu veux dans le champ de texte.', true);
   const [provider, ...rest] = modelSelect.value.split(':');
   const model = rest.join(':');
+  const type = editor.type;
+  const s = state();
   const t0 = performance.now();
   try {
     const res = await busy(`Modification avec ${model}…`, () =>
       api.generate({
-        type: TYPE,
+        type,
         prompt,
         provider,
         model,
-        current: { name: state.name, params: state.params },
-        randomizeSeed: state.id === null && !state.dirty,
+        current: { name: s.name, params: s.params },
+        randomizeSeed: s.id === null && !s.dirty,
       }),
     );
     const secs = ((performance.now() - t0) / 1000).toFixed(0);
-    setObject(state.id, res.name, res.params as Params, true);
-    addHistory(prompt, `→ ${res.name} (${secs} s)`);
+    s.history.push({ prompt, result: `→ ${res.name} (${secs} s)`, error: false });
+    if (type === editor.type) {
+      setObject(s.id, res.name, res.params as Params, true);
+      renderHistory();
+    }
     $<HTMLTextAreaElement>('#prompt').value = '';
   } catch (e) {
-    addHistory(prompt, (e as Error).message, true);
+    s.history.push({ prompt, result: (e as Error).message, error: true });
+    if (type === editor.type) renderHistory();
   }
 }
 
@@ -355,9 +423,21 @@ $<HTMLTextAreaElement>('#prompt').addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- démarrage
 
-setObject(null, state.name, state.params, false);
+showEditorUi();
+editor.activate();
+setObject(null, state().name, state().params, false);
 refreshLibrary();
 refreshLlm();
+refreshBackgrounds().then(() => applyBackground(storage.get(BACKGROUND_KEY) ?? ''));
 
-// Accès pour le débogage depuis la console.
-Object.assign(window, { astra: { viewer, planet, state, setParams: (p: Params) => setObject(state.id, state.name, p, true) } });
+// Accès pour le débogage et les tests depuis la console.
+Object.assign(window, {
+  astra: {
+    viewer,
+    editors,
+    get state() { return state(); },
+    get planet() { return planetEditor.planet; },
+    setParams: (p: Params) => setObject(state().id, state().name, p, true),
+    switchEditor,
+  },
+});

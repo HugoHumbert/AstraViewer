@@ -12,10 +12,10 @@
     <header class="topbar">
       <div class="brand">Astra<span>Viewer</span></div>
       <nav class="modes">
-        <button class="active">Planètes</button>
+        <button data-type="planet" class="active">Planètes</button>
         <button disabled title="Bientôt">Étoiles</button>
         <button disabled title="Bientôt">Trous noirs</button>
-        <button disabled title="Bientôt">Skyboxes</button>
+        <button data-type="skybox">Skyboxes</button>
         <button disabled title="Bientôt">Vues</button>
       </nav>
       <div class="doc">
@@ -24,20 +24,14 @@
         <button id="save" class="primary">Enregistrer</button>
         <div class="menu">
           <button id="export-btn">Exporter ▾</button>
-          <div class="menu-items" id="export-menu" hidden>
-            <button data-export="png-1080">Image PNG 1920×1080</button>
-            <button data-export="png-4k">Image PNG 3840×2160</button>
-            <button data-export="glb-4k">Modèle GLB, textures 4K</button>
-            <button data-export="glb-8k" class="desktop-only">Modèle GLB, textures 8K</button>
-            <button data-export="json">Fiche de paramètres (JSON)</button>
-          </div>
+          <div class="menu-items" id="export-menu" hidden></div>
         </div>
       </div>
     </header>
 
     <main class="layout">
       <aside class="library">
-        <button id="new" class="new">+ Nouvelle planète</button>
+        <button id="new" class="new"></button>
         <ul id="library-list"></ul>
       </aside>
 
@@ -45,6 +39,7 @@
         <div id="viewport"></div>
         <details class="light">
           <summary>Lumière</summary>
+          <label id="background-row">Fond <select id="background"></select></label>
           <label>Direction <input id="light-az" type="range" min="-180" max="180" step="1" /></label>
           <label>Hauteur <input id="light-el" type="range" min="-60" max="60" step="1" /></label>
           <label>Exposition <input id="light-exp" type="range" min="0.2" max="3" step="0.01" /></label>
@@ -58,7 +53,7 @@
           <button data-tab="manual">Réglages</button>
         </div>
         <div class="tab" data-tab="prompt">
-          <textarea id="prompt" rows="5" placeholder="Une géante gazeuse violette aux bandes turbulentes, avec de fins anneaux glacés…"></textarea>
+          <textarea id="prompt" rows="5"></textarea>
           <div class="prompt-actions">
             <button id="edit" class="primary" title="Modifier la planète affichée selon le texte (Ctrl+Entrée)">Modifier</button>
           </div>

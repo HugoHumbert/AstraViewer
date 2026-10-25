@@ -1,0 +1,121 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Server } from 'node:http';
+import { createApp } from '../server/app.ts';
+import { defaults } from '../shared/spec.ts';
+import { specs } from '../shared/registry.ts';
+
+let dir: string;
+let server: Server;
+let base: string;
+const realFetch = globalThis.fetch;
+
+async function call(method: string, path: string, body?: unknown) {
+  const res = await realFetch(base + path, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+/** Simule Ollama en renvoyant toujours la même réponse du modèle. */
+function fakeOllama(reply: unknown) {
+  const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ message: { content: JSON.stringify(reply) } })));
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'astra-'));
+  server = createApp(dir).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+});
+
+afterAll(async () => {
+  server.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('bibliothèque', () => {
+  const thumb = 'data:image/png;base64,iVBORw0KGgo=';
+
+  it('liste vide au départ', async () => {
+    expect(await call('GET', '/api/library/planet')).toEqual({ status: 200, body: [] });
+  });
+
+  it('enregistre, relit, liste et supprime', async () => {
+    const saved = await call('PUT', '/api/library/planet/terra-1', { name: 'Terra', params: { seed: 5 }, thumbnail: thumb });
+    expect(saved.status).toBe(200);
+    expect(saved.body.params.seed).toBe(5);
+    expect(saved.body.params.terrain).toEqual((defaults(specs.planet) as any).terrain);
+
+    expect((await call('GET', '/api/library/planet/terra-1')).body.name).toBe('Terra');
+
+    const list = await call('GET', '/api/library/planet');
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0].thumb).toMatch(/^\/api\/library\/planet\/terra-1\/thumb\.png/);
+
+    const again = await call('PUT', '/api/library/planet/terra-1', { name: 'Terra 2', params: {} });
+    expect(again.body.createdAt).toBe(saved.body.createdAt);
+
+    expect((await call('DELETE', '/api/library/planet/terra-1')).status).toBe(200);
+    expect((await call('GET', '/api/library/planet/terra-1')).status).toBe(404);
+  });
+
+  it('refuse les identifiants dangereux et les types inconnus', async () => {
+    expect((await call('PUT', '/api/library/planet/..%2F..%2Fx', { name: 'x', params: {} })).status).toBe(400);
+    expect((await call('PUT', '/api/library/planet/ABC', { name: 'x', params: {} })).status).toBe(400);
+    expect((await call('GET', '/api/library/vaisseau')).status).toBe(404);
+  });
+});
+
+describe('génération par IA', () => {
+  it('valide la réponse du modèle et garde la graine en modification', async () => {
+    const fake = fakeOllama({ name: 'Ardent', params: { kind: 'gas', seed: 42, gas: { bands: 999, color1: 'rouge' } } });
+    try {
+      const res = await call('POST', '/api/llm/generate', {
+        type: 'planet',
+        prompt: 'une géante gazeuse',
+        provider: 'ollama',
+        model: 'test',
+        current: { name: 'Nouvelle planète', params: defaults(specs.planet) },
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.name).toBe('Ardent');
+      expect(res.body.params.kind).toBe('gas');
+      expect(res.body.params.seed).toBe(42);
+      expect(res.body.params.gas.bands).toBe(40);
+      expect(res.body.params.gas.color1).toMatch(/^#[0-9a-f]{6}$/);
+      const sent = JSON.parse(fake.mock.calls[0][1]!.body as string);
+      expect(sent.format.required).toEqual(['name', 'params']);
+      expect(sent.think).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('tire une nouvelle graine pour un objet vierge', async () => {
+    fakeOllama({ name: 'X', params: { seed: 42 } });
+    try {
+      const seeds = new Set<number>();
+      for (let i = 0; i < 5; i++) {
+        const res = await call('POST', '/api/llm/generate', {
+          type: 'planet', prompt: 'x', provider: 'ollama', model: 't',
+          current: { name: 'Nouvelle planète', params: {} }, randomizeSeed: true,
+        });
+        seeds.add(res.body.params.seed);
+      }
+      expect(seeds.size).toBeGreaterThan(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('refuse un prompt vide', async () => {
+    expect((await call('POST', '/api/llm/generate', { type: 'planet', prompt: ' ', provider: 'ollama', model: 't' })).status).toBe(400);
+  });
+});
