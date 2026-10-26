@@ -6,7 +6,7 @@ const isGas = (p: Params) => p.kind === 'gas';
 export const planetSpec: ObjectSpec = {
   type: 'planet',
   label: 'Planète',
-  version: 3,
+  version: 4,
   root: [
     {
       type: 'enum', key: 'kind', label: 'Type', default: 'terrestrial',
@@ -77,6 +77,8 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'amount', label: 'Urbanisation', min: 0, max: 1, step: 0.01, default: 0, doc: 'City lights on the night side: 0 = uninhabited, 0.3 = Earth today, 0.7+ = heavily urbanized, 1 = ecumenopolis' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ffb066', doc: 'City light color (sodium orange #ffb066, LED white #fff2dd, sci-fi cyan #66e0ff)' },
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'City light brightness' },
+        { type: 'number', key: 'day', label: 'Marque de jour', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How visible cities are on the day side (grey urban patches following the night lights pattern); 0 = invisible by day' },
+        { type: 'color', key: 'dayColor', label: 'Couleur de jour', default: '#85827d', doc: 'Color of urban areas seen by day (concrete grey #85827d, sandstone #b39a76, alien metal #6f8ea0)' },
       ],
     },
     {
@@ -155,7 +157,7 @@ export interface PlanetParams {
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
   ice: { caps: number; balance: number; color: string };
   lava: { amount: number; color: string; intensity: number };
-  cities: { amount: number; color: string; intensity: number };
+  cities: { amount: number; color: string; intensity: number; day: number; dayColor: string };
   gas: { bands: number; turbulence: number; contrast: number; storms: number; color1: string; color2: string; color3: string; storm: string };
   clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number };
   storms: { count: number; size: number; latitude: number };

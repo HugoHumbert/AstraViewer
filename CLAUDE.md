@@ -81,7 +81,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   asymétriques (`ice.balance`). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
   la nuit** dans le matériau (`addRingShadow(..., cities)`, coordonnée `vCityUv` propre : `vMapUv` n'existe pas avant
-  la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. Cratères : signal dans le canal A de la cible de
+  la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. De jour, emprise urbaine continue (`urbanArea`,
+  mêmes régions et métropoles que les lumières) mêlée à la couleur du sol (`cities.day`, `cities.dayColor`). Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
@@ -155,7 +156,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **seulement après « @ »** (choix d'Hugo), filtre par début de nom ou de mot (accents ignorés, noms en
   plusieurs mots) ; insertion entre guillemets. Les tests e2e simulent la bibliothèque (`page.route`).
 - Bouton « Aléatoire » (dé, en haut à droite de la vue, sauf Vues) : `shared/randomize.ts`, tirage plausible (écart
-  modéré autour des valeurs par défaut, options absentes par défaut le restant 3 fois sur 4, une rotation de teinte
+  modéré autour des valeurs par défaut, options absentes par défaut présentes 4 fois sur 10, une rotation de teinte
   par groupe pour des palettes harmonieuses).
 - Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
   exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).

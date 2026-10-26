@@ -23,11 +23,11 @@ describe.each(Object.values(specs).filter((s) => s.type !== 'view'))('tirage al�
 });
 
 describe('tirage aléatoire', () => {
-  it('les options absentes par défaut le restent la plupart du temps', () => {
+  it('les options absentes par défaut apparaissent environ 4 fois sur 10', () => {
     let lava = 0;
     for (let i = 0; i < 400; i++) if ((randomize(specs.planet, seeded(i)).lava as Record<string, number>).amount > 0) lava++;
-    expect(lava / 400).toBeGreaterThan(0.12);
-    expect(lava / 400).toBeLessThan(0.4);
+    expect(lava / 400).toBeGreaterThan(0.3);
+    expect(lava / 400).toBeLessThan(0.5);
   });
 
   it('rotation de teinte : garde la luminosité, laisse le noir et le blanc intacts', () => {

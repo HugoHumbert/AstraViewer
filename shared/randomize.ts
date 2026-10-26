@@ -3,7 +3,7 @@ import type { Field, ObjectSpec, Params, Value } from './spec.ts';
 /**
  * Tirage aléatoire « plausible » d'une fiche, pour le bouton dé :
  * - les nombres s'écartent des valeurs par défaut sans aller systématiquement aux extrêmes ;
- * - ce qui est à zéro par défaut (lave, cratères, villes, tempêtes…) le reste le plus souvent ;
+ * - ce qui est à zéro par défaut (lave, cratères, villes, tempêtes…) apparaît 4 fois sur 10 ;
  * - les couleurs d'un même groupe tournent ensemble sur le cercle des teintes : palettes harmonieuses ;
  * - la graine est toujours nouvelle.
  */
@@ -14,8 +14,8 @@ export function randomize(spec: ObjectSpec, rand: () => number = Math.random): P
       case 'int':
       case 'number': {
         if (f.key === 'seed') return Math.floor(rand() * (f.max + 1));
-        // Option « absente » par défaut : présente une fois sur quatre.
-        if (f.default === f.min && rand() < 0.75) return f.default;
+        // Option « absente » par défaut : présente 4 fois sur 10.
+        if (f.default === f.min && rand() < 0.6) return f.default;
         const u = f.min + rand() * (f.max - f.min);
         const v = f.default + (u - f.default) * 0.7;
         return f.type === 'int' ? Math.round(v) : +v.toFixed(3);

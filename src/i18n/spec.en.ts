@@ -41,6 +41,8 @@ export const specEn: Record<string, string> = {
   'planet.cities.amount': 'Urbanization',
   'planet.cities.color': 'Color',
   'planet.cities.intensity': 'Intensity',
+  'planet.cities.day': 'Daytime footprint',
+  'planet.cities.dayColor': 'Daytime color',
   'planet.gas': 'Gas bands',
   'planet.gas.bands': 'Band count',
   'planet.gas.turbulence': 'Turbulence',

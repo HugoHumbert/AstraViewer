@@ -23,6 +23,8 @@ uniform vec3 uIce;
 uniform float uLava;
 uniform float uCities;
 uniform vec3 uCityColor;
+uniform vec3 uCityDayColor;
+uniform float uCityDay;
 uniform vec3 uLavaColor;
 
 uniform float uBands, uTurbulence, uContrast;
@@ -95,6 +97,21 @@ vec4 cityLights(vec3 dir, float h) {
   return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }
 
+/**
+ * Emprise des villes vue de jour (0 à 1) : mêmes régions et métropoles que les lumières de nuit,
+ * mais en zones continues, denses au centre et effilochées en périphérie.
+ */
+float urbanArea(vec3 dir, float h) {
+  if (uCities <= 0.0 || h < gSea) return 0.0;
+  float t = landT(h);
+  float habitable = (1.0 - smoothstep(0.3, 0.6, t)) * (1.0 - iceAmount(dir)) * (1.0 - lavaMask(dir, h));
+  float coast = 1.0 - smoothstep(0.0, 0.1, h - gSea);
+  float regions = smoothstep(0.66 - uCities * 0.4, 0.8 - uCities * 0.4, fbm(dir * 3.0 + uSeed + 60.0, 4) * 0.5 + 0.5 + coast * 0.15);
+  float metro = smoothstep(0.6, 0.92, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
+  float sprawl = fbm(dir * 90.0 + uSeed * 3.1, 3) * 0.5 + 0.5;
+  return habitable * regions * smoothstep(0.18, 0.5, metro * 0.8 + sprawl * 0.5);
+}
+
 Surface terrestrial(vec3 dir, vec2 hm) {
   float h = hm.x;
   Surface s;
@@ -122,6 +139,15 @@ Surface terrestrial(vec3 dir, vec2 hm) {
   float ice = iceAmount(dir);
   s.albedo = mix(s.albedo, uIce, ice);
   s.rough = mix(s.rough, 0.45, ice);
+
+  // Villes vues de jour : taches grises (béton, toits) qui suivent le motif des lumières de nuit,
+  // plus denses au cœur des agglomérations.
+  if (uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
+    float urban = urbanArea(dir, h);
+    // Nuances : quartiers plus ou moins denses, cœurs plus sombres.
+    float shade = 0.8 + 0.4 * (fbm(dir * 220.0 + uSeed, 3) * 0.5 + 0.5) - 0.2 * urban;
+    s.albedo = mix(s.albedo, uCityDayColor * shade, urban * uCityDay);
+  }
 
   s.lava = lavaMask(dir, h);
   s.albedo = mix(s.albedo, s.albedo * 0.18, s.lava);

@@ -71,7 +71,7 @@ export class PlanetBaker {
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
-          'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor'].map((k) => [k, { value: null as unknown }]),
+          'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -167,6 +167,8 @@ export class PlanetBaker {
     set('uCapsBalance', p.ice.balance);
     set('uCities', p.cities.amount);
     set('uCityColor', color(p.cities.color));
+    set('uCityDayColor', color(p.cities.dayColor));
+    set('uCityDay', p.cities.day);
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
     set('uCyclones', p.storms.count);
