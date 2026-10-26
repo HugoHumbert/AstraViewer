@@ -211,6 +211,8 @@ function switchEditor(type: string) {
   editor.deactivate();
   editor = editors[type];
   showEditorUi();
+  // Les vues pilotent elles-mêmes la lumière : on rétablit celle du panneau en changeant d'onglet.
+  viewer.setLight(light);
   editor.activate();
   const s = state();
   setObject(s.id, s.name, s.params, s.dirty);

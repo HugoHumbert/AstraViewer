@@ -14,7 +14,7 @@ import type { DisplayProfile } from '../quality.ts';
 import { lightDirection, placeOnScreen, VIEW_ASPECT } from './layout.ts';
 
 type Built =
-  | { kind: 'planet'; element: ViewElement; object: PlanetObject }
+  | { kind: 'planet'; element: ViewElement; object: PlanetObject; width: number }
   | { kind: 'star'; element: ViewElement; object: StarObject }
   | { kind: 'blackhole'; element: ViewElement; object: BlackholeObject }
   | { kind: 'asteroids'; element: ViewElement; object: AsteroidField };
@@ -22,9 +22,12 @@ type Built =
 /** Rayon de référence des objets d'une vue (unités de scène) : seule la distance change avec la taille. */
 const RADIUS = 1;
 
-/** Largeur des textures d'une planète selon sa taille à l'écran (inutile de précalculer en 4K un point). */
-export function planetTextureWidth(size: number, max: number): number {
-  const needed = size * 1080 * 3.3; // circonférence apparente en pixels, image 1080p
+/**
+ * Largeur des textures d'une planète selon sa taille dans une image de `imageHeight` pixels de haut
+ * (inutile de précalculer en 4K un point).
+ */
+export function planetTextureWidth(size: number, max: number, imageHeight = 1080): number {
+  const needed = size * imageHeight * 3.3; // circonférence apparente en pixels
   return Math.min(max, Math.max(512, 2 ** Math.ceil(Math.log2(needed))));
 }
 
@@ -37,6 +40,8 @@ export class ViewStage extends THREE.Group {
   private sceneKey = '';
   private fog = new THREE.FogExp2(0x000000, 0);
   private hasBlackhole = false;
+  /** Fond déjà précalculé (paramètres et mode) : on ne le refait que s'il change. */
+  private skyKey = '';
   params: ViewParams | null = null;
 
   constructor(private viewer: Viewer, private quality: () => DisplayProfile) {
@@ -51,9 +56,26 @@ export class ViewStage extends THREE.Group {
       this.sceneKey = key;
       this.rebuild(p);
     }
+    // Position, taille et nom peuvent changer sans reconstruction : chaque objet suit sa fiche.
+    const q = this.quality();
+    this.built.forEach((b, i) => {
+      b.element = p.scene.elements[i];
+      if (b.kind === 'planet') {
+        const width = planetTextureWidth(b.element.size, q.planetPreview);
+        if (width !== b.width) {
+          b.object.update(b.object.params, width);
+          b.width = width;
+        }
+      }
+    });
     this.layout(p);
-    this.viewer.sky.update(p.scene.skybox.params as unknown as SkyboxParams, this.quality().skyPanorama);
-    for (const b of this.built) if (b.kind === 'blackhole') this.captureBlackholeSky(b.object);
+    const skyKey = JSON.stringify([p.scene.skybox.params, q.skyPanorama, q.skyLive, this.sceneKey]);
+    if (skyKey !== this.skyKey) {
+      this.skyKey = skyKey;
+      this.viewer.sky.update(p.scene.skybox.params as unknown as SkyboxParams, q.skyPanorama);
+      // En ciel direct, le trou noir n'utilise pas sa capture.
+      if (!q.skyLive) for (const b of this.built) if (b.kind === 'blackhole') this.captureBlackholeSky(b.object);
+    }
     this.viewer.composition = { fov: p.camera.fov, aspect: VIEW_ASPECT };
   }
 
@@ -64,8 +86,9 @@ export class ViewStage extends THREE.Group {
       switch (element.type) {
         case 'planet': {
           const object = new PlanetObject(this.viewer.renderer);
-          object.update(element.params as unknown as PlanetParams, planetTextureWidth(element.size, q.planetPreview));
-          this.built.push({ kind: 'planet', element, object });
+          const width = planetTextureWidth(element.size, q.planetPreview);
+          object.update(element.params as unknown as PlanetParams, width);
+          this.built.push({ kind: 'planet', element, object, width });
           this.add(object);
           break;
         }
@@ -101,11 +124,9 @@ export class ViewStage extends THREE.Group {
   private layout(p: ViewParams) {
     const fov = p.camera.fov;
     for (const b of this.built) {
-      const e = b.element;
       if (b.kind === 'asteroids') continue; // décor autour de la caméra
-      // L'élément tel qu'il est dans la fiche (position et taille peuvent avoir changé sans reconstruction).
-      const current = p.scene.elements[this.built.indexOf(b)] ?? e;
-      const pos = placeOnScreen(current.x, current.y, current.size, RADIUS, fov);
+      const e = b.element;
+      const pos = placeOnScreen(e.x, e.y, e.size, RADIUS, fov);
       if (b.kind === 'blackhole') {
         // Le rayon de référence est celui du disque d'accrétion (en rayons de Schwarzschild).
         const outer = (b.element.params as unknown as BlackholeParams).disk.outer;
@@ -186,19 +207,28 @@ export class ViewStage extends THREE.Group {
 
   /** Textures des planètes à la qualité d'affichage. */
   restorePlanetTextures() {
-    for (const b of this.planets) b.object.update(b.object.params, planetTextureWidth(b.element.size, this.quality().planetPreview));
+    for (const b of this.planets) b.object.update(b.object.params, b.width);
   }
 
   /** Quitte la vue : plus de cadrage imposé ni de brume. */
   release() {
     this.viewer.composition = null;
+    // Le champ de vision avait été ajusté au cadrage : retour à celui du vol libre.
+    this.viewer.camera.fov = 60;
+    this.viewer.camera.updateProjectionMatrix();
     if (this.viewer.scene.fog === this.fog) this.viewer.scene.fog = null;
     this.viewer.sky.visible = true;
   }
 
   /** Nouveau niveau de qualité : tout est reconstruit au prochain update. */
+  /** Les autres onglets remplacent le fond affiché : à refaire en revenant sur la vue. */
+  invalidateSky() {
+    this.skyKey = '';
+  }
+
   invalidate() {
     this.sceneKey = '';
+    this.skyKey = '';
   }
 
   private disposeObjects() {

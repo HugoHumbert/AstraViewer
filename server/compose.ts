@@ -95,6 +95,9 @@ export function defaultLightSide(prompt: string, azimuth: number, main: { x: num
   return side * amount;
 }
 
+/** Demande de remplacement : l'unique élément d'un type n'est alors pas repris d'office. */
+const REPLACE_WORDS = wordsRegex(['remplac\\p{L}*', 'change\\p{L}*', 'nouvel\\p{L}*', 'nouveau', 'autre', 'diff[ée]rent\\p{L}*', 'replac\\p{L}*', 'new', 'another', 'swap\\p{L}*', 'instead']);
+
 const words = (s: string) => new Set(s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2));
 
 /** Ressemblance de deux noms (mots communs). */
@@ -114,7 +117,9 @@ function similarity(a: string, b: string): number {
 export function matchCurrent(
   proposed: { type: string; label: string; keep: number; libraryId: string }[],
   current: { type: string; name: string }[],
+  prompt = '',
 ): number[] {
+  const replacing = REPLACE_WORDS.test(prompt);
   const used = new Set(proposed.map((p) => p.keep).filter((k) => k >= 0));
   return proposed.map((p) => {
     if (p.keep >= 0 || p.libraryId) return p.keep;
@@ -125,8 +130,8 @@ export function matchCurrent(
       const s = similarity(p.label, c.name);
       if (s >= score) { best = i; score = s; }
     });
-    // Un seul élément de ce type de part et d'autre : c'est forcément lui.
-    if (best < 0) {
+    // Un seul élément de ce type de part et d'autre : c'est forcément lui (sauf demande de remplacement).
+    if (best < 0 && !replacing) {
       const sameType = current.map((c, i) => [c, i] as const).filter(([c, i]) => c.type === p.type && !used.has(i));
       if (sameType.length === 1 && proposed.filter((q) => q.type === p.type).length === 1) best = sameType[0][1];
     }
@@ -146,7 +151,8 @@ skybox: ${JSON.stringify(req.current.skybox)}
 elements:
 ${req.current.elements.map((e, i) => `  ${i}: ${e.type} ${JSON.stringify(e.name)} at x=${e.x.toFixed(2)} y=${e.y.toFixed(2)} size=${e.size.toFixed(2)}`).join('\n') || '  (none)'}
 lightFrom: ${req.current.lightFrom}
-camera fov: ${req.current.fov}`
+camera fov: ${req.current.fov}
+light: ${JSON.stringify(req.current.light ?? null)}`
     : 'There is no current shot: create a new one.';
   return `User library:\n${lib || '(empty)'}\n\n${current}\n\nRequest: ${req.prompt}`;
 }
@@ -176,10 +182,18 @@ export async function composeView(
     return { description: str(s.description) || str(s.label) || type };
   };
 
+  const currentElements = req.current?.elements ?? [];
   const proposed = (Array.isArray(raw.elements) ? raw.elements.slice(0, VIEW_LIMITS.elements) : [])
-    .filter((e: any) => VIEW_ELEMENT_TYPES.includes(e?.type))
-    .map((e: any) => ({ ...e, label: str(e.label), libraryId: known(e.type, str(e.libraryId)) ? str(e.libraryId) : '', keep: Math.round(num(e.keep, -1, (req.current?.elements.length ?? 0) - 1, -1)) }));
-  const keeps = req.current ? matchCurrent(proposed, req.current.elements) : proposed.map(() => -1);
+    // Index d'origine conservé : `lightFrom` désigne un élément de la liste brute du modèle.
+    .map((e: any, rawIndex: number) => ({ e, rawIndex }))
+    .filter(({ e }: any) => VIEW_ELEMENT_TYPES.includes(e?.type))
+    .map(({ e, rawIndex }: any) => {
+      let keep = Math.round(num(e.keep, -1, currentElements.length - 1, -1));
+      // On ne reprend qu'un élément du même type (sinon ses paramètres seraient lus comme ceux d'un autre type).
+      if (keep >= 0 && currentElements[keep]?.type !== e.type) keep = -1;
+      return { ...e, rawIndex, label: str(e.label), libraryId: known(e.type, str(e.libraryId)) ? str(e.libraryId) : '', keep };
+    });
+  const keeps = req.current ? matchCurrent(proposed, currentElements, req.prompt) : proposed.map(() => -1);
 
   const elements: ComposedElement[] = [];
   for (const [i, e] of proposed.entries()) {
@@ -188,7 +202,8 @@ export async function composeView(
     const r = await resolve(type, e, keep);
     elements.push({
       type,
-      label: str(e.label).slice(0, 80) || type,
+      // Libellé vide : le client met le nom du type dans la langue de l'interface.
+      label: str(e.label).slice(0, 80),
       x: num(e.x, -VIEW_LIMITS.x, VIEW_LIMITS.x, 0),
       y: num(e.y, -VIEW_LIMITS.y, VIEW_LIMITS.y, 0),
       size: num(e.size, VIEW_LIMITS.sizeMin, VIEW_LIMITS.sizeMax, 0.3),
@@ -202,13 +217,14 @@ export async function composeView(
   const keepSky = !!req.current && (sky.keep === true || !SKY_WORDS.test(req.prompt));
   const skyRes = keepSky && !known('skybox', str(sky.libraryId)) ? { keep: true } : await resolve('skybox', sky, false);
   return {
-    name: str(raw.name).slice(0, 80) || 'Vue',
+    // Nom vide : le client garde le nom actuel (texte traduit côté interface).
+    name: str(raw.name).slice(0, 80),
     skybox: { keep: !!skyRes.keep, library: skyRes.library ?? null, description: skyRes.description ?? null },
     elements,
-    lightFrom: Math.round(num(raw.lightFrom, -1, elements.length - 1, -1)),
+    lightFrom: proposed.findIndex((p: { rawIndex: number }) => p.rawIndex === Math.round(num(raw.lightFrom, -1, 99, -1))),
     // Vue modifiée : la caméra ne change que si la demande en parle.
     camera: { fov: req.current && !CAMERA_WORDS.test(req.prompt) ? req.current.fov : num(raw.camera?.fov, 15, 100, 45) },
-    light: {
+    light: req.current?.light && !LIGHT_WORDS.test(req.prompt) ? req.current.light : {
       azimuth: defaultLightSide(
         req.prompt,
         num(raw.light?.azimuth, -180, 180, 60),

@@ -70,6 +70,7 @@ export interface ComposeRequest {
     elements: { type: string; name: string; x: number; y: number; size: number }[];
     lightFrom: number;
     fov: number;
+    light?: { azimuth: number; elevation: number };
   };
 }
 

@@ -144,15 +144,19 @@ describe('composition de vue', () => {
         { type: 'planet', label: 'Tata', libraryId: 'tata-1', keep: -1, description: '', x: 0.6, y: 0, size: 0.7 },
         { type: 'planet', label: 'Lune', libraryId: 'inconnu', keep: -1, description: 'grey moon', x: -0.6, y: 0.6, size: 0.1 },
         { type: 'vaisseau', label: 'X', libraryId: '', keep: -1, description: 'x', x: 0, y: 0, size: 0.1 },
+        { type: 'star', label: 'Soleil', libraryId: '', keep: -1, description: 'sun', x: 0.2, y: 0.5, size: 0.05 },
       ],
-      lightFrom: -1,
+      // Index dans la liste brute du modèle (l'élément invalide « vaisseau » est retiré ensuite).
+      lightFrom: 3,
       camera: { fov: 40 },
       light: { azimuth: 50, elevation: 10 },
     });
     try {
       const res = await call('POST', '/api/llm/compose', { prompt: 'Tata à droite et une lune', provider: 'ollama', model: 't' });
       expect(res.status).toBe(200);
-      expect(res.body.elements).toHaveLength(2);
+      expect(res.body.elements).toHaveLength(3);
+      expect(res.body.lightFrom).toBe(2);
+      expect(res.body.elements[2].type).toBe('star');
       expect(res.body.elements[0].library.name).toBe('Tata');
       expect(res.body.elements[0].library.params.seed).toBe(77);
       expect(res.body.elements[1].library).toBeNull();
@@ -165,9 +169,11 @@ describe('composition de vue', () => {
 
       const edit = await call('POST', '/api/llm/compose', {
         prompt: 'agrandis la lune', provider: 'ollama', model: 't',
-        current: { name: 'Plan large', skybox: 'Nébuleuse', elements: [{ type: 'planet', name: 'Tata', x: 0.6, y: 0, size: 0.7 }, { type: 'planet', name: 'Lune', x: -0.6, y: 0.6, size: 0.1 }], lightFrom: -1, fov: 30 },
+        current: { name: 'Plan large', skybox: 'Nébuleuse', elements: [{ type: 'planet', name: 'Tata', x: 0.6, y: 0, size: 0.7 }, { type: 'planet', name: 'Lune', x: -0.6, y: 0.6, size: 0.1 }], lightFrom: -1, fov: 30, light: { azimuth: -120, elevation: 40 } },
       });
       expect(edit.body.skybox.keep).toBe(true);
+      // La demande ne parle pas de lumière : celle de la vue est gardée.
+      expect(edit.body.light).toEqual({ azimuth: -120, elevation: 40 });
       expect(edit.body.camera.fov).toBe(30);
       expect(edit.body.elements[1].keep).toBe(1);
     } finally {

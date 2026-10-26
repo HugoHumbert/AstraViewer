@@ -3,14 +3,14 @@ import { specs, type ComposeResponse } from '../../shared/registry.ts';
 import { sanitize, type Params } from '../../shared/spec.ts';
 import type { ViewElement, ViewParams, ViewScene } from '../../shared/view.ts';
 import { api } from '../api.ts';
-import { ViewStage } from '../render/view/ViewStage.ts';
+import { planetTextureWidth, ViewStage } from '../render/view/ViewStage.ts';
 import { VIEW_ASPECT } from '../render/view/layout.ts';
 import { fileName, buildPlanetExport, toGlb } from '../export/planet.ts';
 import { buildStarExport } from '../export/star.ts';
 import { AsteroidField } from '../render/asteroids/AsteroidField.ts';
 import type { AsteroidsParams } from '../../shared/asteroids.ts';
 import { editorTexts, type Editor, type EditorContext, type ExportOption, type PromptRequest } from './types.ts';
-import { t } from '../i18n/index.ts';
+import { t, type MessageKey } from '../i18n/index.ts';
 
 /** Vue composée : une skybox et des objets placés à l'écran, créée et modifiée par prompt. */
 export class ViewEditor implements Editor {
@@ -49,6 +49,9 @@ export class ViewEditor implements Editor {
   activate() {
     const v = this.ctx.viewer;
     v.setCameraMode('fly');
+    // Toujours depuis le point de vue du cadrage (on peut arriver d'un autre onglet en vol libre).
+    v.resetFly();
+    this.stage.invalidateSky();
     v.setFlySpeed(3);
     // Objets à des distances très diverses : pas d'ombres portées à cette échelle.
     v.sun.castShadow = false;
@@ -106,6 +109,7 @@ export class ViewEditor implements Editor {
             elements: current.scene.elements.map((e) => ({ type: e.type, name: e.name, x: e.x, y: e.y, size: e.size })),
             lightFrom: current.scene.lightFrom,
             fov: current.camera.fov,
+            light: current.light,
           }
         : undefined,
     });
@@ -128,9 +132,10 @@ export class ViewEditor implements Editor {
     const skybox = await this.resolveSkybox(res, current, create);
     const elements: ViewElement[] = [];
     for (const e of res.elements) {
+      e.label ||= t(`type.${e.type}` as MessageKey);
       let source: { name: string; params: Params; sourceId: string | null };
       if (e.library) source = { name: e.library.name, params: e.library.params as Params, sourceId: e.library.id };
-      else if (e.keep >= 0 && current.scene.elements[e.keep]) {
+      else if (e.keep >= 0 && current.scene.elements[e.keep]?.type === e.type) {
         const kept = current.scene.elements[e.keep];
         source = { name: kept.name, params: kept.params, sourceId: kept.sourceId };
       } else source = { ...(await create(e.type, e.description ?? e.label, e.label)), sourceId: null };
@@ -141,7 +146,7 @@ export class ViewEditor implements Editor {
 
     const scene: ViewScene = { skybox, elements, lightFrom };
     const params = sanitize(this.spec, { camera: res.camera, light: res.light, scene });
-    return { name: res.name, params };
+    return { name: res.name || req.current.name, params };
   }
 
   private async resolveSkybox(
@@ -159,8 +164,9 @@ export class ViewEditor implements Editor {
 
   /** Image : textures des planètes recalculées en haute résolution le temps de la capture. */
   private async captureHd(width: number, height: number): Promise<Blob> {
-    const w = this.ctx.exports().planetTextures;
-    for (const b of this.stage.planets) b.object.update(b.object.params, w);
+    // Chaque planète reçoit la résolution que demande sa taille dans l'image finale (pas 8K pour une lune lointaine).
+    const max = this.ctx.exports().planetTextures;
+    for (const b of this.stage.planets) b.object.update(b.object.params, planetTextureWidth(b.element.size, max, height));
     try {
       return await this.ctx.viewer.capture(width, height);
     } finally {

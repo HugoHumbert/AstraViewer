@@ -121,3 +121,12 @@ describe('côté de la lumière par défaut', () => {
     expect(defaultLightSide('une planète', 50, { x: 0 })).toBe(50);
   });
 });
+
+describe('modification d’une vue : remplacement', () => {
+  it('une demande de remplacement ne reprend pas d’office l’unique élément du type', () => {
+    const current = [{ type: 'planet', name: 'Terra' }];
+    const proposed = [{ type: 'planet', label: 'Géante gazeuse', keep: -1, libraryId: '' }];
+    expect(matchCurrent(proposed, current, 'remplace la planète par une géante gazeuse')).toEqual([-1]);
+    expect(matchCurrent(proposed, current, 'agrandis la planète')).toEqual([0]);
+  });
+});

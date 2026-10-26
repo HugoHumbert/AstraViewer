@@ -122,8 +122,13 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   pour chaque élément `libraryId`, `keep` ou `description`), puis le client crée les objets manquants avec
   `/api/llm/generate` **en création** (pas en modification de l'objet par défaut). Les petits modèles oubliant `keep`,
   le serveur retrouve lui-même les éléments actuels (`matchCurrent`, type + nom), garde la skybox si la demande ne parle
-  pas du fond, la caméra si elle ne parle pas de cadrage, et éclaire l'objet principal depuis le centre du cadre si
-  elle ne parle pas de lumière (`defaultLightSide`). Mots détectés avec `wordsRegex` (lettres accentuées : `\b`
+  pas du fond, la caméra si elle ne parle pas de cadrage, **la lumière** si elle ne parle pas de lumière (en création :
+  objet principal éclairé depuis le centre du cadre, `defaultLightSide`). L'unique élément d'un type n'est repris
+  d'office que si la demande ne parle pas de remplacer (`REPLACE_WORDS`) ; `keep` n'accepte qu'un élément du même
+  type ; `lightFrom` est l'index dans la liste brute du modèle, recalé sur les éléments retenus. `ViewStage` met à jour
+  ses éléments à chaque fiche (taille → résolution des textures sans reconstruction) et ne refait le fond que s'il
+  change (sauf en revenant sur l'onglet). La vue repart toujours de son point de vue ; en la quittant, la lumière du
+  panneau et le champ de vision sont rétablis. Mots détectés avec `wordsRegex` (lettres accentuées : `\b`
   ne les connaît pas). Cadrage : `placeOnScreen` (distance par l'angle apparent d'une vraie sphère), cadre 16:9 imposé
   (`Viewer.composition` élargit le champ si la fenêtre est plus étroite, export exact). Textures des planètes selon
   leur taille à l'écran (`planetTextureWidth`), recalculées en haute résolution pour les exports PNG. Export GLB de

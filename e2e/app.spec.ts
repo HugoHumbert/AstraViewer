@@ -538,3 +538,35 @@ test('bouton aléatoire : un nouvel objet dans chaque onglet, absent des vues', 
   await expect(page.locator('#randomize')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('vues : cadrage, lumière et textures restent justes en changeant d’onglet', async ({ page }) => {
+  await open(page);
+  // On vole un peu dans les astéroïdes, puis on ouvre une vue : elle repart de son point de vue.
+  await page.click('.modes button[data-type="asteroids"]');
+  await page.evaluate(() => window.astra.viewer.camera.position.set(40, 5, -30));
+  await page.click('.modes button[data-type="view"]');
+  expect(await page.evaluate(() => window.astra.viewer.camera.position.length())).toBeLessThan(0.1);
+
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.light = { azimuth: -60, elevation: 0 };
+    p.scene.elements = [{ type: 'planet', name: 'A', params: {}, x: 0, y: 0, size: 0.05, sourceId: null }];
+    window.astra.setParams(p);
+  });
+  await page.waitForTimeout(400);
+  const small = await page.evaluate(() => window.astra.editors.view.stage.planets[0].width);
+  // Même planète, beaucoup plus grande à l'écran : textures plus fines sans reconstruction.
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements[0].size = 1.2;
+    window.astra.setParams(p);
+  });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.astra.editors.view.stage.planets[0].width)).toBeGreaterThan(small);
+
+  // Retour aux planètes : la lumière du panneau revient (pas celle de la vue), le champ aussi.
+  await page.click('.modes button[data-type="planet"]');
+  const after = await page.evaluate(() => ({ x: window.astra.viewer.sunDir.x, fov: window.astra.viewer.camera.fov }));
+  expect(after.x).toBeGreaterThan(0); // panneau : azimut 80, la lumière vient de la droite
+  expect(after.fov).toBe(35);
+});
