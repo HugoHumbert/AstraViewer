@@ -6,8 +6,18 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Sky } from './sky/Sky.ts';
+import { DISPLAY_PROFILES, DynamicResolution, type DeviceInfo, type DisplayProfile, type ExportProfile } from './quality.ts';
 import { defaults } from '../../shared/spec.ts';
 import { skyboxSpec, type SkyboxParams } from '../../shared/skybox.ts';
+
+/** Ce que le navigateur dit de la carte graphique, pour choisir le niveau de qualité. */
+export function readDeviceInfo(renderer: THREE.WebGLRenderer, mobile: boolean): DeviceInfo {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = String((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return { gpu, maxTextureSize: renderer.capabilities.maxTextureSize, mobile, deviceMemory: memory };
+}
 
 export interface LightSettings {
   azimuth: number; // degrés
@@ -83,12 +93,17 @@ export class Viewer {
   private mode: CameraMode = 'orbit';
   private orbitPosition = new THREE.Vector3(0, 0.6, 4.2);
   private timer = new THREE.Timer();
+  private profile: DisplayProfile = DISPLAY_PROFILES.high;
+  /** Capacités d'export de la machine, fixées au démarrage. */
+  exportProfile: ExportProfile = { planetTextures: 8192, msaa: 4, imageSupersample: 2, skyPanorama: 8192 };
+  /** Échelle de rendu ajustée selon la fluidité mesurée. */
+  readonly dynamic = new DynamicResolution();
   private tickers: ((dt: number) => void)[] = [];
 
   constructor(private container: HTMLElement) {
     // Pas d'antialias sur le canvas : le rendu passe par le composer, qui a son propre MSAA.
     this.renderer = new THREE.WebGLRenderer({ antialias: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.profile.maxPixelRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -115,7 +130,7 @@ export class Viewer {
     // Cible HDR multi-échantillonnée : l'antialias du renderer ne s'applique pas au post-traitement.
     const target = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
-      samples: Math.min(4, this.renderer.capabilities.maxSamples),
+      samples: Math.min(this.profile.msaa, this.renderer.capabilities.maxSamples),
     });
     this.composer = new EffectComposer(this.renderer, target);
     addScenePasses(this.composer, this.scene, this.camera, new THREE.Vector2(256, 256));
@@ -154,6 +169,38 @@ export class Viewer {
     cam.near = 1;
     cam.far = 40;
     cam.updateProjectionMatrix();
+  }
+
+  /** Applique un niveau de qualité d'affichage (anticrénelage, densité de pixels, ombres). */
+  applyProfile(p: DisplayProfile) {
+    this.profile = p;
+    const samples = Math.min(p.msaa, this.renderer.capabilities.maxSamples);
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (rt.samples !== samples) {
+        rt.samples = samples;
+        rt.dispose(); // réalloué au prochain rendu avec le nouveau nombre d'échantillons
+      }
+    }
+    if (this.sun.shadow.mapSize.x !== p.shadowMapSize) {
+      this.sun.shadow.mapSize.set(p.shadowMapSize, p.shadowMapSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.dynamic.reset();
+    this.updatePixelRatio();
+  }
+
+  /** Densité de pixels effective : celle de l'écran, plafonnée par le niveau, réduite si ça rame. */
+  private updatePixelRatio() {
+    const ratio = Math.min(window.devicePixelRatio, this.profile.maxPixelRatio) * this.dynamic.scale;
+    this.renderer.setPixelRatio(ratio);
+    this.composer.setPixelRatio(ratio);
+    this.resize();
+  }
+
+  /** État courant, pour l'affichage. */
+  get renderInfo() {
+    return { level: this.profile.level, scale: this.dynamic.scale, pixelRatio: this.renderer.getPixelRatio() };
   }
 
   /** 'orbit' : on tourne autour de l'objet. 'inside' : on regarde autour de soi (skybox). */
@@ -212,7 +259,9 @@ export class Viewer {
 
   private frame() {
     this.timer.update();
-    const dt = Math.min(this.timer.getDelta(), 0.1);
+    const raw = this.timer.getDelta();
+    if (this.dynamic.frame(raw * 1000)) this.updatePixelRatio();
+    const dt = Math.min(raw, 0.1);
     this.controls.update();
     for (const t of this.tickers) t(dt);
     this.sky.position.copy(this.camera.position);
@@ -225,7 +274,7 @@ export class Viewer {
    * rendu à `supersample` fois la taille puis réduit, en plus du MSAA. Le canvas affiché n'est
    * jamais touché (le redimensionner provoquait un flash noir visible).
    */
-  async capture(width: number, height: number, supersample = 2): Promise<Blob> {
+  async capture(width: number, height: number, supersample = this.exportProfile.imageSupersample): Promise<Blob> {
     const r = this.renderer;
     const max = Math.min(r.capabilities.maxTextureSize, 16384);
     const factor = Math.max(1, Math.min(supersample, Math.floor(max / Math.max(width, height))));
@@ -236,7 +285,7 @@ export class Viewer {
 
     const composer = new EffectComposer(
       r,
-      new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: Math.min(4, r.capabilities.maxSamples) }),
+      new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: Math.min(this.exportProfile.msaa, r.capabilities.maxSamples) }),
     );
     composer.renderToScreen = false;
     composer.setPixelRatio(1);

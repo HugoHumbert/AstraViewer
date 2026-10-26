@@ -36,7 +36,7 @@ export class StarEditor implements Editor {
   activate() {
     this.ctx.viewer.setCameraMode('orbit', { min: 1.25, max: 40 });
     this.star.visible = true;
-    this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.mobile ? 2048 : 4096);
+    this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.quality().skyPanorama);
   }
 
   deactivate() {
@@ -95,12 +95,11 @@ export class StarEditor implements Editor {
 
   async export(id: string, name: string) {
     const base = fileName(name);
-    const ss = this.ctx.mobile ? 1 : 2;
     switch (id) {
       case 'png-1080':
-        return { blob: await this.ctx.viewer.capture(1920, 1080, ss), filename: `${base}.png` };
+        return { blob: await this.ctx.viewer.capture(1920, 1080), filename: `${base}.png` };
       case 'png-4k':
-        return { blob: await this.ctx.viewer.capture(3840, 2160, ss), filename: `${base}_4k.png` };
+        return { blob: await this.ctx.viewer.capture(3840, 2160), filename: `${base}_4k.png` };
       case 'glb-4k':
         return { blob: await this.exportGlb(name, 4096), filename: `${base}.glb` };
     }

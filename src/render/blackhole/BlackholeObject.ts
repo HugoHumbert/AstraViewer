@@ -35,24 +35,23 @@ export class BlackholeObject extends THREE.Group {
   /** Repère du trou noir : origine, inclinaison du disque, échelle (1 unité locale = 1 Rs). */
   readonly frame = new THREE.Object3D();
   private mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  private cubeTarget: THREE.WebGLCubeRenderTarget;
-  private cubeCamera: THREE.CubeCamera;
+  private cubeTarget!: THREE.WebGLCubeRenderTarget;
+  private cubeCamera!: THREE.CubeCamera;
   private time = 0;
   params!: BlackholeParams;
 
-  constructor(cubeSize: number, mobile: boolean) {
+  constructor(cubeSize: number, maxSteps: number) {
     super();
     this.frame.scale.setScalar(WORLD_PER_RS);
     this.add(this.frame);
-    this.cubeTarget = new THREE.WebGLCubeRenderTarget(cubeSize, { type: THREE.HalfFloatType, generateMipmaps: false });
-    this.cubeCamera = new THREE.CubeCamera(0.1, 2000, this.cubeTarget);
+    this.createCube(cubeSize);
 
     this.mesh = new THREE.Mesh(
       new THREE.SphereGeometry(450, 64, 32),
       new THREE.ShaderMaterial({
         vertexShader: bhVertex,
         fragmentShader: bhFragment.replace('#include <noise>', noiseSrc),
-        defines: mobile ? { MAX_STEPS: 200 } : {},
+        defines: { MAX_STEPS: maxSteps },
         uniforms: {
           uSky: { value: this.cubeTarget.texture },
           uBlackbody: { value: blackbodyLut() },
@@ -79,6 +78,23 @@ export class BlackholeObject extends THREE.Group {
     this.mesh.renderOrder = -5;
     // La sphère suit la caméra : elle n'appartient pas au repère du trou noir.
     this.add(this.mesh);
+  }
+
+  private createCube(size: number) {
+    this.cubeTarget?.dispose();
+    this.cubeTarget = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false });
+    this.cubeCamera = new THREE.CubeCamera(0.1, 2000, this.cubeTarget);
+    if (this.mesh) this.mesh.material.uniforms.uSky.value = this.cubeTarget.texture;
+  }
+
+  /** Qualité : taille des faces de la cubemap du ciel et étapes par rayon. Recapturer le ciel ensuite. */
+  setQuality(cubeSize: number, maxSteps: number) {
+    if (this.cubeTarget.width !== cubeSize) this.createCube(cubeSize);
+    const m = this.mesh.material;
+    if (m.defines.MAX_STEPS !== maxSteps) {
+      m.defines.MAX_STEPS = maxSteps;
+      m.needsUpdate = true;
+    }
   }
 
   update(p: BlackholeParams) {

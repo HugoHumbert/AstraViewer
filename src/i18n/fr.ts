@@ -16,6 +16,13 @@ export const fr = {
   'header.export': 'Exporter ▾',
   'header.language': 'Langue',
 
+  'quality.label': 'Qualité',
+  'quality.auto': 'Qualité auto ({level})',
+  'quality.low': 'Qualité basse',
+  'quality.medium': 'Qualité moyenne',
+  'quality.high': 'Qualité haute',
+  'quality.title': 'Qualité d’affichage (les exports gardent le meilleur que permet la machine). Carte graphique détectée : {gpu}',
+
   'stage.background': 'Fond',
   'stage.defaultSky': 'Ciel par défaut',
   'stage.light': 'Lumière',

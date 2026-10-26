@@ -2,6 +2,7 @@ import type { ObjectSpec, Params } from '../../shared/spec.ts';
 import type { Viewer } from '../render/viewer.ts';
 import type { SkyboxParams } from '../../shared/skybox.ts';
 import { t } from '../i18n/index.ts';
+import type { DisplayProfile, ExportProfile } from '../render/quality.ts';
 
 export interface ExportOption {
   id: string;
@@ -21,7 +22,10 @@ export function editorTexts(type: 'planet' | 'star' | 'blackhole' | 'skybox') {
 
 export interface EditorContext {
   viewer: Viewer;
-  mobile: boolean;
+  /** Niveau de qualité d'affichage courant (automatique ou forcé). */
+  quality: () => DisplayProfile;
+  /** Capacités d'export de la machine. */
+  exports: () => ExportProfile;
   /** Exposition choisie dans le panneau Lumière. */
   exposure: () => number;
   /** Skybox choisie comme fond des objets (planètes, étoiles). */
@@ -46,4 +50,6 @@ export interface Editor {
   export(id: string, name: string, params: Params): Promise<{ blob: Blob; filename: string }>;
   /** Appelé quand la skybox de fond change (si `usesBackground`). */
   backgroundChanged?(): void;
+  /** Appelé quand le niveau de qualité d'affichage change. */
+  qualityChanged?(): void;
 }

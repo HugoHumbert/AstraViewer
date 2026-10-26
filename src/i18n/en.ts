@@ -17,6 +17,13 @@ export const en: Record<MessageKey, string> = {
   'header.export': 'Export ▾',
   'header.language': 'Language',
 
+  'quality.label': 'Quality',
+  'quality.auto': 'Auto quality ({level})',
+  'quality.low': 'Low quality',
+  'quality.medium': 'Medium quality',
+  'quality.high': 'High quality',
+  'quality.title': 'Display quality (exports keep the best this machine allows). Detected graphics card: {gpu}',
+
   'stage.background': 'Background',
   'stage.defaultSky': 'Default sky',
   'stage.light': 'Light',

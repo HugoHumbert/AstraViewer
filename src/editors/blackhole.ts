@@ -24,7 +24,8 @@ export class BlackholeEditor implements Editor {
   private params: BlackholeParams | null = null;
 
   constructor(private ctx: EditorContext) {
-    this.blackhole = new BlackholeObject(ctx.mobile ? 1024 : 2048, ctx.mobile);
+    const q = ctx.quality();
+    this.blackhole = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
     this.blackhole.visible = false;
     ctx.viewer.scene.add(this.blackhole);
     ctx.viewer.onTick((dt) => this.blackhole.visible && this.blackhole.tick(dt, ctx.viewer.camera));
@@ -33,7 +34,7 @@ export class BlackholeEditor implements Editor {
   activate() {
     const v = this.ctx.viewer;
     v.setCameraMode('orbit', { min: 0.6, max: 60 });
-    v.sky.update(this.ctx.background(), this.ctx.mobile ? 2048 : 4096);
+    v.sky.update(this.ctx.background(), this.ctx.quality().skyPanorama);
     this.backgroundChanged();
     this.blackhole.visible = true;
     // Le trou noir redessine tout le fond (déformé) : la skybox directe est masquée.
@@ -43,6 +44,11 @@ export class BlackholeEditor implements Editor {
   deactivate() {
     this.blackhole.visible = false;
     this.ctx.viewer.sky.visible = true;
+  }
+
+  qualityChanged() {
+    const q = this.ctx.quality();
+    this.blackhole.setQuality(q.blackholeCube, q.blackholeSteps);
   }
 
   /** Le fond a changé : nouvelle capture du ciel à travers lequel la lumière est déviée. */
@@ -62,7 +68,7 @@ export class BlackholeEditor implements Editor {
     const base = fileName(name);
     switch (id) {
       case 'png-1080':
-        return { blob: await this.ctx.viewer.capture(1920, 1080, this.ctx.mobile ? 1 : 2), filename: `${base}.png` };
+        return { blob: await this.ctx.viewer.capture(1920, 1080), filename: `${base}.png` };
       // Le lancer de rayons est coûteux : pas de suréchantillonnage en 4K (évite le délai GPU de Windows).
       case 'png-4k':
         return { blob: await this.ctx.viewer.capture(3840, 2160, 1), filename: `${base}_4k.png` };

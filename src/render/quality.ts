@@ -1,0 +1,148 @@
+// Adaptation à la configuration : niveau de qualité d'affichage, capacités d'export et
+// résolution dynamique. Logique pure (sans WebGL) pour pouvoir la tester.
+
+export type QualityLevel = 'low' | 'medium' | 'high';
+export const QUALITY_LEVELS: QualityLevel[] = ['low', 'medium', 'high'];
+
+/** Réglages d'affichage. Changent avec le niveau choisi (automatique ou forcé). */
+export interface DisplayProfile {
+  level: QualityLevel;
+  /** Densité de pixels maximale (les écrans plus denses sont rendus à cette densité). */
+  maxPixelRatio: number;
+  /** Échantillons d'anticrénelage MSAA (0 = aucun). */
+  msaa: number;
+  shadowMapSize: number;
+  /** Largeur des textures de planète en aperçu, et pendant un glissement de curseur. */
+  planetPreview: number;
+  planetDraft: number;
+  /** Ciel calculé à chaque image (net) plutôt que lu dans un panorama précalculé. */
+  skyLive: boolean;
+  /** Largeur du panorama précalculé quand le ciel n'est pas calculé en direct. */
+  skyPanorama: number;
+  /** Trou noir : nombre maximal d'étapes par rayon et taille des faces de la cubemap du ciel. */
+  blackholeSteps: number;
+  blackholeCube: number;
+}
+
+/** Capacités d'export : dépendent de la machine (mémoire, limites GPU), pas du niveau d'affichage. */
+export interface ExportProfile {
+  planetTextures: number;
+  /** Échantillons MSAA des captures d'image. */
+  msaa: number;
+  imageSupersample: number;
+  skyPanorama: number;
+}
+
+export const DISPLAY_PROFILES: Record<QualityLevel, DisplayProfile> = {
+  low: {
+    level: 'low', maxPixelRatio: 1, msaa: 0, shadowMapSize: 1024,
+    planetPreview: 1024, planetDraft: 512, skyLive: false, skyPanorama: 2048,
+    blackholeSteps: 200, blackholeCube: 1024,
+  },
+  medium: {
+    level: 'medium', maxPixelRatio: 1.5, msaa: 2, shadowMapSize: 2048,
+    planetPreview: 2048, planetDraft: 512, skyLive: false, skyPanorama: 4096,
+    blackholeSteps: 320, blackholeCube: 1536,
+  },
+  high: {
+    level: 'high', maxPixelRatio: 2, msaa: 4, shadowMapSize: 2048,
+    planetPreview: 4096, planetDraft: 1024, skyLive: true, skyPanorama: 4096,
+    blackholeSteps: 500, blackholeCube: 2048,
+  },
+};
+
+const EXPORT_PROFILES: Record<QualityLevel, ExportProfile> = {
+  // Les panoramas sont rendus par bandes : même une petite machine peut sortir du 8K.
+  low: { planetTextures: 4096, msaa: 2, imageSupersample: 1, skyPanorama: 8192 },
+  medium: { planetTextures: 8192, msaa: 4, imageSupersample: 2, skyPanorama: 8192 },
+  high: { planetTextures: 8192, msaa: 4, imageSupersample: 2, skyPanorama: 8192 },
+};
+
+export interface DeviceInfo {
+  /** Nom de la carte graphique donné par le navigateur (peut être vide ou générique). */
+  gpu: string;
+  maxTextureSize: number;
+  /** Écran tactile ou petit écran. */
+  mobile: boolean;
+  /** Mémoire de l'appareil en Go (navigator.deviceMemory, Chrome seulement ; plafonné à 8). */
+  deviceMemory?: number;
+}
+
+/** Cartes dédiées et puces Apple puissantes. */
+const STRONG = /\b(rtx|gtx 1[06-9]\d\d|gtx 16\d\d|quadro|radeon rx|radeon pro|arc a[3-9]|apple m\d (pro|max|ultra))\b/i;
+/** Rendu logiciel : inutilisable pour ce genre de shaders. */
+const SOFTWARE = /swiftshader|llvmpipe|software|microsoft basic render/i;
+/** Puces intégrées de PC portables. */
+const INTEGRATED = /intel|\buhd\b|iris|radeon\(tm\) graphics|vega \d+ graphics|radeon graphics/i;
+/** GPU mobiles récents capables du niveau moyen. */
+const STRONG_MOBILE = /apple gpu|apple a1[5-9]|adreno \(tm\) (6[5-9]\d|7\d\d|8\d\d)|adreno (6[5-9]\d|7\d\d|8\d\d)|immortalis|mali-g7[1-9]|mali-g[6-9]\d\d/i;
+
+/** Niveau d'affichage recommandé pour un appareil. */
+export function detectLevel(d: DeviceInfo): QualityLevel {
+  if (SOFTWARE.test(d.gpu) || d.maxTextureSize < 8192) return 'low';
+  if (d.deviceMemory !== undefined && d.deviceMemory < 4) return 'low';
+  if (d.mobile) return STRONG_MOBILE.test(d.gpu) ? 'medium' : 'low';
+  if (STRONG.test(d.gpu)) return 'high';
+  if (/apple m\d/i.test(d.gpu)) return 'medium';
+  if (INTEGRATED.test(d.gpu)) return /iris\(r\) xe|iris xe|arc/i.test(d.gpu) ? 'medium' : 'low';
+  // Carte inconnue sur ordinateur : prudence raisonnable.
+  return 'medium';
+}
+
+/** Capacités d'export de la machine (indépendantes du niveau forcé à l'écran). */
+export function exportProfile(d: DeviceInfo): ExportProfile {
+  const level = detectLevel(d);
+  const p = { ...EXPORT_PROFILES[level] };
+  // Les textures d'export ne peuvent pas dépasser la limite du GPU.
+  p.planetTextures = Math.min(p.planetTextures, d.maxTextureSize);
+  p.skyPanorama = Math.min(p.skyPanorama, d.maxTextureSize);
+  return p;
+}
+
+/**
+ * Résolution dynamique : réduit l'échelle de rendu quand les images ralentissent, la remonte
+ * quand il y a de la marge. Décisions espacées pour ne pas osciller.
+ */
+export class DynamicResolution {
+  scale = 1;
+  private avg = 1000 / 60;
+  private sinceChange = 0;
+  private fastFor = 0;
+
+  constructor(
+    private readonly opts = { minScale: 0.5, slowMs: 1000 / 40, fastMs: 1000 / 55, settleMs: 1500, upAfterMs: 4000 },
+  ) {}
+
+  /** À appeler à chaque image avec sa durée ; renvoie true si l'échelle a changé. */
+  frame(dtMs: number): boolean {
+    // Onglet en arrière-plan, pause, rechargement : ces intervalles ne mesurent pas le GPU.
+    if (dtMs <= 0 || dtMs > 250) return false;
+    this.avg += (dtMs - this.avg) * 0.08;
+    this.sinceChange += dtMs;
+    this.fastFor = this.avg < this.opts.fastMs ? this.fastFor + dtMs : 0;
+    if (this.sinceChange < this.opts.settleMs) return false;
+
+    if (this.avg > this.opts.slowMs && this.scale > this.opts.minScale) {
+      this.scale = Math.max(this.opts.minScale, Math.round(this.scale * 0.8 * 100) / 100);
+      return this.changed();
+    }
+    if (this.fastFor > this.opts.upAfterMs && this.scale < 1) {
+      this.scale = Math.min(1, Math.round((this.scale / 0.85) * 100) / 100);
+      return this.changed();
+    }
+    return false;
+  }
+
+  reset() {
+    this.scale = 1;
+    this.changed();
+  }
+
+  private changed() {
+    this.sinceChange = 0;
+    this.fastFor = 0;
+    // Après un changement, la moyenne repart d'une valeur neutre.
+    this.avg = (this.opts.slowMs + this.opts.fastMs) / 2;
+    return true;
+  }
+}

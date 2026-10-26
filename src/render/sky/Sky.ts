@@ -6,11 +6,14 @@ import noiseSrc from '../glsl/noise.glsl?raw';
 import skySrc from './glsl/sky.glsl?raw';
 import bakeSrc from './glsl/bake.frag?raw';
 
+// uUvRect (x, y, largeur, hauteur) : portion de l'image complète rendue dans la cible,
+// pour produire un grand panorama par bandes dans une petite cible.
 const QUAD_VERTEX = /* glsl */ `
 in vec3 position;
 in vec2 uv;
 out vec2 vUv;
-void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+uniform vec4 uUvRect;
+void main() { vUv = uUvRect.xy + uv * uUvRect.zw; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
 const LIVE_VERTEX = /* glsl */ `
@@ -114,7 +117,11 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
       glslVersion: THREE.GLSL3,
       vertexShader: QUAD_VERTEX,
       fragmentShader: expand(bakeSrc),
-      uniforms: { ...uniforms, uMode: { value: 0 }, uFace: { value: -1 }, uPixelAngle: { value: 0.001 }, uExposure: { value: 1 } },
+      uniforms: {
+        ...uniforms,
+        uMode: { value: 0 }, uFace: { value: -1 }, uPixelAngle: { value: 0.001 }, uExposure: { value: 1 },
+        uUvRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+      },
     });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bakeMat);
     quad.frustumCulled = false;
@@ -196,7 +203,7 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
     this.material.uniforms.uPixelAngle.value = a;
   }
 
-  private render(target: THREE.WebGLRenderTarget, m: SkyMode, onStrip?: (y: number, rows: number) => void) {
+  private render(target: THREE.WebGLRenderTarget, m: SkyMode) {
     const b = this.bakeMat.uniforms;
     b.uMode.value = m.mode;
     b.uFace.value = m.face;
@@ -204,60 +211,68 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
     b.uExposure.value = m.exposure;
     const prev = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(target);
-    if (!onStrip) this.renderer.render(this.quadScene, this.quadCamera);
-    else {
-      target.scissorTest = true;
-      for (let y = 0; y < target.height; y += STRIP_ROWS) {
-        const rows = Math.min(STRIP_ROWS, target.height - y);
-        target.scissor.set(0, y, target.width, rows);
-        this.renderer.setRenderTarget(target);
-        this.renderer.render(this.quadScene, this.quadCamera);
-        onStrip(y, rows);
-      }
-      target.scissorTest = false;
-      target.scissor.set(0, 0, target.width, target.height);
-    }
+    this.renderer.render(this.quadScene, this.quadCamera);
     this.renderer.setRenderTarget(prev);
+  }
+
+  /**
+   * Rend une image width × height par bandes de STRIP_ROWS lignes dans une petite cible
+   * réutilisée : peu de mémoire GPU et des commandes courtes (délai GPU de Windows).
+   * `onStrip(y, rows, pixels)` reçoit les lignes y..y+rows (comptées depuis le bas).
+   */
+  private renderStrips<T extends Float32Array | Uint8Array>(
+    width: number,
+    height: number,
+    m: SkyMode,
+    options: { type: THREE.TextureDataType; colorSpace?: THREE.ColorSpace },
+    pixels: T,
+    onStrip: (y: number, rows: number, pixels: T) => void,
+  ) {
+    const rows = Math.min(STRIP_ROWS, height);
+    const rt = new THREE.WebGLRenderTarget(width, rows, { ...options, depthBuffer: false });
+    const rect = this.bakeMat.uniforms.uUvRect.value as THREE.Vector4;
+    try {
+      for (let y = 0; y < height; y += rows) {
+        const n = Math.min(rows, height - y);
+        // La cible fait `rows` lignes : la dernière bande, plus courte, en occupe le bas.
+        rect.set(0, y / height, 1, rows / height);
+        this.render(rt, m);
+        this.renderer.readRenderTargetPixels(rt, 0, 0, width, n, pixels);
+        onStrip(y, n, pixels);
+      }
+    } finally {
+      rect.set(0, 0, 1, 1);
+      rt.dispose();
+    }
   }
 
   /** Panorama HDR équirectangulaire (.hdr), étoiles comprises. */
   exportHdr(width: number): Blob {
     const height = width / 2;
-    const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, depthBuffer: false });
     const writer = new HdrWriter(width, height);
-    const strip = new Float32Array(width * STRIP_ROWS * 4);
-    try {
-      this.render(rt, { mode: 1, face: -1, pixelAngle: (2 * Math.PI) / width, exposure: 1 }, (y, rows) => {
-        this.renderer.readRenderTargetPixels(rt, 0, y, width, rows, strip);
-        // Les lignes WebGL vont du bas vers le haut.
-        writer.writeRows(height - y - rows, rows, strip, true);
-      });
-    } finally {
-      rt.dispose();
-    }
+    const mode: SkyMode = { mode: 1, face: -1, pixelAngle: (2 * Math.PI) / width, exposure: 1 };
+    this.renderStrips(width, height, mode, { type: THREE.FloatType }, new Float32Array(width * STRIP_ROWS * 4), (y, rows, strip) => {
+      // Les lignes WebGL vont du bas vers le haut.
+      writer.writeRows(height - y - rows, rows, strip, true);
+    });
     return new Blob([writer.bytes as BlobPart], { type: 'image/vnd.radiance' });
   }
 
   /** Image tonemappée (panorama si face = -1, sinon une face de cubemap carrée). */
   exportCanvas(width: number, height: number, face: number, exposure: number): HTMLCanvasElement {
-    const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, depthBuffer: false });
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d')!;
     const img = ctx.createImageData(width, height);
-    const strip = new Uint8Array(width * STRIP_ROWS * 4);
     const row = width * 4;
     // Avec des pixels carrés, la taille angulaire vaut 2π/largeur (panorama) ou ~(π/2)/côté (cube).
     const pixelAngle = face < 0 ? (2 * Math.PI) / width : Math.PI / 2 / width;
-    try {
-      this.render(rt, { mode: 2, face, pixelAngle, exposure }, (y, rows) => {
-        this.renderer.readRenderTargetPixels(rt, 0, y, width, rows, strip);
-        for (let r = 0; r < rows; r++) img.data.set(strip.subarray(r * row, (r + 1) * row), (height - 1 - (y + r)) * row);
-      });
-    } finally {
-      rt.dispose();
-    }
+    const mode: SkyMode = { mode: 2, face, pixelAngle, exposure };
+    const options = { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace };
+    this.renderStrips(width, height, mode, options, new Uint8Array(width * STRIP_ROWS * 4), (y, rows, strip) => {
+      for (let r = 0; r < rows; r++) img.data.set(strip.subarray(r * row, (r + 1) * row), (height - 1 - (y + r)) * row);
+    });
     ctx.putImageData(img, 0, 0);
     return canvas;
   }

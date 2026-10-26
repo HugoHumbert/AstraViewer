@@ -59,6 +59,14 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   dans `spec.<langue>.ts` par chemin (`planet.terrain.size`). Pour une nouvelle langue : `xx.ts` + `spec.xx.ts`, l'inscrire
   dans `locales` ; `tests/i18n.test.ts` signale tout manque. Dans le HTML : `data-i18n`, `data-i18n-title`,
   `data-i18n-aria`. Les `doc` des paramètres (lus par l'IA) restent en anglais.
+- `src/render/quality.ts` : **adaptation à la configuration**. `detectLevel` choisit low/medium/high d'après le nom
+  du GPU (`WEBGL_debug_renderer_info`), `maxTextureSize`, `deviceMemory` et mobile ; `DISPLAY_PROFILES` règle densité
+  de pixels, MSAA, ombres, tailles de textures, ciel direct ou précalculé, étapes du trou noir. `exportProfile` dépend
+  de la **machine**, jamais du niveau forcé à l'écran. `DynamicResolution` baisse l'échelle de rendu (jusqu'à 0,5)
+  quand les images dépassent ~25 ms et la remonte après 4 s de marge. Sélecteur « Qualité » dans l'en-tête (auto
+  mémorisé). Ne jamais tester `mobile` dans le code de rendu : passer par `ctx.quality()` / `ctx.exports()`.
+  Mesures sur RTX 5080 (écran densité 2) : planète 235 / 1339 / 3709 i/s en haute / moyenne / basse ; en rendu
+  logiciel (SwiftShader, pire qu'un petit portable) tout reste utilisable (9 à 46 i/s) et sans erreur.
 - `src/render/viewer.ts` : renderer, caméra (`orbit` pour les objets, `inside` pour les skyboxes), post-traitement.
 - `src/render/planet/` : shaders précalculés en textures équirectangulaires (`bake.ts`), atmosphère par diffusion
   Rayleigh/Mie (lancer de rayons), anneaux et ombre analytique des anneaux (`ringShadow.ts`).
@@ -89,7 +97,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `antialias` du renderer est ignoré avec l'EffectComposer : le MSAA est sur la cible du composer (`samples: 4`).
 - Export d'image : textures recalculées en 8K puis rendu suréchantillonné 2×. Les étoiles sont dimensionnées pour
   l'image finale (`updatePixelAngle(hauteur finale)`).
-- Gros précalculs (exports 8K) : rendu et relecture **par bandes de 256 lignes** pour éviter le délai GPU de Windows.
+- Gros précalculs (exports 8K) : rendu et relecture **par bandes de 256 lignes** dans une petite cible réutilisée
+  (`Sky.renderStrips`, `uUvRect`) : peu de mémoire GPU et pas de délai GPU de Windows, même sur petite machine.
 - Convention UV : celle de `SphereGeometry` (voir `dirFromUv`). Relecture WebGL de bas en haut, d'où les retournements.
 - GLB : l'atmosphère n'est pas exportable comme géométrie ; ses paramètres vont dans les extras glTF
   (`astraviewer.atmosphere`). Import Blender/Unreal pas encore vérifié par Hugo (surveiller le canal vert des normales).

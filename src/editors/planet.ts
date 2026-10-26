@@ -16,16 +16,13 @@ export class PlanetEditor implements Editor {
       { id: 'png-1080', label: t('export.png1080') },
       { id: 'png-4k', label: t('export.png4k') },
       { id: 'glb-4k', label: t('export.glbTextures', { k: 4 }) },
-      { id: 'glb-8k', label: t('export.glbTextures', { k: 8 }), desktopOnly: true },
+      ...(this.ctx.exports().planetTextures >= 8192 ? [{ id: 'glb-8k', label: t('export.glbTextures', { k: 8 }) }] : []),
     ];
   }
 
   readonly usesLightDirection = true;
   readonly usesBackground = true;
   readonly planet: PlanetObject;
-  private previewWidth: number;
-  private draftWidth: number;
-  private exportWidth: number;
   private params: PlanetParams | null = null;
 
   constructor(private ctx: EditorContext) {
@@ -33,15 +30,12 @@ export class PlanetEditor implements Editor {
     this.planet.visible = false;
     ctx.viewer.scene.add(this.planet);
     ctx.viewer.onTick((dt) => this.planet.visible && this.planet.tick(dt, ctx.viewer.sunDir));
-    this.previewWidth = ctx.mobile ? 1024 : 4096;
-    this.draftWidth = ctx.mobile ? 512 : 1024;
-    this.exportWidth = ctx.mobile ? 2048 : 8192;
   }
 
   activate() {
     this.ctx.viewer.setCameraMode('orbit', { min: 1.25, max: 40 });
     this.planet.visible = true;
-    this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.mobile ? 2048 : 4096);
+    this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.quality().skyPanorama);
   }
 
   deactivate() {
@@ -50,18 +44,19 @@ export class PlanetEditor implements Editor {
 
   update(params: Params, draft: boolean) {
     this.params = params as unknown as PlanetParams;
-    this.planet.update(this.params, draft ? this.draftWidth : this.previewWidth);
+    const q = this.ctx.quality();
+    this.planet.update(this.params, draft ? q.planetDraft : q.planetPreview);
     this.ctx.viewer.setShadowExtent(this.planet.extent);
   }
 
   /** Image d'export : textures recalculées en haute résolution, puis rendu suréchantillonné. */
   private async captureHd(width: number, height: number): Promise<Blob> {
     const p = this.params!;
-    this.planet.update(p, this.exportWidth);
+    this.planet.update(p, this.ctx.exports().planetTextures);
     try {
-      return await this.ctx.viewer.capture(width, height, this.ctx.mobile ? 1 : 2);
+      return await this.ctx.viewer.capture(width, height);
     } finally {
-      this.planet.update(p, this.previewWidth);
+      this.planet.update(p, this.ctx.quality().planetPreview);
     }
   }
 
@@ -74,7 +69,7 @@ export class PlanetEditor implements Editor {
         return { blob: await this.captureHd(3840, 2160), filename: `${base}_4k.png` };
       case 'glb-4k':
       case 'glb-8k':
-        return { blob: await exportPlanetGlb(this.planet, name, id === 'glb-8k' ? 8192 : 4096, this.previewWidth), filename: `${base}.glb` };
+        return { blob: await exportPlanetGlb(this.planet, name, id === 'glb-8k' ? 8192 : 4096, this.ctx.quality().planetPreview), filename: `${base}.glb` };
     }
     throw new Error(`Export inconnu : ${id}`);
   }

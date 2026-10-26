@@ -166,7 +166,7 @@ button.icon { padding: 2px 8px; }
   pointer-events: none;
 }
 #drop-hint[hidden] { display: none; }
-#language { padding: 5px 6px; }
+#language, #quality { padding: 5px 6px; }
 #busy {
   position: absolute;
   inset: 0;

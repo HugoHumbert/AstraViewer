@@ -29,24 +29,22 @@ export class SkyboxEditor implements Editor {
   readonly usesBackground = false;
 
   private params: SkyboxParams | null = null;
-  private previewWidth: number;
-  private hdrWidth: number;
+  constructor(private ctx: EditorContext) {}
 
-  constructor(private ctx: EditorContext) {
-    this.previewWidth = ctx.mobile ? 1024 : 4096;
-    this.hdrWidth = ctx.mobile ? 4096 : 8192;
+  private get hdrWidth() {
+    return this.ctx.exports().skyPanorama;
   }
 
   activate() {
     this.ctx.viewer.setCameraMode('inside');
-    if (this.params) this.ctx.viewer.sky.update(this.params, this.previewWidth);
+    if (this.params) this.ctx.viewer.sky.update(this.params, this.ctx.quality().skyPanorama);
   }
 
   deactivate() {}
 
   update(params: Params, draft: boolean) {
     this.params = params as unknown as SkyboxParams;
-    this.ctx.viewer.sky.update(this.params, draft ? 1024 : this.previewWidth);
+    this.ctx.viewer.sky.update(this.params, draft ? 1024 : this.ctx.quality().skyPanorama);
   }
 
   async export(id: string, name: string) {
@@ -68,7 +66,7 @@ export class SkyboxEditor implements Editor {
         return { blob: new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), filename: `${base}_cubemap.zip` };
       }
       case 'png-view':
-        return { blob: await this.ctx.viewer.capture(1920, 1080, this.ctx.mobile ? 1 : 2), filename: `${base}.png` };
+        return { blob: await this.ctx.viewer.capture(1920, 1080), filename: `${base}.png` };
     }
     throw new Error(`Export inconnu : ${id}`);
   }

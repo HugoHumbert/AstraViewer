@@ -258,3 +258,32 @@ test('les captures ne redimensionnent pas le canvas affiché (pas de flash noir)
   expect(calls.n).toBe(0);
   expect(calls.same).toBe(true);
 });
+
+test('qualité : détectée automatiquement, forçable, mémorisée, sans changer les exports', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  const auto = await page.evaluate(() => window.astra.quality());
+  expect(auto.choice).toBe('auto');
+  expect(['low', 'medium', 'high']).toContain(auto.detected);
+  await expect(page.locator('#quality option').first()).toContainText('auto');
+
+  await page.selectOption('#quality', 'low');
+  await page.waitForTimeout(300);
+  const low = await page.evaluate(() => window.astra.quality());
+  expect(low.display.level).toBe('low');
+  expect(low.render.pixelRatio).toBeLessThanOrEqual(1);
+  // Les exports dépendent de la machine, pas du niveau d'affichage forcé.
+  expect(low.exports).toEqual(auto.exports);
+  // L'image reste correcte en qualité basse, pour chaque type d'objet.
+  for (const type of ['star', 'blackhole', 'skybox', 'planet']) {
+    await page.click(`.modes button[data-type="${type}"]`);
+    await page.waitForTimeout(400);
+    expect((await viewStats(page)).mean, type).toBeGreaterThan(1);
+  }
+
+  await page.reload();
+  await page.waitForFunction(() => window.astra?.state);
+  expect(await page.evaluate(() => window.astra.quality().choice)).toBe('low');
+  await page.selectOption('#quality', 'auto');
+  expect(errors).toEqual([]);
+});

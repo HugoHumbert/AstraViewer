@@ -2,7 +2,8 @@ import { defaults, sanitize, type Params } from '../shared/spec.ts';
 import { skyboxSpec, type SkyboxParams } from '../shared/skybox.ts';
 import type { LibraryEntry, LlmStatus } from '../shared/registry.ts';
 import { api } from './api.ts';
-import { Viewer, sanitizePixels, type LightSettings } from './render/viewer.ts';
+import { Viewer, readDeviceInfo, sanitizePixels, type LightSettings } from './render/viewer.ts';
+import { DISPLAY_PROFILES, QUALITY_LEVELS, detectLevel, exportProfile, type QualityLevel } from './render/quality.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { download, fileName } from './export/planet.ts';
 import type { Editor } from './editors/types.ts';
@@ -29,7 +30,17 @@ setLocale(detectLocale(), false);
 // ---------------------------------------------------------------- rendu et éditeurs
 
 const viewer = new Viewer($('#viewport'));
-viewer.sky.setLiveDiffuse(!mobile);
+
+// Qualité : niveau conseillé pour cette machine, sauf choix forcé ; les exports suivent la machine.
+const QUALITY_KEY = 'astra.quality';
+const device = readDeviceInfo(viewer.renderer, mobile);
+const detectedLevel = detectLevel(device);
+viewer.exportProfile = exportProfile(device);
+let qualityChoice = (storage.get(QUALITY_KEY) ?? 'auto') as QualityLevel | 'auto';
+if (qualityChoice !== 'auto' && !QUALITY_LEVELS.includes(qualityChoice)) qualityChoice = 'auto';
+let display = DISPLAY_PROFILES[qualityChoice === 'auto' ? detectedLevel : qualityChoice];
+viewer.applyProfile(display);
+viewer.sky.setLiveDiffuse(display.skyLive);
 
 const LIGHT_KEY = 'astra.light';
 const light: LightSettings = { azimuth: 80, elevation: 10, exposure: 1 };
@@ -38,7 +49,7 @@ try {
 } catch { /* réglages par défaut */ }
 
 let backgroundParams = defaults(skyboxSpec) as unknown as SkyboxParams;
-const ctx = { viewer, mobile, exposure: () => light.exposure, background: () => backgroundParams };
+const ctx = { viewer, quality: () => display, exports: () => viewer.exportProfile, exposure: () => light.exposure, background: () => backgroundParams };
 const planetEditor = new PlanetEditor(ctx);
 const editors: Record<string, Editor> = {
   planet: planetEditor,
@@ -317,7 +328,7 @@ async function applyBackground(id: string) {
   storage.set(BACKGROUND_KEY, id);
   backgroundParams = params as unknown as SkyboxParams;
   if (editor.usesBackground) {
-    viewer.sky.update(backgroundParams, mobile ? 2048 : 4096);
+    viewer.sky.update(backgroundParams, display.skyPanorama);
     editor.backgroundChanged?.();
   }
 }
@@ -524,7 +535,32 @@ onLocaleChange(() => {
   refreshLlm();
 });
 
+// ---------------------------------------------------------------- qualité d'affichage
+
+const qualitySelect = $<HTMLSelectElement>('#quality');
+function fillQualitySelect() {
+  qualitySelect.replaceChildren(new Option(t('quality.auto', { level: t(`quality.${detectedLevel}`) }), 'auto', false, qualityChoice === 'auto'));
+  for (const level of QUALITY_LEVELS) qualitySelect.add(new Option(t(`quality.${level}`), level, false, qualityChoice === level));
+  qualitySelect.title = t('quality.title', { gpu: device.gpu || '?' });
+}
+
+function applyQuality(choice: QualityLevel | 'auto') {
+  qualityChoice = choice;
+  storage.set(QUALITY_KEY, choice);
+  display = DISPLAY_PROFILES[choice === 'auto' ? detectedLevel : choice];
+  viewer.applyProfile(display);
+  viewer.sky.setLiveDiffuse(display.skyLive);
+  for (const e of Object.values(editors)) e.qualityChanged?.();
+  // Réactive l'éditeur courant : fond, cubemap du trou noir et textures aux nouvelles tailles.
+  editor.activate();
+  scheduleBake(false);
+}
+qualitySelect.addEventListener('change', () => applyQuality(qualitySelect.value as QualityLevel | 'auto'));
+onLocaleChange(fillQualitySelect);
+
 // ---------------------------------------------------------------- démarrage
+
+fillQualitySelect();
 
 applyStaticTexts();
 showEditorUi();
@@ -543,6 +579,8 @@ Object.assign(window, {
     get planet() { return planetEditor.planet; },
     setParams: (p: Params) => setObject(state().id, state().name, p, true),
     switchEditor,
+    quality: () => ({ choice: qualityChoice, detected: detectedLevel, gpu: device.gpu, display, exports: viewer.exportProfile, render: viewer.renderInfo }),
+    applyQuality,
     sanitizePixels: (values: number[]) => Array.from(sanitizePixels(viewer.renderer, new Float32Array(values))),
   },
 });

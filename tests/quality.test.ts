@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { detectLevel, DynamicResolution, exportProfile } from '../src/render/quality.ts';
+
+const desktop = (gpu: string, extra = {}) => ({ gpu, maxTextureSize: 16384, mobile: false, ...extra });
+const phone = (gpu: string) => ({ gpu, maxTextureSize: 16384, mobile: true });
+
+describe('détection du niveau', () => {
+  it.each([
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'high'],
+    ['ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11)', 'high'],
+    ['ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11)', 'high'],
+    ['Apple M2 Max', 'high'],
+    ['Apple M1', 'medium'],
+    ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)', 'medium'],
+    ['ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)', 'low'],
+    ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)', 'low'],
+    ['Google SwiftShader', 'low'],
+    ['', 'medium'],
+  ])('ordinateur : %s → %s', (gpu, level) => {
+    expect(detectLevel(desktop(gpu))).toBe(level);
+  });
+
+  it.each([
+    ['Apple GPU', 'medium'],
+    ['Adreno (TM) 740', 'medium'],
+    ['Mali-G57', 'low'],
+    ['Adreno (TM) 610', 'low'],
+  ])('mobile : %s → %s', (gpu, level) => {
+    expect(detectLevel(phone(gpu))).toBe(level);
+  });
+
+  it('peu de mémoire ou de petites textures imposent le niveau bas', () => {
+    expect(detectLevel(desktop('NVIDIA GeForce RTX 4090', { deviceMemory: 2 }))).toBe('low');
+    expect(detectLevel(desktop('NVIDIA GeForce RTX 4090', { maxTextureSize: 4096 }))).toBe('low');
+  });
+
+  it('les exports restent dans les limites du GPU', () => {
+    expect(exportProfile(desktop('RTX 3070')).planetTextures).toBe(8192);
+    expect(exportProfile(desktop('Intel(R) UHD Graphics 620')).planetTextures).toBe(4096);
+    expect(exportProfile(desktop('Intel(R) UHD Graphics 620')).skyPanorama).toBe(8192);
+    expect(exportProfile(desktop('RTX 3070', { maxTextureSize: 4096 })).skyPanorama).toBe(4096);
+  });
+});
+
+describe('résolution dynamique', () => {
+  const run = (dr: DynamicResolution, ms: number, durationMs: number) => {
+    let changes = 0;
+    for (let t = 0; t < durationMs; t += ms) if (dr.frame(ms)) changes++;
+    return changes;
+  };
+
+  it('ne bouge pas à 60 images/s', () => {
+    const dr = new DynamicResolution();
+    expect(run(dr, 16.7, 10000)).toBe(0);
+    expect(dr.scale).toBe(1);
+  });
+
+  it('baisse la résolution quand ça rame, sans descendre sous le minimum', () => {
+    const dr = new DynamicResolution();
+    run(dr, 50, 3000);
+    expect(dr.scale).toBeLessThan(1);
+    run(dr, 50, 60000);
+    expect(dr.scale).toBe(0.5);
+  });
+
+  it('remonte quand la marge revient', () => {
+    const dr = new DynamicResolution();
+    run(dr, 50, 10000);
+    const low = dr.scale;
+    run(dr, 10, 30000);
+    expect(dr.scale).toBeGreaterThan(low);
+    expect(dr.scale).toBe(1);
+  });
+
+  it('ignore les longues pauses (onglet en arrière-plan)', () => {
+    const dr = new DynamicResolution();
+    for (let i = 0; i < 50; i++) dr.frame(1000);
+    expect(dr.scale).toBe(1);
+  });
+
+  it('n’oscille pas autour du seuil', () => {
+    const dr = new DynamicResolution();
+    // Alternance d'images rapides et lentes, en moyenne juste sous le seuil de lenteur.
+    let changes = 0;
+    for (let i = 0; i < 3000; i++) if (dr.frame(i % 2 ? 16 : 30)) changes++;
+    expect(changes).toBeLessThanOrEqual(1);
+  });
+});
