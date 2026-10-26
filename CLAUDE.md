@@ -77,8 +77,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Répartition des terres (`terrain.north`, `terrain.equator`) : décalage **du niveau de la mer** par latitude (canal B
   de la cible de hauteur, `gSea` dans `surface.frag`) ; l'altitude reste comptée depuis le plus haut des deux niveaux,
   sinon les terres déplacées deviennent des sommets enneigés. Nuages par latitude (`clouds.equator`, `clouds.bands`),
-  cyclones (`storms.*` : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
-  asymétriques (`ice.balance`). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
+  cyclones (`storms.*`, planètes telluriques seulement : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
+  asymétriques (`ice.balance`). Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
+  rubrique `gasStorms` (nombre, grande tempête, taille, allongement, tourbillon, latitude, couleur, intensité). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
   la nuit** dans le matériau (`addRingShadow(..., cities)`, coordonnée `vCityUv` propre : `vMapUv` n'existe pas avant
   la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. De jour, emprise urbaine continue (`urbanArea`,

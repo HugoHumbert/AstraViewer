@@ -28,8 +28,11 @@ uniform float uCityDay;
 uniform vec3 uLavaColor;
 
 uniform float uBands, uTurbulence, uContrast;
+uniform vec3 uGas1, uGas2, uGas3;
+// Tempêtes des géantes gazeuses.
 uniform int uStorms;
-uniform vec3 uGas1, uGas2, uGas3, uStormColor;
+uniform vec3 uStormColor;
+uniform float uStormGreat, uStormSize, uStormStretch, uStormSwirl, uStormLatitude, uStormStrength;
 
 uniform float uCloudCoverage, uCloudScale, uCloudSwirl, uCloudOpacity;
 uniform vec3 uCloudColor;
@@ -178,21 +181,28 @@ vec3 rotateAround(vec3 v, vec3 axis, float a) {
 vec3 gasGiant(vec3 dir) {
   vec3 d = dir;
   float stormMask = 0.0;
-  for (int i = 0; i < 8; i++) {
+  float stormRing = 0.0;
+  for (int i = 0; i < 16; i++) {
     if (i >= uStorms) break;
     vec3 r = hash33(uSeed + float(i) * 13.7);
     float lon = r.x * 2.0 * PI;
-    float lat = (r.y - 0.5) * 1.6;
+    // Latitude dans la bande demandée, des deux côtés de l'équateur.
+    float lat = (r.y * 2.0 - 1.0) * uStormLatitude;
     vec3 c = vec3(-cos(lon) * cos(lat), sin(lat), sin(lon) * cos(lat));
-    float radius = 0.06 + 0.12 * r.z * (i == 0 ? 1.6 : 1.0);
+    // La première tempête est la « grande » (taille propre) ; les autres varient autour de la taille.
+    float radius = (0.04 + 0.08 * r.z) * uStormSize;
+    if (i == 0) radius = 0.11 * uStormGreat;
+    if (radius <= 0.0) continue;
     // Ovale étiré en longitude.
     vec3 off = d - c;
-    off.y *= 1.8;
+    off.y *= 1.0 + uStormStretch * 2.0;
     float dist = length(off) / radius;
     if (dist < 1.6) {
-      float swirl = (1.0 - smoothstep(0.0, 1.6, dist)) * 4.0;
+      // Rotation dans le sens anticyclonique propre à chaque hémisphère.
+      float swirl = (1.0 - smoothstep(0.0, 1.6, dist)) * 6.0 * uStormSwirl * (lat >= 0.0 ? 1.0 : -1.0);
       d = normalize(rotateAround(d, c, swirl));
       stormMask = max(stormMask, 1.0 - smoothstep(0.55, 1.0, dist));
+      stormRing = max(stormRing, exp(-pow((dist - 1.0) * 5.0, 2.0)));
     }
   }
 
@@ -212,7 +222,9 @@ vec3 gasGiant(vec3 dir) {
   // Fines stries le long des bandes.
   float streak = fbm(vec3(q.x * 1.5, y * 70.0, q.z * 1.5), 5);
   col *= 0.9 + 0.18 * streak;
-  col = mix(col, uStormColor, stormMask * 0.85);
+  col = mix(col, uStormColor, stormMask * uStormStrength);
+  // Liseré clair autour des tempêtes (nuages plus hauts au bord de l'ovale).
+  col = mix(col, max(uGas1, uStormColor), stormRing * uStormStrength * 0.35);
   // Pôles légèrement plus sombres et plus neutres.
   col = mix(col, uGas3 * 0.7, smoothstep(0.75, 1.0, abs(d.y)) * 0.5);
   return col;
@@ -280,7 +292,7 @@ vec4 clouds(vec3 dir) {
 
 void main() {
   vec3 dir = dirFromUv(vUv);
-  if (uOutput == 4) { outColor = clouds(dir); return; }
+  if (uOutput == 4) { outColor = uKind == 1 ? vec4(uCloudColor, 0.0) : clouds(dir); return; }
 
   if (uKind == 1) {
     if (uOutput == 5) { outColor = vec4(0.0); return; }

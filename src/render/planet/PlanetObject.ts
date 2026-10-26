@@ -92,7 +92,7 @@ export class PlanetObject extends THREE.Group {
     const c = this.clouds.material;
     c.map = b.texture('clouds');
     c.needsUpdate = true;
-    this.clouds.visible = p.clouds.coverage > 0 && p.clouds.opacity > 0;
+    this.clouds.visible = p.kind === 'terrestrial' && p.clouds.coverage > 0 && p.clouds.opacity > 0;
 
     this.updateAtmosphere(p);
     this.updateRings(p);

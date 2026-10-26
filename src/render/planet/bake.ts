@@ -71,7 +71,8 @@ export class PlanetBaker {
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
-          'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay'].map((k) => [k, { value: null as unknown }]),
+          'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
+          'uStormSwirl', 'uStormLatitude', 'uStormStrength'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -154,11 +155,17 @@ export class PlanetBaker {
     set('uBands', p.gas.bands);
     set('uTurbulence', p.gas.turbulence);
     set('uContrast', p.gas.contrast);
-    set('uStorms', p.gas.storms);
+    set('uStorms', p.gasStorms.count);
+    set('uStormGreat', p.gasStorms.great);
+    set('uStormSize', p.gasStorms.size);
+    set('uStormStretch', p.gasStorms.stretch);
+    set('uStormSwirl', p.gasStorms.swirl);
+    set('uStormLatitude', THREE.MathUtils.degToRad(p.gasStorms.latitude));
+    set('uStormStrength', p.gasStorms.strength);
     set('uGas1', color(p.gas.color1));
     set('uGas2', color(p.gas.color2));
     set('uGas3', color(p.gas.color3));
-    set('uStormColor', color(p.gas.storm));
+    set('uStormColor', color(p.gasStorms.color));
     set('uCloudCoverage', p.clouds.coverage);
     set('uCloudScale', 2.5 / p.clouds.size);
     set('uCloudSwirl', p.clouds.swirl);

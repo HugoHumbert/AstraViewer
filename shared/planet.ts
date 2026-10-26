@@ -6,7 +6,7 @@ const isGas = (p: Params) => p.kind === 'gas';
 export const planetSpec: ObjectSpec = {
   type: 'planet',
   label: 'Planète',
-  version: 4,
+  version: 5,
   root: [
     {
       type: 'enum', key: 'kind', label: 'Type', default: 'terrestrial',
@@ -87,15 +87,26 @@ export const planetSpec: ObjectSpec = {
         { type: 'int', key: 'bands', label: 'Nombre de bandes', min: 2, max: 40, default: 14, doc: 'Number of latitude bands' },
         { type: 'number', key: 'turbulence', label: 'Turbulence', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Swirls and eddies along bands' },
         { type: 'number', key: 'contrast', label: 'Contraste', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Color difference between bands' },
-        { type: 'int', key: 'storms', label: 'Tempêtes', min: 0, max: 8, default: 2, doc: 'Number of large oval storms (like the Great Red Spot)' },
         { type: 'color', key: 'color1', label: 'Couleur 1', default: '#e3d3b4', doc: 'Band palette color 1 (light zones)' },
         { type: 'color', key: 'color2', label: 'Couleur 2', default: '#b9875a', doc: 'Band palette color 2 (dark belts)' },
         { type: 'color', key: 'color3', label: 'Couleur 3', default: '#8c5a3c', doc: 'Band palette color 3' },
-        { type: 'color', key: 'storm', label: 'Tempêtes', default: '#c0583a', doc: 'Storm color' },
       ],
     },
     {
-      key: 'clouds', label: 'Nuages',
+      key: 'gasStorms', label: 'Tempêtes', visibleIf: isGas,
+      fields: [
+        { type: 'int', key: 'count', label: 'Nombre', min: 0, max: 16, default: 3, doc: 'Number of oval storms; the first one is the great storm' },
+        { type: 'number', key: 'great', label: 'Grande tempête', min: 0, max: 3, step: 0.01, default: 1.3, doc: 'Size of the great storm (like Jupiter\'s Great Red Spot); 0 = no great storm' },
+        { type: 'number', key: 'size', label: 'Taille des autres', min: 0.2, max: 3, step: 0.01, default: 1, doc: 'Size of the other storms' },
+        { type: 'number', key: 'stretch', label: 'Allongement', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'How elongated the ovals are along the bands' },
+        { type: 'number', key: 'swirl', label: 'Tourbillon', min: 0, max: 1.5, step: 0.01, default: 0.7, doc: 'Strength of the swirl winding the bands around each storm' },
+        { type: 'number', key: 'latitude', label: 'Latitude max (°)', min: 5, max: 75, step: 1, default: 45, doc: 'Storms appear between this latitude north and south' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#c0583a', doc: 'Storm color (Great Red Spot #c0583a, white ovals #ece6da, dark storms #3a2a3a)' },
+        { type: 'number', key: 'strength', label: 'Intensité de la couleur', min: 0, max: 1, step: 0.01, default: 0.85, doc: 'How strongly the storm color shows (0 = storms only visible by their swirl)' },
+      ],
+    },
+    {
+      key: 'clouds', label: 'Nuages', visibleIf: isRocky,
       fields: [
         { type: 'number', key: 'coverage', label: 'Couverture', min: 0, max: 1, step: 0.01, default: 0.45, doc: 'Cloud coverage; 0 = no clouds' },
         { type: 'number', key: 'size', label: 'Taille', min: 0.3, max: 5, step: 0.01, default: 1, doc: 'Size of cloud systems: small = scattered fine clouds, large = big cloud masses' },
@@ -107,7 +118,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'storms', label: 'Tempêtes',
+      key: 'storms', label: 'Cyclones', visibleIf: isRocky,
       fields: [
         { type: 'int', key: 'count', label: 'Nombre de cyclones', min: 0, max: 12, default: 0, doc: 'Number of visible cyclones / hurricanes (spiral cloud systems with a clear eye); 0 = none, 1-3 typical, 8+ = stormy world' },
         { type: 'number', key: 'size', label: 'Taille', min: 0.2, max: 3, step: 0.01, default: 1, doc: 'Cyclone size (1 = large hurricane)' },
@@ -158,7 +169,8 @@ export interface PlanetParams {
   ice: { caps: number; balance: number; color: string };
   lava: { amount: number; color: string; intensity: number };
   cities: { amount: number; color: string; intensity: number; day: number; dayColor: string };
-  gas: { bands: number; turbulence: number; contrast: number; storms: number; color1: string; color2: string; color3: string; storm: string };
+  gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
+  gasStorms: { count: number; great: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
   clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number };
   storms: { count: number; size: number; latitude: number };
   atmosphere: { enabled: boolean; color: string; density: number; thickness: number };

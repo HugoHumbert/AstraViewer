@@ -77,7 +77,7 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
   surface.name = 'surface';
   tilt.add(surface);
 
-  if (p.clouds.coverage > 0 && p.clouds.opacity > 0) {
+  if (p.kind === 'terrestrial' && p.clouds.coverage > 0 && p.clouds.opacity > 0) {
     const clouds = new THREE.Mesh(
       new THREE.SphereGeometry(1.006, 192, 96),
       new THREE.MeshStandardMaterial({ name: `${name}_nuages`, map: tex('clouds', true), transparent: true, roughness: 1, metalness: 0 }),
