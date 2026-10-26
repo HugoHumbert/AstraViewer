@@ -358,3 +358,15 @@ test('astéroïdes : décor vu de l’intérieur, vol sans bord, qualité et exp
   await expect(page.locator('.fly-hint')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('perte de la carte graphique : rendu suspendu, message, reprise en qualité basse', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('#gpu-lost')).toBeHidden();
+  await page.evaluate(() => window.astra.loseContext());
+  await expect(page.locator('#gpu-lost')).toBeVisible();
+  expect(await page.evaluate(() => window.astra.viewer.contextLost)).toBe(true);
+  await page.click('#gpu-reload');
+  await page.waitForFunction(() => window.astra?.state);
+  expect(await page.evaluate(() => window.astra.quality().choice)).toBe('low');
+  await page.evaluate(() => window.astra.applyQuality('auto'));
+});

@@ -111,9 +111,26 @@ export class Viewer {
   readonly dynamic = new DynamicResolution();
   private tickers: ((dt: number) => void)[] = [];
 
+  /** Accès à la carte graphique perdu (réinitialisation par le pilote) : le rendu est suspendu. */
+  contextLost = false;
+  private contextListeners: ((lost: boolean) => void)[] = [];
+
   constructor(private container: HTMLElement) {
     // Pas d'antialias sur le canvas : le rendu passe par le composer, qui a son propre MSAA.
     this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    // Si le pilote réinitialise la carte, on s'arrête net : relancer aussitôt le même travail peut
+    // enchaîner les réinitialisations jusqu'au plantage du système (écran bleu 0x119 observé).
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.renderer.setAnimationLoop(null);
+      for (const fn of this.contextListeners) fn(true);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      for (const fn of this.contextListeners) fn(false);
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.profile.maxPixelRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -299,6 +316,11 @@ export class Viewer {
     this.sky.setPixelAngle(THREE.MathUtils.degToRad(this.camera.fov) / heightPx);
   }
 
+  /** Prévient de la perte (true) ou du retour (false) de la carte graphique. */
+  onContextChange(fn: (lost: boolean) => void) {
+    this.contextListeners.push(fn);
+  }
+
   onTick(fn: (dt: number) => void) {
     this.tickers.push(fn);
   }
@@ -347,7 +369,9 @@ export class Viewer {
 
     const composer = new EffectComposer(
       r,
-      new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: Math.min(this.exportProfile.msaa, r.capabilities.maxSamples) }),
+      // Rendu agrandi (factor > 1) : il lisse déjà l'image, le MSAA en plus ne ferait que multiplier la
+      // mémoire graphique (≈ 1 Go pour un PNG 4K).
+      new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: factor > 1 ? 0 : Math.min(this.exportProfile.msaa, r.capabilities.maxSamples) }),
     );
     composer.renderToScreen = false;
     composer.setPixelRatio(1);

@@ -130,6 +130,13 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   rend **hors écran** (composer dédié + cible 8 bits relue par bandes) : redimensionner le canvas affiché provoquait
   un flash noir à chaque vignette ou export. Pour tester un NaN : `sqrt(u - 1.0)` avec `u = 0` en uniforme
   (le compilateur simplifie `x / x` en 1).
+- **Crash du PC d'Hugo** (2026-10-26, écran bleu 0x119 VIDEO_SCHEDULER_INTERNAL_ERROR, précédé de 103 erreurs
+  nvlddmkm en une minute ; 5 erreurs la veille). Point commun : l'onglet trou noir (crash en passant aux astéroïdes).
+  Une image du trou noir ne coûte que 2 à 4 ms : cause probable = défaut du pilote déclenché par une transition
+  (recompilations, allocations), aggravé par la boucle réinitialisation → nouveau rendu. Défenses : sur
+  `webglcontextlost`, rendu suspendu, message, reprise en qualité basse sur clic (jamais de relance automatique) ;
+  captures suréchantillonnées sans MSAA (≈ 1 Go de mémoire graphique en moins pour un PNG 4K). **Ne jamais lancer de
+  test de charge maximale sur la machine d'Hugo** : mesurer en petite fenêtre et extrapoler.
 - Teinte artistique (étoile, disque du trou noir) : une seule couleur ; blanc = couleur physique, une couleur saturée
   la remplace en gardant la luminance (le couple teinte + force était déroutant : changer la couleur ne faisait rien).
 - `Color.setStyle(hex, SRGBColorSpace)` donne déjà du linéaire : ne pas reconvertir (rochers presque noirs sinon).

@@ -34,6 +34,8 @@ export const en: Record<MessageKey, string> = {
   'stage.height': 'Height',
   'stage.exposure': 'Exposure',
   'stage.flyHint': 'Drag: look · WASD / arrows: move · Q / E: down, up · Shift: fast · wheel: forward',
+  'gpu.lost': 'The graphics card was reset by its driver. Rendering is paused so as not to overload it. It will resume in low quality (you can change it afterwards).',
+  'gpu.reload': 'Resume',
   'stage.drop': 'Drop the JSON sheet to import it',
 
   'panel.prompt': 'Prompt',

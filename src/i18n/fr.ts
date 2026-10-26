@@ -33,6 +33,8 @@ export const fr = {
   'stage.height': 'Hauteur',
   'stage.exposure': 'Exposition',
   'stage.flyHint': 'Glisser : regarder · ZQSD / flèches : avancer · A / E : descendre, monter · Maj : vite · molette : avancer',
+  'gpu.lost': 'La carte graphique a été réinitialisée par son pilote. L’affichage est suspendu pour ne pas la surcharger. Il reprendra en qualité basse (modifiable ensuite).',
+  'gpu.reload': 'Reprendre',
   'stage.drop': 'Déposer la fiche JSON pour l’importer',
 
   'panel.prompt': 'Prompt',

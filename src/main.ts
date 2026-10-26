@@ -541,6 +541,16 @@ onLocaleChange(() => {
   refreshLlm();
 });
 
+// ---------------------------------------------------------------- perte de la carte graphique
+
+// Le pilote a réinitialisé la carte : on ne relance rien tout seul (risque d'enchaînement jusqu'au
+// plantage). L'utilisateur recharge quand il veut, en qualité basse.
+viewer.onContextChange((lost) => {
+  $('#gpu-lost').hidden = !lost;
+  if (lost) storage.set(QUALITY_KEY, 'low');
+});
+$('#gpu-reload').addEventListener('click', () => location.reload());
+
 // ---------------------------------------------------------------- qualité d'affichage
 
 const qualitySelect = $<HTMLSelectElement>('#quality');
@@ -594,6 +604,7 @@ Object.assign(window, {
     quality: () => ({ choice: qualityChoice, detected: detectedLevel, gpu: device.gpu, gpuKnown, benchMs, display, exports: viewer.exportProfile, render: viewer.renderInfo }),
     applyQuality,
     benchmark: () => benchmarkGpu(viewer.renderer),
+    loseContext: () => viewer.renderer.getContext().getExtension('WEBGL_lose_context')?.loseContext(),
     sanitizePixels: (values: number[]) => Array.from(sanitizePixels(viewer.renderer, new Float32Array(values))),
   },
 });
