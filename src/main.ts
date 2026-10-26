@@ -16,6 +16,7 @@ import { BlackholeEditor } from './editors/blackhole.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
+import { AiSetup, type InstallState } from './ui/aiSetup.ts';
 import { ScenePanel, SAVABLE, type SceneRow } from './ui/scenePanel.ts';
 import { linkStatus, linkTo, paramsHash, type SourceLink } from '../shared/link.ts';
 import type { ViewParams } from '../shared/view.ts';
@@ -400,6 +401,37 @@ async function runExport(id: string, label: string) {
 
 const modelSelect = $<HTMLSelectElement>('#model');
 const MODEL_KEY = 'astra.model';
+let llmAvailable = true;
+let installState: InstallState = null;
+let lastLlm: LlmStatus = { providers: [] };
+const aiSetup = new AiSetup($('#ai-setup'), {
+  retry: () => refreshLlm(),
+  install: () => installModel(),
+  openManual: () => $<HTMLButtonElement>('.tabs button[data-tab="manual"]').click(),
+});
+
+function renderAiSetup() {
+  $('#ai-setup').hidden = llmAvailable;
+  $('.tab[data-tab="prompt"]').classList.toggle('no-ai', !llmAvailable);
+  if (!llmAvailable) aiSetup.render(lastLlm.providers.find((p) => p.id === 'ollama'), installState);
+}
+
+async function installModel() {
+  installState = { progress: 0 };
+  renderAiSetup();
+  try {
+    await api.pull((p) => {
+      if (p.total) installState = { progress: (p.completed ?? 0) / p.total };
+      renderAiSetup();
+    });
+    installState = null;
+    await refreshLlm();
+    if (llmAvailable) toast(t('ai.installed'));
+  } catch (e) {
+    installState = { error: (e as Error).message };
+    renderAiSetup();
+  }
+}
 
 async function refreshLlm() {
   let llm: LlmStatus;
@@ -421,11 +453,15 @@ async function refreshLlm() {
     modelSelect.append(group);
   }
   const available = llm.providers.some((p) => p.available);
-  $('#llm-status').textContent = available
-    ? ''
-    : `${t('panel.noModel')} ${llm.providers.map((p) => `${p.label} : ${p.error ?? t('panel.noModelDetail')}`).join(' · ')}`;
+  lastLlm = llm;
+  llmAvailable = available;
   $<HTMLButtonElement>('#edit').disabled = !available;
+  if (!installState || 'error' in installState) renderAiSetup();
 }
+// Ollama installé ou lancé pendant que la page était en arrière-plan : on revérifie au retour.
+window.addEventListener('focus', () => {
+  if (!llmAvailable && !(installState && 'progress' in installState)) refreshLlm();
+});
 modelSelect.addEventListener('change', () => storage.set(MODEL_KEY, modelSelect.value));
 
 function renderHistory() {

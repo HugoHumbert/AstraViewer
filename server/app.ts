@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitize } from '../shared/spec.ts';
 import { specs, type ComposeRequest, type GenerateRequest, type LibraryEntry, type LibraryItem } from '../shared/registry.ts';
-import { generate, llmStatus } from './llm.ts';
+import { generate, llmStatus, ollamaPull, RECOMMENDED_MODEL } from './llm.ts';
 import { composeView, type Catalog } from './compose.ts';
 import { VIEW_ELEMENT_TYPES } from '../shared/view.ts';
 import { LOCAL_USER, type LibraryStore } from './store.ts';
@@ -35,6 +35,21 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   // Les erreurs des routes async remontent au gestionnaire d'erreurs (Express 5).
   app.get('/api/llm/status', async (_req, res) => {
     res.json(await llmStatus());
+  });
+
+  // Installation du modèle recommandé (et de lui seul : pas de téléchargement arbitraire).
+  // Réponse en NDJSON : une ligne de progression par étape, une ligne `error` en cas d'échec.
+  app.post('/api/llm/pull', async (_req, res) => {
+    res.setHeader('content-type', 'application/x-ndjson');
+    try {
+      for await (const p of ollamaPull(RECOMMENDED_MODEL.model)) {
+        res.write(JSON.stringify(p) + '\n');
+        if (p.error) break;
+      }
+    } catch (e) {
+      res.write(JSON.stringify({ status: 'error', error: (e as Error).message }) + '\n');
+    }
+    res.end();
   });
 
   app.post('/api/llm/generate', async (req, res) => {

@@ -40,6 +40,10 @@ npm run check      # TypeScript + unitaires + bout en bout
 
 IA : Ollama local (`OLLAMA_URL`, défaut http://localhost:11434 ; `OLLAMA_MODEL`, défaut `qwen3:14b` ; `qwen3.6` existe
 aussi, meilleur mais plus lent). Pas encore de clé API Anthropic ; prévoir Claude comme second fournisseur.
+Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (`scripts/bench-llm.ts`, 17 cas vérifiables × 2). Résultats
+du 2026-10-27 sur RTX 5080 : qwen3:8b 34/34 en 4,0 s, qwen3:14b 34/34 en 5,9 s, gemma3:4b 29/34, qwen3:4b 26/34 (3 s ;
+échouent sur les retouches nuancées et les vues). **qwen3:8b est le modèle recommandé** (`RECOMMENDED_MODEL`, 5,2 Go) ;
+le modèle par défaut reste `OLLAMA_MODEL` s'il est installé, sinon le recommandé, sinon le premier trouvé.
 Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 
 ## Architecture
@@ -54,6 +58,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `server/` : Express. `app.ts` (`createApp(store, { userOf })`, testable), `store.ts` (`LibraryStore` cloisonné par
   utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false`).
+- `src/ui/` : composants d'interface hors éditeurs (autocomplétion `@`, panneau « Dans la scène », encart « IA indisponible »).
 - `src/editors/` : un éditeur par type (`Editor` dans `types.ts`) : rendu, exports, textes d'UI. `main.ts` est générique
   (un état par type, onglets, bibliothèque, prompt, exports).
 - `src/i18n/` : langues. `fr.ts` est la source des textes (le type `MessageKey` en dérive), `en.ts` doit avoir toutes les
@@ -168,6 +173,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (`astraviewer.atmosphere`). Import Blender/Unreal pas encore vérifié par Hugo (surveiller le canal vert des normales).
 - Import : bouton « Importer » ou glisser-déposer d'une fiche exportée (`{ type, name, version, params }`) ; l'objet
   arrive non enregistré dans l'onglet de son type, validé par `sanitize`.
+- **Sans IA** : l'encart `src/ui/aiSetup.ts` remplace le prompt (classe `no-ai` sur l'onglet) et en donne la cause
+  d'après `LlmStatus.reason` : `offline` (lien ollama.com/download, Réessayer), `noModel` (bouton « Installer
+  <modèle> » : `POST /api/llm/pull`, progression en NDJSON, **seul `RECOMMENDED_MODEL` peut être installé**, réglable
+  par `OLLAMA_RECOMMENDED`), serveur injoignable. Toujours : « Ouvrir les réglages » (curseurs et dé marchent sans IA).
+  Le statut est revérifié quand la fenêtre reprend le focus.
 - Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
   remplace par un vrai nom.
 - Prompt des vues : autocomplétion des noms de la bibliothèque (`src/ui/autocomplete.ts`, logique pure testée) :

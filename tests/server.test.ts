@@ -182,3 +182,27 @@ describe('composition de vue', () => {
     }
   });
 });
+
+describe('IA indisponible', () => {
+  it('distingue Ollama absent et Ollama sans modèle', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('fetch failed'); }));
+    let st = (await call('GET', '/api/llm/status')).body.providers[0];
+    expect(st).toMatchObject({ available: false, reason: 'offline' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ models: [] }))));
+    st = (await call('GET', '/api/llm/status')).body.providers[0];
+    expect(st).toMatchObject({ available: false, reason: 'noModel', install: { model: expect.any(String) } });
+    vi.unstubAllGlobals();
+  });
+
+  it('installe seulement le modèle recommandé et relaie la progression', async () => {
+    const lines = ['{"status":"pulling","total":10,"completed":5}', '{"status":"success"}'].join(String.fromCharCode(10));
+    const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(lines));
+    vi.stubGlobal('fetch', fn);
+    const res = await realFetch(base + '/api/llm/pull', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'autre:70b' }) });
+    const out = (await res.text()).trim().split(String.fromCharCode(10)).map((l) => JSON.parse(l));
+    vi.unstubAllGlobals();
+    expect(out.map((o) => o.status)).toEqual(['pulling', 'success']);
+    const sent = JSON.parse(String(fn.mock.calls[0][1]?.body));
+    expect(sent.model).not.toBe('autre:70b');
+  });
+});

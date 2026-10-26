@@ -1,8 +1,10 @@
 import { jsonSchema, sanitize, type ObjectSpec } from '../shared/spec.ts';
-import type { GenerateRequest, GenerateResponse, LlmStatus } from '../shared/registry.ts';
+import type { GenerateRequest, GenerateResponse, LlmStatus, PullProgress } from '../shared/registry.ts';
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 const OLLAMA_DEFAULT_MODEL = process.env.OLLAMA_MODEL ?? 'qwen3:14b';
+/** Modèle proposé à l'installation quand Ollama n'en a aucun (le seul que l'application installe). */
+export const RECOMMENDED_MODEL = { model: process.env.OLLAMA_RECOMMENDED ?? 'qwen3:8b', sizeGb: 5.2 };
 
 /** Conseils de direction artistique propres à chaque type d'objet. */
 const HINTS: Record<string, string> = {
@@ -123,21 +125,42 @@ function ollamaGenerate(spec: ObjectSpec, req: GenerateRequest): Promise<unknown
   return ollamaChat(req.model, systemPrompt(spec), userPrompt(req), responseSchema(spec), req.current ? 0.3 : 0.8);
 }
 
+/** Installation d'un modèle par Ollama : progression lue ligne par ligne. */
+export async function* ollamaPull(model: string): AsyncGenerator<PullProgress> {
+  const res = await fetch(`${OLLAMA_URL}/api/pull`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model, stream: true }),
+  });
+  if (!res.ok || !res.body) throw new Error(`Ollama a répondu ${res.status}`);
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    buffer += decoder.decode(chunk, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) if (line.trim()) yield JSON.parse(line) as PullProgress;
+  }
+  if (buffer.trim()) yield JSON.parse(buffer) as PullProgress;
+}
+
 // ----------------------------------------------------------------
 
 export async function llmStatus(): Promise<LlmStatus> {
   const providers: LlmStatus['providers'] = [];
   try {
     const models = await ollamaModels();
+    const preferred = [OLLAMA_DEFAULT_MODEL, RECOMMENDED_MODEL.model].find((m) => models.includes(m));
     providers.push({
       id: 'ollama',
       label: 'Ollama (local)',
       available: models.length > 0,
       models,
-      defaultModel: models.includes(OLLAMA_DEFAULT_MODEL) ? OLLAMA_DEFAULT_MODEL : (models[0] ?? null),
+      defaultModel: preferred ?? models[0] ?? null,
+      ...(models.length ? {} : { reason: 'noModel' as const, install: RECOMMENDED_MODEL }),
     });
   } catch (e) {
-    providers.push({ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, error: (e as Error).message });
+    providers.push({ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, error: (e as Error).message, reason: 'offline' });
   }
   return { providers };
 }

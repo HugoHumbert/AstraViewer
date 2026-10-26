@@ -24,17 +24,18 @@ body {
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
-button {
+button, a.button {
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 6px 12px;
   cursor: pointer;
 }
-button:hover:not(:disabled) { border-color: var(--accent); }
+a.button { display: inline-block; text-decoration: none; color: inherit; text-align: center; }
+button:hover:not(:disabled), a.button:hover { border-color: var(--accent); }
 button:disabled { opacity: 0.4; cursor: default; }
-button.primary { background: #2a4a85; border-color: #3d63ad; }
-button.primary:hover:not(:disabled) { background: #33589c; }
+button.primary, a.button.primary { background: #2a4a85; border-color: #3d63ad; }
+button.primary:hover:not(:disabled), a.button.primary:hover { background: #33589c; }
 button.icon { padding: 2px 8px; }
 
 /* ---------------------------------------------------------------- barre du haut */
@@ -392,3 +393,15 @@ select {
   .library { order: 3; border-right: none; border-top: 1px solid var(--line); overflow: visible; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   #library-list li .del { visibility: visible; }
 }
+
+/* Encart « IA indisponible » : remplace le prompt. */
+.tab.no-ai .prompt-box, .tab.no-ai .prompt-actions, .tab.no-ai label.model, .tab.no-ai #prompt-hint { display: none; }
+#ai-setup { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); padding: 10px 12px; margin: 8px 0; }
+#ai-setup h3 { margin: 0 0 6px; font-size: 14px; }
+#ai-setup p { margin: 6px 0; line-height: 1.4; }
+#ai-setup p.err { color: var(--danger); }
+#ai-setup progress { width: 100%; }
+.ai-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.ai-actions > .button, .ai-actions > button.primary { flex: 1; }
+.ai-manual { align-items: center; border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 0; }
+.ai-manual .hint { flex: 1; min-width: 12em; }

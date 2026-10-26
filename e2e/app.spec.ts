@@ -634,3 +634,35 @@ test('vues : panneau « Dans la scène », enregistrement des objets modifiés, 
   await expect(rows.nth(2)).toHaveAttribute('data-status', 'linked');
   expect(Object.keys(lib).some((k) => k.startsWith('blackhole/'))).toBe(true);
 });
+
+test('sans IA : encart explicatif, installation du modèle, bascule vers les réglages', async ({ page }) => {
+  let status: object = { providers: [{ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, reason: 'offline', error: 'fetch failed' }] };
+  await page.route('**/api/llm/status', (r) => r.fulfill({ json: status }));
+  await page.route('**/api/llm/pull', (r) =>
+    r.fulfill({ contentType: 'application/x-ndjson', body: ['{"status":"pulling","total":100,"completed":40}', '{"status":"success"}', ''].join('\n') }),
+  );
+  await open(page);
+  const box = page.locator('#ai-setup');
+  await expect(box).toBeVisible();
+  await expect(page.locator('#prompt')).toBeHidden();
+  await expect(box.getByRole('link', { name: 'Télécharger Ollama' })).toHaveAttribute('href', 'https://ollama.com/download');
+
+  // Ollama lancé sans modèle : installation en un clic, puis le prompt revient.
+  status = { providers: [{ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, reason: 'noModel', install: { model: 'qwen3:8b', sizeGb: 5.2 } }] };
+  await box.getByRole('button', { name: 'Réessayer' }).click();
+  const install = box.getByRole('button', { name: /Installer qwen3:8b/ });
+  await expect(install).toBeVisible();
+  status = { providers: [{ id: 'ollama', label: 'Ollama (local)', available: true, models: ['qwen3:8b'], defaultModel: 'qwen3:8b' }] };
+  await install.click();
+  await expect(box).toBeHidden();
+  await expect(page.locator('#prompt')).toBeVisible();
+  await expect(page.locator('#edit')).toBeEnabled();
+
+  // Serveur injoignable : « Ouvrir les réglages » mène aux curseurs.
+  await page.route('**/api/llm/status', (r) => r.fulfill({ status: 502, body: '' }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.reload();
+  await expect(box).toContainText('ne répond pas');
+  await box.getByRole('button', { name: 'Ouvrir les réglages' }).click();
+  await expect(page.locator('.tab[data-tab="manual"]')).toBeVisible();
+});

@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
+    "bench:llm": "tsx scripts/bench-llm.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

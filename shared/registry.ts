@@ -36,7 +36,26 @@ export interface LibraryEntry {
 }
 
 export interface LlmStatus {
-  providers: { id: string; label: string; available: boolean; models: string[]; defaultModel: string | null; error?: string }[];
+  providers: {
+    id: string;
+    label: string;
+    available: boolean;
+    models: string[];
+    defaultModel: string | null;
+    error?: string;
+    /** Cause de l'indisponibilité : fournisseur injoignable, ou joignable mais sans modèle. */
+    reason?: 'offline' | 'noModel';
+    /** Modèle que l'application propose d'installer (Ollama sans modèle). */
+    install?: { model: string; sizeGb: number };
+  }[];
+}
+
+/** Progression de l'installation d'un modèle (une ligne JSON par étape). */
+export interface PullProgress {
+  status: string;
+  completed?: number;
+  total?: number;
+  error?: string;
 }
 
 export interface GenerateRequest {
