@@ -414,3 +414,43 @@ test('vues : composition affichée dans le cadre 16:9, exports image et scène',
   await expect(page.locator('.view-frame')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('vues : autocomplétion des noms de la bibliothèque dans le prompt', async ({ page }) => {
+  // Bibliothèque simulée : le test ne touche pas aux objets enregistrés.
+  const fake: Record<string, { id: string; name: string }[]> = {
+    planet: [{ id: 'gv-1', name: 'Géante Violette' }, { id: 'tata-1', name: 'Tata' }],
+    skybox: [{ id: 'neb-1', name: 'Nébuleuse rouge' }],
+  };
+  await page.route(/\/api\/library\/(planet|star|blackhole|asteroids|skybox)$/, (route) => {
+    const type = route.request().url().split('/').pop()!;
+    route.fulfill({ json: (fake[type] ?? []).map((e) => ({ ...e, type, updatedAt: '2026-01-01', thumb: null })) });
+  });
+  await open(page);
+  const prompt = page.locator('#prompt');
+  // Hors des vues : pas de suggestions.
+  await prompt.fill('');
+  await prompt.pressSequentially('avec @');
+  await expect(page.locator('.suggestions')).toBeHidden();
+
+  await page.click('.modes button[data-type="view"]');
+  await expect(page.locator('#prompt-hint')).toBeVisible();
+  await prompt.fill('');
+  await prompt.pressSequentially('la skybox @');
+  await expect(page.locator('.suggestions li')).toHaveCount(3);
+  await prompt.pressSequentially('nebu');
+  await expect(page.locator('.suggestions li')).toHaveCount(1);
+  await prompt.press('Enter');
+  await expect(prompt).toHaveValue('la skybox « Nébuleuse rouge » ');
+  await expect(page.locator('.suggestions')).toBeHidden();
+
+  // Sans « @ », en commençant un nom en plusieurs mots ; choix à la souris.
+  await prompt.pressSequentially('et à droite la Géante Vi');
+  await expect(page.locator('.suggestions li')).toHaveCount(1);
+  await page.locator('.suggestions li').first().dispatchEvent('mousedown');
+  await expect(prompt).toHaveValue('la skybox « Nébuleuse rouge » et à droite la « Géante Violette » ');
+  // Échap ferme la liste.
+  await prompt.pressSequentially('@');
+  await expect(page.locator('.suggestions')).toBeVisible();
+  await prompt.press('Escape');
+  await expect(page.locator('.suggestions')).toBeHidden();
+});

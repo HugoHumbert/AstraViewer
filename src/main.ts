@@ -14,6 +14,7 @@ import { StarEditor } from './editors/star.ts';
 import { BlackholeEditor } from './editors/blackhole.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
+import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -192,6 +193,9 @@ function showEditorUi() {
   $('#new').textContent = editor.texts.newButton;
   $<HTMLTextAreaElement>('#prompt').placeholder = editor.texts.placeholder;
   $('#background-row').hidden = !editor.usesBackground;
+  $('#prompt-hint').hidden = editor.type !== 'view';
+  autocomplete.close();
+  if (editor.type === 'view') refreshCatalog();
   for (const row of document.querySelectorAll<HTMLElement>('.light-dir')) row.hidden = !editor.usesLightDirection;
   // Sans direction de la lumière, le panneau ne contient que l'exposition : il en prend le nom.
   $('.light summary').textContent = t(editor.usesLightDirection ? 'stage.light' : 'stage.exposure');
@@ -240,6 +244,7 @@ async function refreshLibrary() {
       await api.remove(type, entry.id);
       if (states[type].id === entry.id) states[type].id = null;
       refreshLibrary();
+      refreshCatalog();
       if (type === 'skybox') refreshBackgrounds();
     });
     li.append(img, name, del);
@@ -286,6 +291,7 @@ async function save() {
     markDirty(false);
     toast(t('library.saved', { name }));
     refreshLibrary();
+    refreshCatalog();
     if (type === 'skybox') refreshBackgrounds();
   } catch (e) {
     toast(t('library.saveFailed', { error: (e as Error).message }), true);
@@ -459,8 +465,27 @@ async function runPrompt() {
 }
 
 $('#edit').addEventListener('click', runPrompt);
+
+// ---------------------------------------------------------------- autocomplétion (vues)
+
+/** Objets citables dans le prompt d'une vue : toute la bibliothèque, sauf les vues elles-mêmes. */
+const CITABLE_TYPES = ['planet', 'star', 'blackhole', 'asteroids', 'skybox'];
+let catalog: Suggestion[] = [];
+
+async function refreshCatalog() {
+  const lists = await Promise.all(CITABLE_TYPES.map((type) => api.list(type).catch(() => [] as LibraryEntry[])));
+  catalog = lists.flat().map((e) => ({ id: e.id, type: e.type, name: e.name, thumb: e.thumb }));
+}
+
+const autocomplete = new Autocomplete(
+  $<HTMLTextAreaElement>('#prompt'),
+  () => catalog,
+  () => editor.type === 'view',
+  (type) => t(`type.${type}` as MessageKey),
+  () => [t('autocomplete.open'), t('autocomplete.close')],
+);
 $<HTMLTextAreaElement>('#prompt').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runPrompt();
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !autocomplete.open) runPrompt();
 });
 
 // ---------------------------------------------------------------- import d'une fiche JSON
@@ -608,6 +633,7 @@ Object.assign(window, {
     get planet() { return planetEditor.planet; },
     setParams: (p: Params) => setObject(state().id, state().name, p, true),
     switchEditor,
+    refreshCatalog,
     quality: () => ({ choice: qualityChoice, detected: detectedLevel, gpu: device.gpu, gpuKnown, benchMs, display, exports: viewer.exportProfile, render: viewer.renderInfo }),
     applyQuality,
     benchmark: () => benchmarkGpu(viewer.renderer),

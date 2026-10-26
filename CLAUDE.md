@@ -138,6 +138,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   arrive non enregistré dans l'onglet de son type, validé par `sanitize`.
 - Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
   remplace par un vrai nom.
+- Prompt des vues : autocomplétion des noms de la bibliothèque (`src/ui/autocomplete.ts`, logique pure testée) :
+  « @ » ouvre toute la liste, sinon à partir de 3 lettres en début de nom ou de mot (accents ignorés, noms en
+  plusieurs mots) ; insertion entre guillemets. Les tests e2e simulent la bibliothèque (`page.route`).
 - Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
   exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.

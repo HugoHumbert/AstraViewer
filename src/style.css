@@ -249,6 +249,39 @@ button.icon { padding: 2px 8px; }
   padding: 8px;
 }
 #prompt:focus { outline: none; border-color: var(--accent); }
+.prompt-box { position: relative; }
+.suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 4px);
+  z-index: 10;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px #000a;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.suggestions[hidden] { display: none; }
+.suggestions li {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.suggestions li.active, .suggestions li:hover { background: var(--line); }
+.suggestions img, .suggestions .noimg { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; background: #000; }
+.suggestions .sg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggestions .sg-type { color: var(--muted); font-size: 12px; }
+#prompt-hint { margin: 6px 0 0; }
+#prompt-hint[hidden] { display: none; }
 .prompt-actions { display: flex; gap: 8px; margin: 8px 0; }
 .prompt-actions button { flex: 1; }
 
