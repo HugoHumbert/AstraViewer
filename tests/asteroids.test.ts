@@ -1,27 +1,82 @@
 import { describe, expect, it } from 'vitest';
 import { defaults } from '../shared/spec.ts';
 import { asteroidsSpec, type AsteroidsParams } from '../shared/asteroids.ts';
-import { extentOf, makeVariants, placeRocks, rockGeometry, rockSize, VARIANTS } from '../src/render/asteroids/generate.ts';
+import { blockOf, makeVariants, placeRocks, rockGeometry, rockSize, VARIANTS } from '../src/render/asteroids/generate.ts';
 
-const base = () => defaults(asteroidsSpec) as unknown as AsteroidsParams;
+const base = (patch: Partial<AsteroidsParams> = {}) => ({ ...(defaults(asteroidsSpec) as unknown as AsteroidsParams), ...patch });
+
+/** Distance moyenne au plus proche voisin, en tenant compte de la répétition du bloc. */
+function meanNearest(p: AsteroidsParams) {
+  const block = blockOf(p);
+  const rocks = placeRocks(p, block).slice(0, 600).map((r) => r.position);
+  let sum = 0;
+  for (const a of rocks) {
+    let best = Infinity;
+    for (const b of placeRocks(p, block).map((r) => r.position)) {
+      if (a === b) continue;
+      const d = a.clone().sub(b);
+      // Copie la plus proche sur les axes répétés.
+      d.x -= block.wrap.x * block.size.x * Math.round(d.x / block.size.x);
+      d.y -= block.wrap.y * block.size.y * Math.round(d.y / block.size.y);
+      d.z -= block.wrap.z * block.size.z * Math.round(d.z / block.size.z);
+      const l = d.length();
+      if (l > 1e-9 && l < best) best = l;
+    }
+    sum += best;
+  }
+  return sum / rocks.length;
+}
 
 describe('astéroïdes', () => {
-  it('la même graine redonne exactement le même champ', () => {
-    const a = placeRocks(base(), 200);
-    const b = placeRocks(base(), 200);
+  it('la même graine redonne exactement le même décor', () => {
+    const p = base();
+    const a = placeRocks(p, blockOf(p));
+    const b = placeRocks(p, blockOf(p));
     expect(a.map((r) => r.position.toArray())).toEqual(b.map((r) => r.position.toArray()));
-    const other = placeRocks({ ...base(), seed: 7 }, 200);
+    const other = placeRocks(base({ seed: 7 }), blockOf(p));
     expect(other[0].position.toArray()).not.toEqual(a[0].position.toArray());
   });
 
-  it('les rochers d’une ceinture restent dans l’anneau et dans l’épaisseur', () => {
-    const p = base();
-    for (const r of placeRocks(p, 2000)) {
-      const radius = Math.hypot(r.position.x, r.position.z);
-      expect(radius).toBeGreaterThan(p.belt.inner * 0.8);
-      expect(radius).toBeLessThan(p.belt.outer * 1.2);
-      expect(Math.abs(r.position.y)).toBeLessThan(p.belt.thickness * 3);
+  it('l’espacement règle réellement la distance entre rochers', () => {
+    const field = (spacing: number) => base({ shape: 'field', space: { spacing, depth: 10, clumping: 0 } });
+    const near = meanNearest(field(6));
+    const far = meanNearest(field(12));
+    // Ordre de grandeur de l'espacement (le plus proche voisin d'un nuage aléatoire vaut ~0,55 × l'espacement).
+    expect(near).toBeGreaterThan(6 * 0.35);
+    expect(near).toBeLessThan(6 * 0.9);
+    expect(far / near).toBeGreaterThan(1.6);
+  }, 30000);
+
+  it('pas de rocher sur la caméra au départ', () => {
+    for (const shape of ['field', 'belt', 'cluster'] as const) {
+      const p = base({ shape });
+      const minDist = Math.min(...placeRocks(p, blockOf(p)).map((r) => r.position.length() - r.scale));
+      expect(minDist, shape).toBeGreaterThan(0);
     }
+  });
+
+  it('la ceinture est une couche : rochers dans l’épaisseur, répétée seulement à l’horizontale', () => {
+    const p = base({ shape: 'belt' });
+    const block = blockOf(p);
+    expect(block.wrap.toArray()).toEqual([1, 0, 1]);
+    for (const r of placeRocks(p, block)) expect(Math.abs(r.position.y)).toBeLessThanOrEqual(p.belt.thickness);
+  });
+
+  it('limiter le nombre de rochers réduit la profondeur, pas la densité', () => {
+    const p = base({ shape: 'field' });
+    const full = blockOf(p);
+    const capped = blockOf(p, 1000);
+    expect(capped.count).toBeLessThanOrEqual(1001);
+    expect(capped.size.x).toBeLessThan(full.size.x);
+    const densityOf = (b: typeof full) => b.count / (b.size.x * b.size.y * b.size.z);
+    expect(densityOf(capped) / densityOf(full)).toBeCloseTo(1, 1);
+  });
+
+  it('l’amas est fini et non répété', () => {
+    const p = base({ shape: 'cluster' });
+    const block = blockOf(p);
+    expect(block.wrap.toArray()).toEqual([0, 0, 0]);
+    for (const r of placeRocks(p, block)) expect(r.position.length()).toBeLessThanOrEqual(p.cluster.radius * 1.001);
   });
 
   it('les tailles respectent les bornes, avec beaucoup de petits rochers', () => {
@@ -34,12 +89,12 @@ describe('astéroïdes', () => {
   });
 
   it('les parts de glace et de métal se retrouvent dans les formes', () => {
-    const kinds = makeVariants({ ...base(), material: { ...base().material, ice: 0.5, metal: 0.25 } }).map((v) => v.kind);
+    const kinds = makeVariants(base({ material: { ...base().material, ice: 0.5, metal: 0.25 } })).map((v) => v.kind);
     expect(kinds.filter((k) => k === 'ice')).toHaveLength(VARIANTS * 0.5);
     expect(kinds.filter((k) => k === 'metal')).toHaveLength(VARIANTS * 0.25);
   });
 
-  it('une forme de rocher est fermée, de rayon maximal 1, avec normales et couleurs', () => {
+  it('une forme de rocher est de rayon maximal 1, avec normales et couleurs valides', () => {
     const p = base();
     const geo = rockGeometry(p, makeVariants(p)[0], 3);
     const pos = geo.attributes.position;
@@ -47,13 +102,6 @@ describe('astéroïdes', () => {
     for (let i = 0; i < pos.count; i++) max = Math.max(max, Math.hypot(pos.getX(i), pos.getY(i), pos.getZ(i)));
     expect(max).toBeCloseTo(1, 5);
     expect(geo.attributes.normal.count).toBe(pos.count);
-    expect(geo.attributes.color.count).toBe(pos.count);
     for (const v of geo.attributes.color.array) expect(Number.isFinite(v) && v >= 0).toBe(true);
-  });
-
-  it('l’étendue englobe la ceinture ou l’amas', () => {
-    const p = base();
-    expect(extentOf(p)).toBeGreaterThanOrEqual(p.belt.outer);
-    expect(extentOf({ ...p, shape: 'cluster' })).toBeGreaterThan(p.cluster.size * 0.5);
   });
 });

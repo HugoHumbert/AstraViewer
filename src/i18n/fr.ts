@@ -32,6 +32,7 @@ export const fr = {
   'stage.direction': 'Direction',
   'stage.height': 'Hauteur',
   'stage.exposure': 'Exposition',
+  'stage.flyHint': 'Glisser : regarder · ZQSD / flèches : avancer · A / E : descendre, monter · Maj : vite · molette : avancer',
   'stage.drop': 'Déposer la fiche JSON pour l’importer',
 
   'panel.prompt': 'Prompt',

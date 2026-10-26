@@ -7,6 +7,7 @@ import { fileName } from '../export/planet.ts';
 import { editorTexts, type Editor, type EditorContext, type ExportOption } from './types.ts';
 import { t } from '../i18n/index.ts';
 
+/** Décor d'astéroïdes : la caméra est dedans et s'y déplace librement. */
 export class AsteroidsEditor implements Editor {
   readonly type = 'asteroids';
   readonly spec = asteroidsSpec;
@@ -26,7 +27,9 @@ export class AsteroidsEditor implements Editor {
   readonly field = new AsteroidField();
   /** Remplissage très faible à l'opposé du soleil : les faces à l'ombre ne sont pas un trou noir. */
   private fill = new THREE.DirectionalLight(0x9fb4d6, 0.25);
+  private fog = new THREE.FogExp2(0x000000, 0);
   private params: AsteroidsParams | null = null;
+  private shape: string | null = null;
 
   constructor(private ctx: EditorContext) {
     this.field.visible = false;
@@ -35,58 +38,69 @@ export class AsteroidsEditor implements Editor {
     ctx.viewer.scene.add(this.fill);
     ctx.viewer.onTick((dt) => {
       if (!this.field.visible) return;
-      this.field.tick(dt);
+      this.field.tick(dt, ctx.viewer.camera.position);
       this.fill.position.copy(ctx.viewer.sunDir).multiplyScalar(-20);
     });
   }
 
   activate() {
     const v = this.ctx.viewer;
-    v.setCameraMode('orbit', { min: 0.3, max: 120, pan: true });
+    v.setCameraMode('fly');
     v.sky.update(this.ctx.background(), this.ctx.quality().skyPanorama);
+    // Les rochers sont espacés dans un grand volume : les ombres portées n'apporteraient rien.
+    v.sun.castShadow = false;
+    v.scene.fog = this.fog;
     this.field.visible = true;
     this.fill.visible = true;
   }
 
   deactivate() {
+    const v = this.ctx.viewer;
+    v.sun.castShadow = true;
+    if (v.scene.fog === this.fog) v.scene.fog = null;
     this.field.visible = false;
     this.fill.visible = false;
   }
 
   update(params: Params, draft: boolean) {
-    const first = !this.params;
     this.params = params as unknown as AsteroidsParams;
+    const p = this.params;
     const q = this.ctx.quality();
-    // Pendant un glissement de curseur : formes simplifiées, reconstruites en détail ensuite.
     const [big, mid, small] = q.asteroidDetail;
-    this.field.build(this.params, {
-      maxRocks: q.asteroidMax,
-      detail: draft ? [mid, small, 1] : [big, mid, small],
-      surfaceDetail: true,
-    });
-    const v = this.ctx.viewer;
-    v.setShadowExtent(this.field.extent);
-    if (first) {
-      // Vue de trois quarts, un peu au-dessus du plan de la ceinture.
-      const e = this.field.extent;
-      v.camera.position.set(0, e * 0.35, e * 1.25);
-      v.fitDistance(e);
+    // Pendant un glissement de curseur : formes simplifiées, reconstruites en détail ensuite.
+    this.field.build(p, { maxRocks: q.asteroidMax, detail: draft ? [mid, small, 1] : [big, mid, small], display: true });
+
+    // Brume de poussière : les rochers lointains se fondent avant la limite visible.
+    const reach = this.field.block.reach;
+    this.fog.color.setStyle(p.dust.color, THREE.SRGBColorSpace).multiplyScalar(0.05 * p.dust.brightness);
+    this.fog.density = (p.dust.haze * 1.9) / reach;
+    // Vitesse de vol : quelques espacements par seconde.
+    this.ctx.viewer.setFlySpeed(p.space.spacing * 1.5);
+    // Nouvelle disposition : on repart du centre du décor.
+    if (p.shape !== this.shape) {
+      this.shape = p.shape;
+      this.ctx.viewer.resetFly();
     }
   }
 
-  /** GLB : tous les rochers (même ceux masqués à l'écran), en instances (EXT_mesh_gpu_instancing). */
+  /**
+   * GLB : un bloc du décor, avec tous ses rochers (même ceux masqués à l'écran) en instances
+   * (EXT_mesh_gpu_instancing). Champ et ceinture se reconstituent en répétant le bloc.
+   */
   private async exportGlb(name: string): Promise<Blob> {
     const p = this.params!;
     const full = new AsteroidField();
     full.name = name;
     // La poussière est un effet d'affichage : ses réglages partent dans les extras.
-    full.build(p, { maxRocks: Infinity, detail: [5, 4, 2], dust: false }, p.layout.count);
+    full.build(p, { maxRocks: Infinity, detail: [5, 4, 2], dust: false });
+    const b = full.block;
     full.userData = {
       astraviewer: {
         type: 'asteroids',
         name,
         params: p,
-        dust: p.dust.amount > 0 ? { amount: p.dust.amount, color: p.dust.color } : null,
+        tile: p.shape === 'cluster' ? null : { size: b.size.toArray(), repeatAxes: b.wrap.toArray() },
+        dust: p.dust.amount > 0 ? { amount: p.dust.amount, haze: p.dust.haze, color: p.dust.color } : null,
         unit: 'unités de scène AstraViewer',
       },
     };

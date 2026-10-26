@@ -3,16 +3,21 @@ import type { ObjectSpec, Params } from './spec.ts';
 const isBelt = (p: Params) => p.shape === 'belt';
 const isCluster = (p: Params) => p.shape === 'cluster';
 
+/**
+ * Champ d'astéroïdes vu de l'intérieur : un décor dans lequel la caméra se déplace.
+ * Le champ et la ceinture se répètent autour de la caméra (pas de bord) ; l'amas est fini.
+ */
 export const asteroidsSpec: ObjectSpec = {
   type: 'asteroids',
   label: 'Astéroïdes',
-  version: 1,
+  version: 2,
   root: [
     { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 2024, doc: 'Random seed for rock shapes and placement' },
     {
       type: 'enum', key: 'shape', label: 'Disposition', default: 'belt',
-      doc: 'belt = ring of asteroids around an empty center (a star or planet can sit there in a scene); cluster = a field or swarm of rocks',
+      doc: 'field = rocks everywhere around the viewer, endless; belt = an endless thick layer of rocks, empty space above and below (inside an asteroid belt); cluster = a finite swarm around the viewer, thinning out at its edge',
       options: [
+        { value: 'field', label: 'Champ' },
         { value: 'belt', label: 'Ceinture' },
         { value: 'cluster', label: 'Amas' },
       ],
@@ -20,33 +25,31 @@ export const asteroidsSpec: ObjectSpec = {
   ],
   groups: [
     {
-      key: 'layout', label: 'Répartition',
+      key: 'space', label: 'Espacement',
       fields: [
-        { type: 'int', key: 'count', label: 'Nombre de rochers', min: 50, max: 20000, default: 2500, doc: 'Number of asteroids; 500 sparse, 2500 typical, 10000+ dense (fewer may be shown on weak devices, exports keep all)' },
-        { type: 'number', key: 'clumping', label: 'Regroupement', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'How much rocks gather into denser clumps with gaps between' },
+        { type: 'number', key: 'spacing', label: 'Espacement', min: 1, max: 60, step: 0.1, default: 8, doc: 'Average distance between neighboring rocks (scene units); 3 = very dense, 8 = typical, 25+ = sparse and lonely' },
+        { type: 'number', key: 'depth', label: 'Profondeur visible', min: 6, max: 40, step: 0.5, default: 18, doc: 'How far rocks are visible, in spacings, before fading into the distance' },
+        { type: 'number', key: 'clumping', label: 'Regroupement', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'How much rocks gather into denser clumps with emptier gaps between' },
       ],
     },
     {
       key: 'belt', label: 'Ceinture', visibleIf: isBelt,
       fields: [
-        { type: 'number', key: 'inner', label: 'Rayon intérieur', min: 1, max: 30, step: 0.1, default: 4, doc: 'Inner radius of the belt (scene units)' },
-        { type: 'number', key: 'outer', label: 'Rayon extérieur', min: 1.5, max: 40, step: 0.1, default: 7, doc: 'Outer radius of the belt (must exceed inner)' },
-        { type: 'number', key: 'thickness', label: 'Épaisseur', min: 0, max: 3, step: 0.01, default: 0.35, doc: 'Vertical thickness of the belt' },
+        { type: 'number', key: 'thickness', label: 'Épaisseur', min: 5, max: 400, step: 1, default: 60, doc: 'Thickness of the rock layer (scene units); the viewer starts in its middle' },
       ],
     },
     {
       key: 'cluster', label: 'Amas', visibleIf: isCluster,
       fields: [
-        { type: 'number', key: 'size', label: 'Étendue', min: 0.5, max: 20, step: 0.1, default: 4, doc: 'Diameter of the cluster (scene units)' },
-        { type: 'number', key: 'flatness', label: 'Aplatissement', min: 0, max: 1, step: 0.01, default: 0.3, doc: '0 = round swarm, 1 = flat sheet of rocks' },
+        { type: 'number', key: 'radius', label: 'Rayon', min: 10, max: 500, step: 1, default: 80, doc: 'Radius of the swarm (scene units); the viewer starts at its center' },
       ],
     },
     {
       key: 'rocks', label: 'Rochers',
       fields: [
-        { type: 'number', key: 'sizeMin', label: 'Taille minimale', min: 0.005, max: 0.5, step: 0.005, default: 0.02, doc: 'Smallest rock radius (scene units)' },
-        { type: 'number', key: 'sizeMax', label: 'Taille maximale', min: 0.05, max: 3, step: 0.01, default: 0.35, doc: 'Largest rock radius (scene units)' },
-        { type: 'number', key: 'smallRatio', label: 'Proportion de petits', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How strongly small rocks dominate (natural belts: 0.5-0.8)' },
+        { type: 'number', key: 'sizeMin', label: 'Taille minimale', min: 0.02, max: 5, step: 0.01, default: 0.1, doc: 'Smallest rock radius (scene units)' },
+        { type: 'number', key: 'sizeMax', label: 'Taille maximale', min: 0.2, max: 40, step: 0.1, default: 3, doc: 'Largest rock radius (scene units); keep it below the spacing' },
+        { type: 'number', key: 'smallRatio', label: 'Proportion de petits', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How strongly small rocks dominate (natural fields: 0.5-0.8)' },
         { type: 'number', key: 'irregularity', label: 'Irrégularité', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Lumpy, potato-like shapes; 0 = nearly spherical' },
         { type: 'number', key: 'elongation', label: 'Allongement', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'How elongated the rocks are' },
         { type: 'number', key: 'craters', label: 'Cratères', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Impact craters on the rocks' },
@@ -67,15 +70,16 @@ export const asteroidsSpec: ObjectSpec = {
     {
       key: 'dust', label: 'Poussière',
       fields: [
-        { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'Fine dust and pebbles between the rocks' },
-        { type: 'color', key: 'color', label: 'Couleur', default: '#a8977f', doc: 'Dust color' },
+        { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'Fine dust and pebbles floating between the rocks' },
+        { type: 'number', key: 'haze', label: 'Brume', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'Dusty haze that fades distant rocks (depth, atmosphere)' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#a8977f', doc: 'Dust and haze color' },
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Dust brightness' },
       ],
     },
     {
       key: 'motion', label: 'Mouvement',
       fields: [
-        { type: 'number', key: 'orbit', label: 'Révolution', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'Speed of the whole belt turning (viewer only)' },
+        { type: 'number', key: 'drift', label: 'Dérive', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'The whole field slowly drifts past the viewer (viewer only)' },
         { type: 'number', key: 'spin', label: 'Rotation des rochers', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Speed of each rock spinning on itself (viewer only)' },
       ],
     },
@@ -84,12 +88,12 @@ export const asteroidsSpec: ObjectSpec = {
 
 export interface AsteroidsParams {
   seed: number;
-  shape: 'belt' | 'cluster';
-  layout: { count: number; clumping: number };
-  belt: { inner: number; outer: number; thickness: number };
-  cluster: { size: number; flatness: number };
+  shape: 'field' | 'belt' | 'cluster';
+  space: { spacing: number; depth: number; clumping: number };
+  belt: { thickness: number };
+  cluster: { radius: number };
   rocks: { sizeMin: number; sizeMax: number; smallRatio: number; irregularity: number; elongation: number; craters: number };
   material: { ice: number; metal: number; rock1: string; rock2: string; iceColor: string; metalColor: string; variety: number };
-  dust: { amount: number; color: string; brightness: number };
-  motion: { orbit: number; spin: number };
+  dust: { amount: number; haze: number; color: string; brightness: number };
+  motion: { drift: number; spin: number };
 }

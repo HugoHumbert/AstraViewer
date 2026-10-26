@@ -33,6 +33,7 @@ export const en: Record<MessageKey, string> = {
   'stage.direction': 'Direction',
   'stage.height': 'Height',
   'stage.exposure': 'Exposure',
+  'stage.flyHint': 'Drag: look · WASD / arrows: move · Q / E: down, up · Shift: fast · wheel: forward',
   'stage.drop': 'Drop the JSON sheet to import it',
 
   'panel.prompt': 'Prompt',

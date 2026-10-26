@@ -43,11 +43,13 @@ HINTS.blackhole = `Art direction hints:
 - Keep lensing at 1 unless the user explicitly wants an exaggerated or weaker effect.`;
 
 HINTS.asteroids = `Art direction hints:
-- Main asteroid belt look: shape belt, count 2000-4000, thin thickness (0.2-0.5), mostly dark grey-brown rock, ice 0-0.1, metal 0.05-0.15.
-- Icy ring or outer belt (Kuiper-like): ice 0.6-1, pale blue-white colors, more dust.
-- Mining field / sci-fi debris: shape cluster, metal 0.3-0.6, larger rocks, clumping high.
-- Dense cinematic field to fly through: count 8000+, larger sizeMax (0.6-1.5), dust 0.5+.
-- Keep sizeMin well below sizeMax; outer must exceed inner.`;
+- This is an environment the viewer is INSIDE and flies through, not an object seen from outside.
+- Inside an asteroid belt: shape belt, spacing 6-12, sizeMax 2-5, mostly dark grey-brown rock, ice 0-0.1, metal 0.05-0.15, some haze.
+- Dense, claustrophobic field to dodge through: shape field, spacing 3-5, sizeMax 1.5-3, haze 0.4-0.6.
+- Lonely, sparse rocks in deep space: spacing 25-50, dust low, haze low.
+- Icy ring or Kuiper-like belt: ice 0.6-1, pale blue-white colors, bright dust.
+- Mining or debris cluster: shape cluster, metal 0.3-0.6, clumping high.
+- Keep sizeMax well below spacing and sizeMin well below sizeMax.`;
 
 function systemPrompt(spec: ObjectSpec): string {
   return `You are the art director of AstraViewer, a tool that creates realistic yet artistic space scenery, in the visual style of Mass Effect and Star Citizen.

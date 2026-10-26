@@ -125,41 +125,93 @@ export function rockMaterial(v: Variant): THREE.MeshStandardMaterial {
   });
 }
 
-/** Position aléatoire d'un point de la distribution (ceinture ou amas). */
-function sampler(p: AsteroidsParams) {
-  const rand = rng(p.seed + 5);
-  const noise = simplex3(p.seed + 3);
-  const { clumping } = p.layout;
-  // Densité selon la position : zones plus denses et lacunes.
-  const density = (x: number, y: number, z: number) =>
-    1 - clumping * 0.92 * (0.5 + 0.5 * fbm3(noise, x * 0.35, y * 0.35, z * 0.35, 3));
+/**
+ * Bloc de décor. Le champ (x, y, z) et la ceinture (x, z) se répètent autour de la caméra avec une
+ * période `size` ; l'amas est un essaim fini (aucune répétition).
+ */
+export interface Block {
+  /** Période de répétition par axe (ou étendue, pour l'amas). */
+  size: THREE.Vector3;
+  /** 1 sur les axes répétés, 0 sinon. */
+  wrap: THREE.Vector3;
+  count: number;
+  /** Distance jusqu'à laquelle des rochers sont visibles autour de la caméra. */
+  reach: number;
+}
 
-  const belt = () => {
-    const inner = p.belt.inner;
-    const outer = Math.max(p.belt.outer, inner + 0.2);
-    // Bords adoucis : rayon tiré entre inner et outer, puis perturbé.
-    const rr = Math.sqrt(inner * inner + rand() * (outer * outer - inner * inner)) + gauss(rand) * (outer - inner) * 0.06;
-    const a = rand() * Math.PI * 2;
-    // L'épaisseur diminue vers les bords de la ceinture.
-    const edge = 1 - Math.abs(((rr - inner) / (outer - inner)) * 2 - 1) * 0.6;
-    return new THREE.Vector3(Math.cos(a) * rr, gauss(rand) * p.belt.thickness * 0.5 * edge, Math.sin(a) * rr);
+/**
+ * Dimensions du bloc pour un espacement donné. Si la machine limite le nombre de rochers
+ * (`maxRocks`), c'est la profondeur visible qui diminue, jamais la densité.
+ */
+export function blockOf(p: AsteroidsParams, maxRocks = Infinity): Block {
+  const s = p.space.spacing;
+  const density = 1 / (s * s * s);
+  if (p.shape === 'cluster') {
+    const R = p.cluster.radius;
+    // Densité plus forte au centre : environ la moitié du volume d'une boule pleine.
+    const count = Math.max(1, Math.round(Math.min(maxRocks, density * (4 / 3) * Math.PI * R ** 3 * 0.5)));
+    return { size: new THREE.Vector3(R, R, R), wrap: new THREE.Vector3(0, 0, 0), count, reach: R };
+  }
+  let L = s * p.space.depth;
+  if (p.shape === 'belt') {
+    const h = p.belt.thickness;
+    // Nombre de rochers : surface de la tuile × épaisseur (profil gaussien ≈ 0,8 × l'épaisseur).
+    const countFor = (side: number) => density * side * side * h * 0.8;
+    if (countFor(L) > maxRocks) L = Math.sqrt(maxRocks / (density * h * 0.8));
+    return { size: new THREE.Vector3(L, h * 2, L), wrap: new THREE.Vector3(1, 0, 1), count: Math.max(1, Math.round(countFor(L))), reach: L / 2 };
+  }
+  if (density * L ** 3 > maxRocks) L = Math.cbrt(maxRocks / density);
+  return { size: new THREE.Vector3(L, L, L), wrap: new THREE.Vector3(1, 1, 1), count: Math.max(1, Math.round(density * L ** 3)), reach: L / 2 };
+}
+
+/**
+ * Densité de regroupement *périodique* sur le bloc (somme de sinusoïdes de vecteurs d'onde
+ * entiers) : aucune couture quand le bloc se répète.
+ */
+function clumpDensity(p: AsteroidsParams, block: Block) {
+  const rand = rng(p.seed + 3);
+  const waves = Array.from({ length: 7 }, () => {
+    const k = () => Math.floor(rand() * 5) - 2;
+    return { kx: k(), ky: k(), kz: k(), phase: rand() * Math.PI * 2 };
+  });
+  const { x: sx, y: sy, z: sz } = block.size;
+  return (x: number, y: number, z: number) => {
+    let v = 0;
+    for (const w of waves) v += Math.sin(2 * Math.PI * (w.kx * x / sx + w.ky * y / sy + w.kz * z / sz) + w.phase);
+    const n = 0.5 + 0.5 * Math.tanh(v / 2.2); // ~[0, 1]
+    return 1 - p.space.clumping * 0.95 * n;
   };
-  const centers = Array.from({ length: 5 }, () => new THREE.Vector3(gauss(rand), gauss(rand) * (1 - p.cluster.flatness), gauss(rand)).multiplyScalar(p.cluster.size * 0.22));
-  const cluster = () => {
-    const s = p.cluster.size * 0.5;
-    const v = new THREE.Vector3(gauss(rand), gauss(rand) * (1 - p.cluster.flatness * 0.9), gauss(rand)).multiplyScalar(s * 0.45);
-    // Une partie des rochers se regroupe autour de quelques centres.
-    if (rand() < clumping) v.multiplyScalar(0.35).add(centers[Math.floor(rand() * centers.length)]);
-    return v;
-  };
-  const draw = p.shape === 'belt' ? belt : cluster;
-  return { rand, next: () => {
-    for (let tries = 0; tries < 20; tries++) {
-      const v = draw();
-      if (rand() < density(v.x, v.y, v.z)) return v;
+}
+
+/** Tirage d'un point du décor, centré sur l'origine (là où démarre la caméra). */
+function sampler(p: AsteroidsParams, block: Block, seedOffset: number) {
+  const rand = rng(p.seed + seedOffset);
+  const density = clumpDensity(p, block);
+  const { x: sx, z: sz } = block.size;
+  const draw = (): THREE.Vector3 => {
+    if (p.shape === 'cluster') {
+      const R = p.cluster.radius;
+      // Boule, plus dense au centre et s'éclaircissant vers le bord.
+      const r = R * Math.pow(rand(), 0.5);
+      return new THREE.Vector3(gauss(rand), gauss(rand), gauss(rand)).normalize().multiplyScalar(r);
     }
-    return draw();
-  } };
+    if (p.shape === 'belt') {
+      let y = gauss(rand) * p.belt.thickness * 0.33;
+      y = Math.max(-p.belt.thickness, Math.min(p.belt.thickness, y));
+      return new THREE.Vector3((rand() - 0.5) * sx, y, (rand() - 0.5) * sz);
+    }
+    return new THREE.Vector3((rand() - 0.5) * sx, (rand() - 0.5) * block.size.y, (rand() - 0.5) * sz);
+  };
+  return {
+    rand,
+    next: () => {
+      for (let tries = 0; tries < 20; tries++) {
+        const v = draw();
+        if (rand() < density(v.x, v.y, v.z)) return v;
+      }
+      return draw();
+    },
+  };
 }
 
 /** Rayon d'un rocher : loi de puissance, beaucoup de petits et quelques gros. */
@@ -169,17 +221,21 @@ export function rockSize(p: AsteroidsParams, u: number): number {
   return sizeMin + (hi - sizeMin) * u ** (1 + smallRatio * 6);
 }
 
-export function placeRocks(p: AsteroidsParams, count = p.layout.count): Placement[] {
-  const s = sampler(p);
+export function placeRocks(p: AsteroidsParams, block: Block): Placement[] {
+  const s = sampler(p, block, 5);
   const rand = s.rand;
   const out: Placement[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < block.count; i++) {
     const axis = new THREE.Vector3(gauss(rand), gauss(rand), gauss(rand)).normalize();
+    const scale = rockSize(p, rand());
+    let position = s.next();
+    // Pas de rocher sur la caméra au départ.
+    for (let k = 0; k < 10 && position.length() < scale * 2 + p.space.spacing * 0.4; k++) position = s.next();
     out.push({
       variant: Math.floor(rand() * VARIANTS),
-      position: s.next(),
+      position,
       quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(gauss(rand), gauss(rand), gauss(rand)).normalize(), rand() * Math.PI * 2),
-      scale: rockSize(p, rand()),
+      scale,
       spinAxis: axis,
       spinSpeed: (0.2 + rand()) * (rand() < 0.5 ? -1 : 1),
     });
@@ -187,15 +243,10 @@ export function placeRocks(p: AsteroidsParams, count = p.layout.count): Placemen
   return out;
 }
 
-/** Points de poussière, répartis comme les rochers mais plus diffus. */
-export function dustPositions(p: AsteroidsParams, count: number): Float32Array {
-  const s = sampler({ ...p, seed: p.seed + 101, layout: { ...p.layout, clumping: p.layout.clumping * 0.5 }, belt: { ...p.belt, thickness: p.belt.thickness * 1.8 } });
+/** Points de poussière, répartis dans le même bloc que les rochers. */
+export function dustPositions(p: AsteroidsParams, block: Block, count: number): Float32Array {
+  const s = sampler({ ...p, space: { ...p.space, clumping: p.space.clumping * 0.5 } }, block, 101);
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) out.set(s.next().toArray(), i * 3);
   return out;
-}
-
-/** Rayon englobant de la distribution. */
-export function extentOf(p: AsteroidsParams): number {
-  return p.shape === 'belt' ? Math.max(p.belt.outer, p.belt.inner + 0.2) + p.rocks.sizeMax : p.cluster.size * 0.6 + p.rocks.sizeMax;
 }

@@ -25,7 +25,15 @@ export interface LightSettings {
   exposure: number;
 }
 
-export type CameraMode = 'orbit' | 'inside';
+/** orbit : autour d'un objet ; inside : regarder autour de soi (skybox) ; fly : se déplacer dans un décor. */
+export type CameraMode = 'orbit' | 'inside' | 'fly';
+
+/** Touches de déplacement, par position physique (ZQSD en AZERTY = WASD en QWERTY). */
+const FLY_KEYS: Record<string, [number, number, number]> = {
+  KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1],
+  KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
+  KeyQ: [0, -1, 0], KeyE: [0, 1, 0],
+};
 
 /**
  * Filet de sécurité avant le bloom : remplace toute valeur invalide (NaN, infini) et plafonne.
@@ -91,6 +99,9 @@ export class Viewer {
   private composer: EffectComposer;
   readonly sky: Sky;
   private mode: CameraMode = 'orbit';
+  /** Vol libre : vitesse (unités par seconde) et touches enfoncées. */
+  private flySpeed = 5;
+  private keys = new Set<string>();
   private orbitPosition = new THREE.Vector3(0, 0.6, 4.2);
   private timer = new THREE.Timer();
   private profile: DisplayProfile = DISPLAY_PROFILES.high;
@@ -136,17 +147,31 @@ export class Viewer {
     addScenePasses(this.composer, this.scene, this.camera, new THREE.Vector2(256, 256));
     this.composer.addPass(new OutputPass());
 
-    // En vue intérieure (skybox), la molette change le champ de vision.
+    // Vue intérieure (skybox) : la molette change le champ de vision. Vol libre : elle fait avancer.
     this.renderer.domElement.addEventListener(
       'wheel',
       (e) => {
-        if (this.mode !== 'inside') return;
+        if (this.mode === 'orbit') return;
         e.preventDefault();
+        if (this.mode === 'fly') {
+          this.moveBy(new THREE.Vector3(0, 0, e.deltaY < 0 ? 1 : -1).multiplyScalar(this.flySpeed * 0.3));
+          return;
+        }
         this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 10, 110);
         this.camera.updateProjectionMatrix();
       },
       { passive: false },
     );
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+    window.addEventListener('keydown', (e) => {
+      if (this.mode !== 'fly' || typing(e) || e.ctrlKey || e.metaKey) return;
+      if (e.code in FLY_KEYS || e.code.startsWith('Shift')) {
+        this.keys.add(e.code);
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -203,7 +228,28 @@ export class Viewer {
     return { level: this.profile.level, scale: this.dynamic.scale, pixelRatio: this.renderer.getPixelRatio() };
   }
 
-  /** 'orbit' : on tourne autour de l'objet. 'inside' : on regarde autour de soi (skybox). */
+  /** Vitesse du vol libre (unités de scène par seconde). */
+  setFlySpeed(speed: number) {
+    this.flySpeed = speed;
+  }
+
+  /** Déplace la caméra (et le point visé) dans son propre repère : x droite, y haut, z avant. */
+  private moveBy(local: THREE.Vector3) {
+    const forward = this.controls.target.clone().sub(this.camera.position).normalize();
+    const right = forward.clone().cross(this.camera.up).normalize();
+    const up = right.clone().cross(forward);
+    const d = right.multiplyScalar(local.x).add(up.multiplyScalar(local.y)).add(forward.multiplyScalar(local.z));
+    this.camera.position.add(d);
+    this.controls.target.add(d);
+  }
+
+  /** Remet la caméra au point de départ du décor, regard vers -z. */
+  resetFly() {
+    this.camera.position.set(0, 0, 0.01);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+  }
+
   setCameraMode(mode: CameraMode, limits: { min: number; max: number; pan?: boolean } = { min: 1.25, max: 40 }) {
     const c = this.controls;
     if (mode === 'orbit') {
@@ -213,17 +259,23 @@ export class Viewer {
       c.enablePan = !!limits.pan;
       if (!limits.pan) c.target.set(0, 0, 0);
     }
+    (this.container.parentElement ?? this.container).dataset.camera = mode;
     if (mode === this.mode) {
       c.update();
       return;
     }
-    if (mode === 'inside') {
-      this.orbitPosition.copy(this.camera.position);
+    this.keys.clear();
+    if (mode === 'inside' || mode === 'fly') {
+      if (this.mode === 'orbit') this.orbitPosition.copy(this.camera.position);
       // La caméra tourne autour d'un point tout proche : on regarde autour de soi.
       c.minDistance = c.maxDistance = 0.01;
-      this.camera.position.set(0, 0, 0.01);
+      c.enablePan = false;
       c.enableZoom = false;
       c.rotateSpeed = -0.35;
+      this.resetFly();
+      // Vol : champ de vision plus large, plus immersif.
+      this.camera.fov = mode === 'fly' ? 60 : 35;
+      this.camera.updateProjectionMatrix();
     } else {
       c.enableZoom = true;
       c.rotateSpeed = 1;
@@ -266,6 +318,12 @@ export class Viewer {
     const raw = this.timer.getDelta();
     if (this.dynamic.frame(raw * 1000)) this.updatePixelRatio();
     const dt = Math.min(raw, 0.1);
+    if (this.mode === 'fly' && this.keys.size) {
+      const dir = new THREE.Vector3();
+      for (const k of this.keys) if (FLY_KEYS[k]) dir.add(new THREE.Vector3(...FLY_KEYS[k]));
+      const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 4 : 1;
+      if (dir.lengthSq()) this.moveBy(dir.normalize().multiplyScalar(this.flySpeed * boost * dt));
+    }
     this.controls.update();
     for (const t of this.tickers) t(dt);
     this.sky.position.copy(this.camera.position);

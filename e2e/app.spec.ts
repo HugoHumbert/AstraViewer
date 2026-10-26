@@ -314,20 +314,36 @@ test('carte masquée par le navigateur : la mesure de performance choisit le niv
   expect((await viewStats(page)).std).toBeGreaterThan(10); // la planète est bien là
 });
 
-test('astéroïdes : le champ s’affiche, la qualité borne le nombre, l’export garde tous les rochers', async ({ page }) => {
+test('astéroïdes : décor vu de l’intérieur, vol sans bord, qualité et export', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page);
   await page.click('.modes button[data-type="asteroids"]');
   await page.waitForTimeout(800);
+  await expect(page.locator('.fly-hint')).toBeVisible();
   expect((await viewStats(page)).std).toBeGreaterThan(5);
+
+  // Vol bien au-delà du bloc : il y a toujours des rochers autour (répétition dans le shader).
+  await page.locator('#viewport canvas').click();
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('ShiftLeft');
+  await page.waitForTimeout(4000);
+  await page.keyboard.up('ShiftLeft');
+  await page.keyboard.up('KeyW');
+  const travelled = await page.evaluate(() => -window.astra.viewer.camera.position.z);
+  const block = await page.evaluate(() => window.astra.editors.asteroids.field.block.size.x);
+  expect(travelled).toBeGreaterThan(block);
+  expect((await viewStats(page)).std).toBeGreaterThan(5);
+
+  // Champ très dense en qualité basse : moins de rochers affichés, l'export garde tout le bloc.
   await page.evaluate(() => {
     const p = structuredClone(window.astra.state.params);
-    p.layout.count = 12000;
+    p.shape = 'field';
+    p.space.spacing = 3;
     window.astra.setParams(p);
     window.astra.applyQuality('low');
   });
   await page.waitForTimeout(500);
-  expect(await page.evaluate(() => window.astra.editors.asteroids.field.stats.rocks)).toBe(3000);
+  expect(await page.evaluate(() => window.astra.editors.asteroids.field.stats.rocks)).toBeLessThanOrEqual(3001);
   await page.click('#export-btn');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb"]')]);
   const buf = await (await import('node:fs/promises')).readFile(await dl.path());
@@ -335,7 +351,10 @@ test('astéroïdes : le champ s’affiche, la qualité borne le nombre, l’expo
   const total = json.nodes
     .filter((n: any) => n.extensions?.EXT_mesh_gpu_instancing)
     .reduce((s: number, n: any) => s + json.accessors[n.extensions.EXT_mesh_gpu_instancing.attributes.TRANSLATION].count, 0);
-  expect(total).toBe(12000);
+  expect(total).toBeGreaterThan(3001);
   await page.evaluate(() => window.astra.applyQuality('auto'));
+  // Retour aux planètes : caméra en orbite, plus d'indication de vol.
+  await page.click('.modes button[data-type="planet"]');
+  await expect(page.locator('.fly-hint')).toBeHidden();
   expect(errors).toEqual([]);
 });

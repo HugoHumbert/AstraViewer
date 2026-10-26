@@ -86,13 +86,15 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   faible analytique au-delà (pas de couture). Le ciel est capturé dans une cubemap (`captureSky`) à chaque changement
   de fond (`Editor.backgroundChanged`). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
   et décalage gravitationnel réglables. Export 4K sans suréchantillonnage (coût du lancer de rayons).
-- `src/render/asteroids/` : vraies géométries. 12 formes (`VARIANTS`) générées sur le processeur (icosphère
-  déformée par du bruit simplex sans allocation, allongement, cratères, couleurs par sommet), chacune en 3 niveaux de
-  détail selon la taille du rocher, instanciées (`InstancedMesh`). Formes mises en cache : changer la répartition,
-  la poussière ou le mouvement ne les recalcule pas (~20 ms au lieu de ~40). Relief fin au rendu (`rockDetail.ts`,
-  bump sans tangentes, affichage seulement). Lumière de remplissage faible à l'opposé du soleil (propre à l'éditeur).
-  La qualité borne le nombre affiché (`asteroidMax`), l'export GLB garde **tous** les rochers
-  (`EXT_mesh_gpu_instancing`), sans la poussière (extras). Caméra avec déplacement latéral (`pan`).
+- `src/render/asteroids/` : **décor dans lequel on se place** (demande d'Hugo : « pas un objet vu de l'extérieur »).
+  Caméra en vol libre (`setCameraMode('fly')` : glisser pour regarder, ZQSD/WASD par `e.code`, A/E, Maj, molette).
+  Les rochers remplissent un bloc qui **se répète autour de la caméra dans le shader** (`wrapPoint`, uniformes
+  `uWrap*`) : champ répété en x/y/z, ceinture en x/z (couche d'épaisseur donnée), amas fini. Réglage principal :
+  l'**espacement** (distance moyenne entre voisins) ; la qualité réduit la profondeur visible, jamais la densité
+  (`blockOf`). Le regroupement est une somme de sinusoïdes périodiques (pas de couture). Brume (`FogExp2`) et
+  rétrécissement près du bord du bloc cachent la répétition. 12 formes (`VARIANTS`) en 3 niveaux de détail,
+  instanciées, en cache. Relief fin au rendu (`patchRockMaterial`). Ombres portées coupées (inutiles à cette
+  échelle). Export GLB = un bloc, tous ses rochers (`EXT_mesh_gpu_instancing`), taille de tuile dans les extras.
 - `src/render/glsl/noise.glsl` : bruit simplex 3D, fBm, crêtes, cratères, `dirFromUv`.
 - `src/export/` : GLB planète, encodeur HDR (RGBE), téléchargement.
 
