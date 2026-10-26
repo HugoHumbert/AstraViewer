@@ -193,6 +193,8 @@ function showEditorUi() {
   $<HTMLTextAreaElement>('#prompt').placeholder = editor.texts.placeholder;
   $('#background-row').hidden = !editor.usesBackground;
   for (const row of document.querySelectorAll<HTMLElement>('.light-dir')) row.hidden = !editor.usesLightDirection;
+  // Sans direction de la lumière, le panneau ne contient que l'exposition : il en prend le nom.
+  $('.light summary').textContent = t(editor.usesLightDirection ? 'stage.light' : 'stage.exposure');
   $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
   buildExportMenu();
   renderHistory();

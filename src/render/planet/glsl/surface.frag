@@ -18,6 +18,7 @@ uniform vec3 uDeep, uShallow;
 uniform vec3 uLowland, uDry, uHighland, uRock, uSnow;
 uniform float uMoisture, uSnowLine;
 uniform float uCaps;
+uniform float uCapsBalance; // > 0 : calotte nord plus grande
 uniform vec3 uIce;
 uniform float uLava;
 uniform vec3 uLavaColor;
@@ -28,6 +29,10 @@ uniform vec3 uGas1, uGas2, uGas3, uStormColor;
 
 uniform float uCloudCoverage, uCloudScale, uCloudSwirl, uCloudOpacity;
 uniform vec3 uCloudColor;
+uniform float uCloudEquator;  // -1 : nuages vers les pôles, 1 : à l'équateur
+uniform float uCloudBands;    // organisation en bandes de latitude
+uniform int uCyclones;
+uniform float uCycloneSize, uCycloneLatitude;
 
 const float PI = 3.14159265359;
 
@@ -35,7 +40,12 @@ const float PI = 3.14159265359;
 
 struct Surface { vec3 albedo; float rough; float lava; };
 
-float landT(float h) { return clamp((h - uSea) / max(0.08, 0.62 - uSea), 0.0, 1.0); }
+// Niveau de la mer au texel courant : global, abaissé (terres) ou relevé (mers) par la répartition.
+float gSea;
+
+// Altitude relative des terres : comptée depuis le plus haut des deux niveaux, pour qu'une terre
+// qui émerge grâce à la répartition commence en plaine, et qu'une côte déplacée reste basse.
+float landT(float h) { return clamp((h - max(uSea, gSea)) / max(0.08, 0.62 - uSea), 0.0, 1.0); }
 
 float lavaMask(vec3 dir, float h) {
   if (uLava <= 0.0) return 0.0;
@@ -43,9 +53,9 @@ float lavaMask(vec3 dir, float h) {
   float crack = 1.0 - smoothstep(0.0, 0.006 + 0.035 * uLava, n);
   float low = 1.0 - landT(h);
   // Les fissures sont sur les terres émergées, jamais sous l'océan.
-  float m = h < uSea ? 0.0 : crack * smoothstep(0.45, 1.0, low + uLava * 0.35);
+  float m = h < gSea ? 0.0 : crack * smoothstep(0.45, 1.0, low + uLava * 0.35);
   // Avec beaucoup de lave, les bassins se remplissent d'une mer de lave à croûte sombre.
-  if (h < uSea) {
+  if (h < gSea) {
     float crust = smoothstep(-0.1, 0.4, fbm(dir * 18.0 + uSeed, 5));
     m = max(m, smoothstep(0.75, 1.0, uLava) * (1.0 - 0.75 * crust));
   }
@@ -55,8 +65,8 @@ float lavaMask(vec3 dir, float h) {
 Surface terrestrial(vec3 dir, vec2 hm) {
   float h = hm.x;
   Surface s;
-  if (h < uSea) {
-    float depth = clamp((uSea - h) / 0.3, 0.0, 1.0);
+  if (h < gSea) {
+    float depth = clamp((gSea - h) / 0.3, 0.0, 1.0);
     s.albedo = mix(uShallow, uDeep, pow(depth, 0.5));
     s.rough = 0.16;
   } else {
@@ -74,9 +84,11 @@ Surface terrestrial(vec3 dir, vec2 hm) {
   }
 
   if (uCaps > 0.0) {
-    float edge = 1.0 - uCaps;
+    // Taille propre à chaque calotte : le déséquilibre agrandit l'une et réduit l'autre.
+    float cap = clamp(uCaps * (1.0 + uCapsBalance * sign(dir.y)), 0.0, 1.0);
+    float edge = 1.0 - cap;
     float lat = abs(dir.y) + fbm(dir * 6.0 + uSeed, 5) * 0.07;
-    float ice = uCaps >= 0.999 ? 1.0 : smoothstep(edge - 0.015, edge + 0.015, lat);
+    float ice = cap >= 0.999 ? 1.0 : cap <= 0.0 ? 0.0 : smoothstep(edge - 0.015, edge + 0.015, lat);
     s.albedo = mix(s.albedo, uIce, ice);
     s.rough = mix(s.rough, 0.45, ice);
   }
@@ -89,10 +101,10 @@ Surface terrestrial(vec3 dir, vec2 hm) {
 
 vec3 terrainNormal(vec3 dir) {
   // Différences centrées sur la hauteur ; l'océan est plat.
-  float hE = max(texture(uHeight, vUv + vec2(uTexel.x, 0.0)).r, uSea);
-  float hW = max(texture(uHeight, vUv - vec2(uTexel.x, 0.0)).r, uSea);
-  float hN = max(texture(uHeight, vUv + vec2(0.0, uTexel.y)).r, uSea);
-  float hS = max(texture(uHeight, vUv - vec2(0.0, uTexel.y)).r, uSea);
+  float hE = max(texture(uHeight, vUv + vec2(uTexel.x, 0.0)).r, gSea);
+  float hW = max(texture(uHeight, vUv - vec2(uTexel.x, 0.0)).r, gSea);
+  float hN = max(texture(uHeight, vUv + vec2(0.0, uTexel.y)).r, gSea);
+  float hS = max(texture(uHeight, vUv - vec2(0.0, uTexel.y)).r, gSea);
   float coslat = max(sqrt(1.0 - dir.y * dir.y), 0.05);
   float east = (hE - hW) / (2.0 * uTexel.x * 2.0 * PI * coslat);
   float north = (hN - hS) / (2.0 * uTexel.y * PI);
@@ -152,11 +164,41 @@ vec3 gasGiant(vec3 dir) {
 
 // ---------------------------------------------------------------- nuages
 
+// Centre du cyclone i : longitude au hasard, latitude autour de la latitude demandée, dans
+// les deux hémisphères. Renvoie la direction du centre (w = rayon angulaire).
+vec4 cycloneCenter(int i) {
+  vec3 r = hash33(uSeed + float(i) * 7.77 + 41.0);
+  float lon = r.x * 6.28318530718;
+  float hemi = r.y < 0.5 ? -1.0 : 1.0;
+  float lat = hemi * clamp(uCycloneLatitude + (r.z - 0.5) * 0.35, 0.05, 1.35);
+  float radius = (0.12 + 0.14 * fract(r.x * 13.1)) * uCycloneSize;
+  return vec4(-cos(lon) * cos(lat), sin(lat), sin(lon) * cos(lat), radius);
+}
+
 vec4 clouds(vec3 dir) {
-  if (uCloudCoverage <= 0.0) return vec4(uCloudColor, 0.0);
-  // Cisaillement par latitude (courants-jets) puis torsion pour les cyclones.
-  float shear = sin(dir.y * 3.0) * 0.2 * uCloudSwirl;
-  vec3 d = rotateAround(dir, vec3(0.0, 1.0, 0.0), shear);
+  float coverage = uCloudCoverage;
+  bool storms = uCyclones > 0 && uCycloneSize > 0.0;
+  if (coverage <= 0.0 && !storms) return vec4(uCloudColor, 0.0);
+
+  // Cyclones : le domaine du bruit est enroulé autour de chaque centre (spirale), dans le sens
+  // inverse des aiguilles d'une montre au nord, dans le sens des aiguilles au sud.
+  vec3 d = dir;
+  float stormCover = 0.0;
+  float eye = 1.0;
+  for (int i = 0; i < 12; i++) {
+    if (i >= uCyclones) break;
+    vec4 c = cycloneCenter(i);
+    float dist = acos(clamp(dot(dir, c.xyz), -1.0, 1.0)) / c.w;
+    if (dist > 1.6) continue;
+    float twist = sign(c.y) * 7.0 * pow(max(1.0 - dist / 1.6, 0.0), 2.0) / (0.25 + dist);
+    d = normalize(rotateAround(d, c.xyz, twist * 0.35));
+    stormCover = max(stormCover, 1.0 - smoothstep(0.35, 1.3, dist));
+    eye = min(eye, smoothstep(0.04, 0.11, dist));
+  }
+
+  // Cisaillement par latitude (courants-jets) puis torsion.
+  float shear = sin(d.y * 3.0) * 0.2 * uCloudSwirl;
+  d = rotateAround(d, vec3(0.0, 1.0, 0.0), shear);
   // Légèrement étirés en longitude, comme les systèmes nuageux réels.
   vec3 p = vec3(d.x, d.y * 1.4, d.z) * uCloudScale + uSeed * 0.73 + 100.0;
   vec3 q = p + uCloudSwirl * 0.7 * vec3(fbm(p + 1.3, 5), fbm(p + 7.1, 5), fbm(p + 3.9, 5));
@@ -164,9 +206,17 @@ vec4 clouds(vec3 dir) {
   // Détail fin qui érode les bords et donne du relief.
   float detail = fbm(q * 4.0 + 20.0, 5);
   n += detail * 0.22;
-  float thr = mix(0.5, -0.55, uCloudCoverage);
-  float c = smoothstep(thr, thr + 0.18, n);
+  // Répartition par latitude : plus (ou moins) de nuages selon la latitude, et bandes
+  // (couronne équatoriale, rails de tempêtes des latitudes moyennes, déserts subtropicaux).
+  float lat = abs(dir.y);
+  float local = coverage + 0.45 * uCloudEquator * (1.0 - 2.0 * lat);
+  float bands = 0.5 + 0.5 * cos(lat * 3.14159265 * 3.0); // maxima : équateur, ~60°
+  local += uCloudBands * 0.5 * (bands - 0.5);
+  local = mix(local, max(local, 0.85), stormCover);
+  float thr = mix(0.5, -0.55, clamp(local, 0.0, 1.0));
+  float c = local <= 0.0 ? 0.0 : smoothstep(thr, thr + 0.18, n);
   c *= 0.75 + 0.25 * (detail * 0.5 + 0.5);
+  c *= eye; // l'œil du cyclone est dégagé
   return vec4(uCloudColor, clamp(c * uCloudOpacity, 0.0, 1.0));
 }
 
@@ -184,7 +234,9 @@ void main() {
     return;
   }
 
-  vec2 hm = texture(uHeight, vUv).rg;
+  vec3 hb = texture(uHeight, vUv).rgb;
+  vec2 hm = hb.rg;
+  gSea = uSea - hb.b;
   if (uOutput == 1) { outColor = vec4(terrainNormal(dir), 1.0); return; }
   Surface s = terrestrial(dir, hm);
   if (uOutput == 0) outColor = vec4(s.albedo, 1.0);

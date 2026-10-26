@@ -59,6 +59,7 @@ export class PlanetBaker {
         uSeed: { value: new THREE.Vector3() },
         uScale: { value: 1 }, uDetail: { value: 7 }, uWarp: { value: 0 },
         uMountains: { value: 0 }, uRidges: { value: 0 }, uCraters: { value: 0 },
+        uLandNorth: { value: 0 }, uLandEquator: { value: 0 },
       },
     });
     this.surfaceMat = new THREE.RawShaderMaterial({
@@ -69,7 +70,8 @@ export class PlanetBaker {
         ['uOutput', 'uKind', 'uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uDry', 'uHighland',
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
-          'uCloudSwirl', 'uCloudOpacity', 'uCloudColor'].map((k) => [k, { value: null as unknown }]),
+          'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
+          'uCycloneSize', 'uCycloneLatitude'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -121,6 +123,8 @@ export class PlanetBaker {
       h.uMountains.value = p.terrain.mountains;
       h.uRidges.value = p.terrain.ridges;
       h.uCraters.value = p.terrain.craters;
+      h.uLandNorth.value = p.terrain.north;
+      h.uLandEquator.value = p.terrain.equator;
       this.quad.material = this.heightMat;
       this.renderer.setRenderTarget(this.heightRT);
       this.renderer.render(this.scene, this.camera);
@@ -159,6 +163,12 @@ export class PlanetBaker {
     set('uCloudSwirl', p.clouds.swirl);
     set('uCloudOpacity', p.clouds.opacity);
     set('uCloudColor', color(p.clouds.color));
+    set('uCapsBalance', p.ice.balance);
+    set('uCloudEquator', p.clouds.equator);
+    set('uCloudBands', p.clouds.bands);
+    set('uCyclones', p.storms.count);
+    set('uCycloneSize', p.storms.size);
+    set('uCycloneLatitude', THREE.MathUtils.degToRad(p.storms.latitude));
 
     this.quad.material = this.surfaceMat;
     for (const layer of LAYERS) {

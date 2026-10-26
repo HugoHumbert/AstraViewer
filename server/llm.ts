@@ -17,6 +17,9 @@ const HINTS: Record<string, string> = {
 - Ocean world: ocean.level 0.9-1, few islands, thick clouds.
 - Gas giant: kind gas, clouds coverage 0, atmosphere enabled with thickness 0.02-0.05 tinted like the bands, choose a harmonious 3-color band palette and a storm color; rings optional.
 - Ringed planets: rings.enabled true, inner 1.3-1.6, outer 2.0-2.8.
+- Land distribution: terrain.north (+1 north, -1 south) and terrain.equator (+1 equatorial belt, -1 polar continents) when the user describes where continents are.
+- Clouds: clouds.equator (+1 equatorial, -1 polar) and clouds.bands (Earth-like latitude bands ~0.3-0.6). Storms: storms.count 1-3 for a few hurricanes, 6-12 for a stormy world; storms.latitude 10-30 tropical, 60-80 polar; storms need some cloud coverage to show well.
+- Asymmetric ice: ice.balance (+1 only north cap, -1 only south cap).
 - Alien worlds may use unusual palettes (purple vegetation, teal oceans, pink skies) but keep them harmonious and cinematic.
 - Fields of groups that do not apply (e.g. gas group for a terrestrial planet) must still be filled with reasonable values.`,
 };

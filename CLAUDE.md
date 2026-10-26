@@ -74,6 +74,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `src/render/viewer.ts` : renderer, caméra (`orbit` pour les objets, `inside` pour les skyboxes), post-traitement.
 - `src/render/planet/` : shaders précalculés en textures équirectangulaires (`bake.ts`), atmosphère par diffusion
   Rayleigh/Mie (lancer de rayons), anneaux et ombre analytique des anneaux (`ringShadow.ts`).
+  Répartition des terres (`terrain.north`, `terrain.equator`) : décalage **du niveau de la mer** par latitude (canal B
+  de la cible de hauteur, `gSea` dans `surface.frag`) ; l'altitude reste comptée depuis le plus haut des deux niveaux,
+  sinon les terres déplacées deviennent des sommets enneigés. Nuages par latitude (`clouds.equator`, `clouds.bands`),
+  cyclones (`storms.*` : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
+  asymétriques (`ice.balance`). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
 - `src/render/sky/` : ciel. Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond
   diffus porte la transmission de la poussière (elle masque les étoiles). Sur ordinateur, le fond diffus est
@@ -133,6 +138,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   arrive non enregistré dans l'onglet de son type, validé par `sanitize`.
 - Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
   remplace par un vrai nom.
+- Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
+  exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.
   Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue.
 - Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).

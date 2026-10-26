@@ -6,7 +6,7 @@ const isGas = (p: Params) => p.kind === 'gas';
 export const planetSpec: ObjectSpec = {
   type: 'planet',
   label: 'Planète',
-  version: 1,
+  version: 2,
   root: [
     {
       type: 'enum', key: 'kind', label: 'Type', default: 'terrestrial',
@@ -29,6 +29,8 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'mountains', label: 'Montagnes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Amount of mountain ranges on land' },
         { type: 'number', key: 'ridges', label: 'Crêtes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Sharpness of mountain ridges' },
         { type: 'number', key: 'craters', label: 'Cratères', min: 0, max: 1, step: 0.01, default: 0, doc: 'Impact craters. 0 for worlds with oceans or thick atmosphere (erosion erases them); 0.3-0.9 for moons and airless rocks' },
+        { type: 'number', key: 'north', label: 'Terres au nord / au sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where land gathers: 1 = mostly in the northern hemisphere, -1 = mostly in the south, 0 = anywhere' },
+        { type: 'number', key: 'equator', label: 'Terres à l’équateur / aux pôles', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where land gathers: 1 = a continental belt around the equator, -1 = polar continents with an equatorial ocean, 0 = anywhere' },
         { type: 'number', key: 'relief', label: 'Intensité du relief', min: 0, max: 3, step: 0.01, default: 1, doc: 'Visual strength of surface bumps (normal map); 1 typical' },
       ],
     },
@@ -56,6 +58,7 @@ export const planetSpec: ObjectSpec = {
       key: 'ice', label: 'Glace', visibleIf: isRocky,
       fields: [
         { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.25, doc: 'Polar ice caps extent; 1 = fully frozen world' },
+        { type: 'number', key: 'balance', label: 'Calotte nord / sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Cap asymmetry: 1 = only a north cap (double size), -1 = only a south cap, 0 = equal caps' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#e6eef7', doc: 'Ice color' },
       ],
     },
@@ -88,6 +91,16 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'swirl', label: 'Tourbillons', min: 0, max: 2, step: 0.01, default: 0.8, doc: 'Swirly, cyclone-like distortion of clouds' },
         { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.9, doc: 'Cloud opacity' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ffffff', doc: 'Cloud color' },
+        { type: 'number', key: 'equator', label: 'Nuages à l’équateur / aux pôles', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where clouds gather: 1 = mostly over the equator, -1 = mostly over the poles, 0 = everywhere' },
+        { type: 'number', key: 'bands', label: 'Bandes de latitude', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Organizes clouds in latitude bands like Earth (equatorial belt, mid-latitude storm tracks, clear subtropics)' },
+      ],
+    },
+    {
+      key: 'storms', label: 'Tempêtes',
+      fields: [
+        { type: 'int', key: 'count', label: 'Nombre de cyclones', min: 0, max: 12, default: 0, doc: 'Number of visible cyclones / hurricanes (spiral cloud systems with a clear eye); 0 = none, 1-3 typical, 8+ = stormy world' },
+        { type: 'number', key: 'size', label: 'Taille', min: 0.2, max: 3, step: 0.01, default: 1, doc: 'Cyclone size (1 = large hurricane)' },
+        { type: 'number', key: 'latitude', label: 'Latitude (°)', min: 0, max: 80, step: 1, default: 20, doc: 'Typical latitude of cyclones in degrees (tropical cyclones 10-30, polar storms 60-80)' },
       ],
     },
     {
@@ -125,13 +138,14 @@ export interface PlanetParams {
   kind: 'terrestrial' | 'gas';
   seed: number;
   radiusKm: number;
-  terrain: { size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; relief: number };
+  terrain: { size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; north: number; equator: number; relief: number };
   ocean: { level: number; deep: string; shallow: string };
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
-  ice: { caps: number; color: string };
+  ice: { caps: number; balance: number; color: string };
   lava: { amount: number; color: string; intensity: number };
   gas: { bands: number; turbulence: number; contrast: number; storms: number; color1: string; color2: string; color3: string; storm: string };
-  clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string };
+  clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number };
+  storms: { count: number; size: number; latitude: number };
   atmosphere: { enabled: boolean; color: string; density: number; thickness: number };
   rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number };
   orientation: { tilt: number; spin: number };
