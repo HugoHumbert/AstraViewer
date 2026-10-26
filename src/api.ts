@@ -1,4 +1,4 @@
-import type { GenerateRequest, GenerateResponse, LibraryEntry, LibraryItem, LlmStatus } from '../shared/registry.ts';
+import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse, LibraryEntry, LibraryItem, LlmStatus } from '../shared/registry.ts';
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -14,6 +14,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 export const api = {
   llmStatus: () => call<LlmStatus>('GET', '/api/llm/status'),
   generate: (req: GenerateRequest) => call<GenerateResponse>('POST', '/api/llm/generate', req),
+  compose: (req: ComposeRequest) => call<ComposeResponse>('POST', '/api/llm/compose', req),
   list: (type: string) => call<LibraryEntry[]>('GET', `/api/library/${type}`),
   load: (type: string, id: string) => call<LibraryItem>('GET', `/api/library/${type}/${id}`),
   save: (type: string, id: string, item: { name: string; params: unknown; thumbnail?: string }) =>

@@ -1,0 +1,217 @@
+import * as THREE from 'three';
+import type { ViewElement, ViewParams } from '../../../shared/view.ts';
+import type { PlanetParams } from '../../../shared/planet.ts';
+import type { StarParams } from '../../../shared/star.ts';
+import type { BlackholeParams } from '../../../shared/blackhole.ts';
+import type { AsteroidsParams } from '../../../shared/asteroids.ts';
+import type { SkyboxParams } from '../../../shared/skybox.ts';
+import { PlanetObject } from '../planet/PlanetObject.ts';
+import { StarObject } from '../star/StarObject.ts';
+import { BlackholeObject } from '../blackhole/BlackholeObject.ts';
+import { AsteroidField } from '../asteroids/AsteroidField.ts';
+import type { Viewer } from '../viewer.ts';
+import type { DisplayProfile } from '../quality.ts';
+import { lightDirection, placeOnScreen, VIEW_ASPECT } from './layout.ts';
+
+type Built =
+  | { kind: 'planet'; element: ViewElement; object: PlanetObject }
+  | { kind: 'star'; element: ViewElement; object: StarObject }
+  | { kind: 'blackhole'; element: ViewElement; object: BlackholeObject }
+  | { kind: 'asteroids'; element: ViewElement; object: AsteroidField };
+
+/** Rayon de référence des objets d'une vue (unités de scène) : seule la distance change avec la taille. */
+const RADIUS = 1;
+
+/** Largeur des textures d'une planète selon sa taille à l'écran (inutile de précalculer en 4K un point). */
+export function planetTextureWidth(size: number, max: number): number {
+  const needed = size * 1080 * 3.3; // circonférence apparente en pixels, image 1080p
+  return Math.min(max, Math.max(512, 2 ** Math.ceil(Math.log2(needed))));
+}
+
+/**
+ * Scène d'une vue : objets construits à partir de la fiche, placés selon le cadrage, éclairés par
+ * l'étoile choisie ou par la direction réglée. La caméra part de l'origine et regarde vers -z.
+ */
+export class ViewStage extends THREE.Group {
+  private built: Built[] = [];
+  private sceneKey = '';
+  private fog = new THREE.FogExp2(0x000000, 0);
+  private hasBlackhole = false;
+  params: ViewParams | null = null;
+
+  constructor(private viewer: Viewer, private quality: () => DisplayProfile) {
+    super();
+  }
+
+  /** Met à jour la vue ; les objets ne sont reconstruits que si la composition a changé. */
+  update(p: ViewParams) {
+    this.params = p;
+    const key = JSON.stringify(p.scene.elements.map((e) => [e.type, e.params]));
+    if (key !== this.sceneKey) {
+      this.sceneKey = key;
+      this.rebuild(p);
+    }
+    this.layout(p);
+    this.viewer.sky.update(p.scene.skybox.params as unknown as SkyboxParams, this.quality().skyPanorama);
+    for (const b of this.built) if (b.kind === 'blackhole') this.captureBlackholeSky(b.object);
+    this.viewer.composition = { fov: p.camera.fov, aspect: VIEW_ASPECT };
+  }
+
+  private rebuild(p: ViewParams) {
+    this.disposeObjects();
+    const q = this.quality();
+    for (const element of p.scene.elements) {
+      switch (element.type) {
+        case 'planet': {
+          const object = new PlanetObject(this.viewer.renderer);
+          object.update(element.params as unknown as PlanetParams, planetTextureWidth(element.size, q.planetPreview));
+          this.built.push({ kind: 'planet', element, object });
+          this.add(object);
+          break;
+        }
+        case 'star': {
+          const object = new StarObject(this.viewer.renderer);
+          object.update(element.params as unknown as StarParams);
+          this.built.push({ kind: 'star', element, object });
+          this.add(object);
+          break;
+        }
+        case 'blackhole': {
+          const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
+          object.update(element.params as unknown as BlackholeParams);
+          this.built.push({ kind: 'blackhole', element, object });
+          this.add(object);
+          break;
+        }
+        case 'asteroids': {
+          const object = new AsteroidField();
+          const [big, mid, small] = q.asteroidDetail;
+          object.build(element.params as unknown as AsteroidsParams, { maxRocks: q.asteroidMax, detail: [big, mid, small], display: true });
+          this.built.push({ kind: 'asteroids', element, object });
+          this.add(object);
+          break;
+        }
+      }
+    }
+    this.hasBlackhole = this.built.some((b) => b.kind === 'blackhole');
+  }
+
+  /** Place chaque objet pour qu'il tombe à sa position et à sa taille dans le cadre. */
+  private layout(p: ViewParams) {
+    const fov = p.camera.fov;
+    for (const b of this.built) {
+      const e = b.element;
+      if (b.kind === 'asteroids') continue; // décor autour de la caméra
+      // L'élément tel qu'il est dans la fiche (position et taille peuvent avoir changé sans reconstruction).
+      const current = p.scene.elements[this.built.indexOf(b)] ?? e;
+      const pos = placeOnScreen(current.x, current.y, current.size, RADIUS, fov);
+      if (b.kind === 'blackhole') {
+        // Le rayon de référence est celui du disque d'accrétion (en rayons de Schwarzschild).
+        const outer = (b.element.params as unknown as BlackholeParams).disk.outer;
+        b.object.frame.position.copy(pos);
+        b.object.frame.scale.setScalar(RADIUS / outer);
+      } else {
+        b.object.position.copy(pos);
+        b.object.scale.setScalar(RADIUS);
+      }
+    }
+    // Brume seulement s'il y a un champ d'astéroïdes (elle n'agit que sur les rochers).
+    const field = this.built.find((b) => b.kind === 'asteroids');
+    if (field) {
+      const ap = field.element.params as unknown as AsteroidsParams;
+      this.fog.color.setStyle(ap.dust.color, THREE.SRGBColorSpace).multiplyScalar(0.05 * ap.dust.brightness);
+      this.fog.density = (ap.dust.haze * 1.9) / field.object.block.reach;
+      this.viewer.scene.fog = this.fog;
+    } else if (this.viewer.scene.fog === this.fog) this.viewer.scene.fog = null;
+  }
+
+  private captureBlackholeSky(bh: BlackholeObject) {
+    this.viewer.sky.visible = true;
+    bh.captureSky(this.viewer.renderer, this.viewer.scene, this.viewer.sky);
+  }
+
+  /** Source de lumière : l'étoile désignée, sinon la direction réglée. */
+  private lightSource(p: ViewParams): { star: THREE.Vector3 | null; dir: THREE.Vector3 } {
+    const star = this.built[p.scene.lightFrom];
+    if (star?.kind === 'star') {
+      // Direction depuis l'objet principal (le plus grand à l'écran) vers l'étoile.
+      const main = this.built.filter((b) => b.kind === 'planet').sort((a, b) => b.element.size - a.element.size)[0];
+      const from = main ? main.object.position : new THREE.Vector3();
+      return { star: star.object.position, dir: star.object.position.clone().sub(from).normalize() };
+    }
+    return { star: null, dir: lightDirection(p.light.azimuth, p.light.elevation) };
+  }
+
+  tick(dt: number) {
+    const p = this.params;
+    if (!p) return;
+    const v = this.viewer;
+    const { star, dir } = this.lightSource(p);
+    v.sunDir.copy(dir);
+    v.sun.position.copy(dir).multiplyScalar(20);
+    for (const b of this.built) {
+      switch (b.kind) {
+        case 'planet':
+          // Chaque atmosphère est éclairée depuis la vraie position de l'étoile.
+          b.object.tick(dt, star ? star.clone().sub(b.object.position).normalize() : dir);
+          break;
+        case 'star':
+          b.object.tick(dt);
+          break;
+        case 'blackhole':
+          b.object.tick(dt, v.camera);
+          break;
+        case 'asteroids':
+          b.object.tick(dt, v.camera.position);
+          break;
+      }
+    }
+    // Le trou noir redessine tout le fond (déformé) : la skybox directe est alors masquée.
+    v.sky.visible = !this.hasBlackhole;
+  }
+
+  /** Planètes de la vue, pour les exports haute définition. */
+  get planets() {
+    return this.built.filter((b): b is Extract<Built, { kind: 'planet' }> => b.kind === 'planet');
+  }
+
+  get stars() {
+    return this.built.filter((b): b is Extract<Built, { kind: 'star' }> => b.kind === 'star');
+  }
+
+  get asteroidField() {
+    return this.built.find((b): b is Extract<Built, { kind: 'asteroids' }> => b.kind === 'asteroids') ?? null;
+  }
+
+  /** Textures des planètes à la qualité d'affichage. */
+  restorePlanetTextures() {
+    for (const b of this.planets) b.object.update(b.object.params, planetTextureWidth(b.element.size, this.quality().planetPreview));
+  }
+
+  /** Quitte la vue : plus de cadrage imposé ni de brume. */
+  release() {
+    this.viewer.composition = null;
+    if (this.viewer.scene.fog === this.fog) this.viewer.scene.fog = null;
+    this.viewer.sky.visible = true;
+  }
+
+  /** Nouveau niveau de qualité : tout est reconstruit au prochain update. */
+  invalidate() {
+    this.sceneKey = '';
+  }
+
+  private disposeObjects() {
+    for (const b of this.built) {
+      this.remove(b.object);
+      if (b.kind === 'star') {
+        b.object.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            o.geometry.dispose();
+            (o.material as THREE.Material).dispose();
+          }
+        });
+      } else b.object.dispose();
+    }
+    this.built = [];
+  }
+}

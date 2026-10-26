@@ -4,6 +4,7 @@ import { skyboxSpec } from './skybox.ts';
 import { starSpec } from './star.ts';
 import { blackholeSpec } from './blackhole.ts';
 import { asteroidsSpec } from './asteroids.ts';
+import { makeViewSpec } from './view.ts';
 
 export const specs: Record<string, ObjectSpec> = {
   planet: planetSpec,
@@ -12,6 +13,8 @@ export const specs: Record<string, ObjectSpec> = {
   asteroids: asteroidsSpec,
   skybox: skyboxSpec,
 };
+// La vue contient des objets des autres types : sa validation s'appuie sur leurs spécifications.
+specs.view = makeViewSpec(specs);
 
 /** Objet enregistré dans la bibliothèque. */
 export interface LibraryItem {
@@ -52,4 +55,41 @@ export interface GenerateRequest {
 export interface GenerateResponse {
   name: string;
   params: Record<string, unknown>;
+}
+
+/** Demande de composition d'une vue. `current` : la vue affichée, pour une modification. */
+export interface ComposeRequest {
+  prompt: string;
+  /** Le nom actuel de la vue est le nom par défaut : l'IA doit lui donner un titre. */
+  nameIsPlaceholder?: boolean;
+  provider: string;
+  model: string;
+  current?: {
+    name: string;
+    skybox: string;
+    elements: { type: string; name: string; x: number; y: number; size: number }[];
+    lightFrom: number;
+    fov: number;
+  };
+}
+
+/** Un élément composé : repris de la vue actuelle (`keep`), de la bibliothèque, ou à créer (`description`). */
+export interface ComposedElement {
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  size: number;
+  keep: number;
+  library: { id: string; name: string; params: Record<string, unknown> } | null;
+  description: string | null;
+}
+
+export interface ComposeResponse {
+  name: string;
+  skybox: { keep: boolean; library: { id: string; name: string; params: Record<string, unknown> } | null; description: string | null };
+  elements: ComposedElement[];
+  lightFrom: number;
+  camera: { fov: number };
+  light: { azimuth: number; elevation: number };
 }

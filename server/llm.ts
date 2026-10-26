@@ -91,25 +91,30 @@ async function ollamaModels(): Promise<string[]> {
   return data.models.map((m) => m.name);
 }
 
-async function ollamaGenerate(spec: ObjectSpec, req: GenerateRequest): Promise<unknown> {
+/** Appel à Ollama avec une sortie JSON imposée par un schéma. */
+export async function ollamaChat(model: string, system: string, user: string, schema: object, temperature: number): Promise<unknown> {
   const res = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: req.model,
+      model,
       stream: false,
       think: false,
-      format: responseSchema(spec),
-      options: { temperature: req.current ? 0.3 : 0.8 },
+      format: schema,
+      options: { temperature },
       messages: [
-        { role: 'system', content: systemPrompt(spec) },
-        { role: 'user', content: userPrompt(req) },
+        { role: 'system', content: system },
+        { role: 'user', content: user },
       ],
     }),
   });
   if (!res.ok) throw new Error(`Ollama : ${res.status} ${await res.text()}`);
   const data = (await res.json()) as { message: { content: string } };
   return JSON.parse(data.message.content);
+}
+
+function ollamaGenerate(spec: ObjectSpec, req: GenerateRequest): Promise<unknown> {
+  return ollamaChat(req.model, systemPrompt(spec), userPrompt(req), responseSchema(spec), req.current ? 0.3 : 0.8);
 }
 
 // ----------------------------------------------------------------

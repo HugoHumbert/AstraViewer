@@ -10,9 +10,9 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 - Les lunes sont des planètes ; les placer autour d'une planète relève des **vues** (pas de type « lune »).
 - Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
 - Les objets s'enregistrent et se nomment (bibliothèque).
-- Plus tard : des **vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie
-  de l'écran »). Si aucun objet nommé n'est donné, l'IA crée les objets puis la vue. Un mode manuel des vues est
-  possible plus tard.
+- **Vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie de l'écran ») :
+  faites. Si aucun objet nommé n'est donné, l'IA crée les objets puis la vue. Pas encore de réglages manuels des
+  éléments (seulement caméra et lumière) : prévu plus tard.
 - Exports : images (PNG haute résolution) **et** environnements pour naviguer dans Blender ou Unreal (GLB, HDR, cubemaps).
 - Cible : navigateur desktop et mobile.
 - **À terme, un service en ligne avec des comptes** : chacun retrouve ses créations. À garder en tête dans chaque
@@ -48,8 +48,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   - `spec.ts` : description des paramètres. **Une seule source** pour les curseurs du mode manuel, le JSON Schema imposé
     à l'IA et la validation (`sanitize` borne, complète, rejette). Le champ `doc` (en anglais) est lu par l'IA : y mettre
     des valeurs typiques.
-  - `planet.ts`, `star.ts`, `blackhole.ts`, `asteroids.ts`, `skybox.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
-    Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle. `registry.ts` : registre et types d'API.
+  - `planet.ts`, `star.ts`, `blackhole.ts`, `asteroids.ts`, `skybox.ts`, `view.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
+    Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle. `ObjectSpec.extra` porte une donnée
+    structurée hors curseurs (la composition `scene` d'une vue), validée par `sanitize`. `registry.ts` : registre et types d'API.
 - `server/` : Express. `app.ts` (`createApp(store, { userOf })`, testable), `store.ts` (`LibraryStore` cloisonné par
   utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false`).
@@ -95,6 +96,20 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   rétrécissement près du bord du bloc cachent la répétition. 12 formes (`VARIANTS`) en 3 niveaux de détail,
   instanciées, en cache. Relief fin au rendu (`patchRockMaterial`). Ombres portées coupées (inutiles à cette
   échelle). Export GLB = un bloc, tous ses rochers (`EXT_mesh_gpu_instancing`), taille de tuile dans les extras.
+- **Vues** (`shared/view.ts`, `server/compose.ts`, `src/editors/view.ts`, `src/render/view/`) : une fiche = caméra
+  (fov), lumière (azimut/hauteur), et `scene` = skybox + éléments (type, paramètres **copiés**, x, y dans [-1, 1],
+  `size` = part de la hauteur d'image couverte par le diamètre, `sourceId`) + `lightFrom` (étoile qui éclaire, sinon -1).
+  Prompt en deux temps : `/api/llm/compose` (l'IA reçoit le catalogue de la bibliothèque et la vue actuelle, choisit
+  pour chaque élément `libraryId`, `keep` ou `description`), puis le client crée les objets manquants avec
+  `/api/llm/generate` **en création** (pas en modification de l'objet par défaut). Les petits modèles oubliant `keep`,
+  le serveur retrouve lui-même les éléments actuels (`matchCurrent`, type + nom), garde la skybox si la demande ne parle
+  pas du fond, la caméra si elle ne parle pas de cadrage, et éclaire l'objet principal depuis le centre du cadre si
+  elle ne parle pas de lumière (`defaultLightSide`). Mots détectés avec `wordsRegex` (lettres accentuées : `\b`
+  ne les connaît pas). Cadrage : `placeOnScreen` (distance par l'angle apparent d'une vraie sphère), cadre 16:9 imposé
+  (`Viewer.composition` élargit le champ si la fenêtre est plus étroite, export exact). Textures des planètes selon
+  leur taille à l'écran (`planetTextureWidth`), recalculées en haute résolution pour les exports PNG. Export GLB de
+  scène : planètes, étoiles, bloc d'astéroïdes, caméra, lumière (`KHR_lights_punctual`) ; skybox en HDR à part ;
+  trou noir non exportable (et il ne déforme que le fond, pas les objets placés devant).
 - `src/render/glsl/noise.glsl` : bruit simplex 3D, fBm, crêtes, cratères, `dirFromUv`.
 - `src/export/` : GLB planète, encodeur HDR (RGBE), téléchargement.
 
@@ -162,7 +177,7 @@ Pas encore de comptes, mais le stockage est déjà derrière `LibraryStore` avec
 
 1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~ · ~~Trous noirs~~
 2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
-3. Vues composées par prompt (composition à l'écran → placement caméra/objets)
+3. ~~Vues composées par prompt~~ ; plus tard : réglages manuels des éléments d'une vue
 4. Claude comme fournisseur d'IA ; script d'import Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)
 6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)

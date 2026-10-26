@@ -11,13 +11,21 @@ export interface ExportOption {
 }
 
 /** Textes d'un éditeur, lus dans les fichiers de langue (`editor.<type>.*`). */
-export function editorTexts(type: 'planet' | 'star' | 'blackhole' | 'asteroids' | 'skybox') {
+export function editorTexts(type: 'planet' | 'star' | 'blackhole' | 'asteroids' | 'skybox' | 'view') {
   return {
     newName: t(`editor.${type}.newName`),
     newButton: t(`editor.${type}.newButton`),
     empty: t(`editor.${type}.empty`),
     placeholder: t(`editor.${type}.placeholder`),
   };
+}
+
+/** Demande de modification par prompt, avec l'objet affiché. */
+export interface PromptRequest {
+  prompt: string;
+  provider: string;
+  model: string;
+  current: { name: string; params: Params };
 }
 
 export interface EditorContext {
@@ -52,4 +60,6 @@ export interface Editor {
   backgroundChanged?(): void;
   /** Appelé quand le niveau de qualité d'affichage change. */
   qualityChanged?(): void;
+  /** Traitement propre du prompt (ex. vues : composition puis création de plusieurs objets). */
+  prompt?(req: PromptRequest, progress: (text: string) => void): Promise<{ name: string; params: Params }>;
 }

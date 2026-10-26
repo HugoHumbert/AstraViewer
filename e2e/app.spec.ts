@@ -370,3 +370,47 @@ test('perte de la carte graphique : rendu suspendu, message, reprise en qualité
   expect(await page.evaluate(() => window.astra.quality().choice)).toBe('low');
   await page.evaluate(() => window.astra.applyQuality('auto'));
 });
+
+test('vues : composition affichée dans le cadre 16:9, exports image et scène', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="view"]');
+  await page.waitForTimeout(500);
+  await expect(page.locator('.view-frame')).toBeVisible();
+  // Composition fournie directement (sans IA) : une planète à droite, une lune et une étoile.
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = [
+      { type: 'planet', name: 'Tata', params: {}, x: 0.6, y: 0, size: 0.6, sourceId: null },
+      { type: 'planet', name: 'Lune', params: { terrain: { craters: 0.8 }, ocean: { level: 0 }, atmosphere: { enabled: false } }, x: -0.6, y: 0.5, size: 0.1, sourceId: null },
+      { type: 'star', name: 'Soleil', params: {}, x: -0.3, y: -0.4, size: 0.05, sourceId: null },
+    ];
+    window.astra.setParams(p);
+  });
+  await page.waitForTimeout(1200);
+  const stage = await page.evaluate(() => ({
+    planets: window.astra.editors.view.stage.planets.length,
+    stars: window.astra.editors.view.stage.stars.length,
+    composition: window.astra.viewer.composition,
+  }));
+  expect(stage).toEqual({ planets: 2, stars: 1, composition: { fov: 45, aspect: 16 / 9 } });
+  expect((await viewStats(page)).std).toBeGreaterThan(5);
+
+  for (const [id, ext] of [['png-1080', '.png'], ['glb-scene', '.glb']]) {
+    await page.click('#export-btn');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click(`[data-export="${id}"]`)]);
+    expect(dl.suggestedFilename().endsWith(ext)).toBe(true);
+    if (ext === '.glb') {
+      const buf = await (await import('node:fs/promises')).readFile(await dl.path());
+      const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString());
+      expect(json.cameras).toHaveLength(1);
+      expect(json.extensionsUsed).toContain('KHR_lights_punctual');
+      expect(json.nodes.map((n: any) => n.name)).toEqual(expect.arrayContaining(['Tata', 'Lune', 'Soleil']));
+    }
+  }
+  // En quittant les vues, plus de cadre imposé.
+  await page.click('.modes button[data-type="planet"]');
+  expect(await page.evaluate(() => window.astra.viewer.composition)).toBeNull();
+  await expect(page.locator('.view-frame')).toBeHidden();
+  expect(errors).toEqual([]);
+});

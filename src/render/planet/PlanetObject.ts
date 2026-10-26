@@ -29,7 +29,7 @@ export class PlanetObject extends THREE.Group {
     this.add(this.tilt);
     this.tilt.add(this.spin);
 
-    this.surface = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), new THREE.MeshStandardMaterial({ metalness: 0 }));
+    this.surface = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), new THREE.MeshStandardMaterial({ metalness: 0, fog: false }));
     // La planète projette son ombre sur les anneaux ; l'ombre des anneaux est calculée dans le shader.
     this.surface.castShadow = true;
     addRingShadow(this.surface.material, this.ringUniforms);
@@ -37,7 +37,7 @@ export class PlanetObject extends THREE.Group {
 
     this.clouds = new THREE.Mesh(
       new THREE.SphereGeometry(CLOUD_RADIUS, 192, 96),
-      new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 1, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 1, metalness: 0, fog: false }),
     );
     this.clouds.renderOrder = 1;
     addRingShadow(this.clouds.material, this.ringUniforms);
@@ -133,6 +133,7 @@ export class PlanetObject extends THREE.Group {
       roughness: 1,
       metalness: 0,
       depthWrite: false,
+      fog: false,
     });
     // Les anneaux diffusent la lumière des deux côtés : la face non éclairée reste visible.
     mat.onBeforeCompile = (shader) => {

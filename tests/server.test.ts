@@ -133,3 +133,46 @@ describe('génération par IA', () => {
     expect((await call('POST', '/api/llm/generate', { type: 'planet', prompt: ' ', provider: 'ollama', model: 't' })).status).toBe(400);
   });
 });
+
+describe('composition de vue', () => {
+  it('charge les objets cités de la bibliothèque, laisse à créer les autres, garde le fond en modification', async () => {
+    await call('PUT', '/api/library/planet/tata-1', { name: 'Tata', params: { seed: 77 } });
+    const fake = fakeOllama({
+      name: 'Plan large',
+      skybox: { libraryId: '', keep: false, description: 'red nebula' },
+      elements: [
+        { type: 'planet', label: 'Tata', libraryId: 'tata-1', keep: -1, description: '', x: 0.6, y: 0, size: 0.7 },
+        { type: 'planet', label: 'Lune', libraryId: 'inconnu', keep: -1, description: 'grey moon', x: -0.6, y: 0.6, size: 0.1 },
+        { type: 'vaisseau', label: 'X', libraryId: '', keep: -1, description: 'x', x: 0, y: 0, size: 0.1 },
+      ],
+      lightFrom: -1,
+      camera: { fov: 40 },
+      light: { azimuth: 50, elevation: 10 },
+    });
+    try {
+      const res = await call('POST', '/api/llm/compose', { prompt: 'Tata à droite et une lune', provider: 'ollama', model: 't' });
+      expect(res.status).toBe(200);
+      expect(res.body.elements).toHaveLength(2);
+      expect(res.body.elements[0].library.name).toBe('Tata');
+      expect(res.body.elements[0].library.params.seed).toBe(77);
+      expect(res.body.elements[1].library).toBeNull();
+      expect(res.body.elements[1].description).toBe('grey moon');
+      // Objet principal à droite, demande muette sur la lumière : éclairé depuis la gauche.
+      expect(res.body.light.azimuth).toBeLessThan(0);
+      // Le catalogue de la bibliothèque a bien été envoyé au modèle.
+      const sent = JSON.parse(fake.mock.calls[0][1]!.body as string);
+      expect(sent.messages[1].content).toContain('tata-1');
+
+      const edit = await call('POST', '/api/llm/compose', {
+        prompt: 'agrandis la lune', provider: 'ollama', model: 't',
+        current: { name: 'Plan large', skybox: 'Nébuleuse', elements: [{ type: 'planet', name: 'Tata', x: 0.6, y: 0, size: 0.7 }, { type: 'planet', name: 'Lune', x: -0.6, y: 0.6, size: 0.1 }], lightFrom: -1, fov: 30 },
+      });
+      expect(edit.body.skybox.keep).toBe(true);
+      expect(edit.body.camera.fov).toBe(30);
+      expect(edit.body.elements[1].keep).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+      await call('DELETE', '/api/library/planet/tata-1');
+    }
+  });
+});

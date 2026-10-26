@@ -152,6 +152,15 @@ button.icon { padding: 2px 8px; }
 .bg-picker select { max-width: 180px; color: var(--text); }
 .bg-picker[hidden] { display: none; }
 .light .light-dir[hidden] { display: none; }
+.view-frame {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid #ffffff40;
+  /* Assombrit ce qui sort du cadre exporté. */
+  box-shadow: 0 0 0 100vmax #05070d8c;
+}
+.view-frame[hidden] { display: none; }
+.stage { overflow: hidden; }
 .fly-hint {
   position: absolute;
   right: 10px;

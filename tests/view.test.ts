@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { specs } from '../shared/registry.ts';
+import { defaults, sanitize } from '../shared/spec.ts';
+import type { ViewParams } from '../shared/view.ts';
+import { lightDirection, placeOnScreen, projectSphere } from '../src/render/view/layout.ts';
+
+describe('cadrage des vues', () => {
+  it.each([
+    [0, 0, 0.3, 1, 45],
+    [0.6, -0.2, 0.8, 1, 45],
+    [-0.9, 0.5, 0.05, 2, 30],
+    [0.3, 0.3, 1.5, 1, 70],
+  ])('x=%s y=%s taille=%s : l’objet tombe là où on l’a demandé', (x, y, size, radius, fov) => {
+    const p = placeOnScreen(x, y, size, radius, fov);
+    const s = projectSphere(p, radius, fov);
+    expect(s.x).toBeCloseTo(x, 3);
+    expect(s.y).toBeCloseTo(y, 3);
+    expect(s.size).toBeCloseTo(size, 2);
+    expect(p.z).toBeLessThan(0);
+  });
+
+  it('un objet plus gros à l’écran est plus proche', () => {
+    expect(placeOnScreen(0, 0, 0.8, 1, 45).length()).toBeLessThan(placeOnScreen(0, 0, 0.2, 1, 45).length());
+  });
+
+  it('direction de la lumière : de face, de droite, de dos', () => {
+    expect(lightDirection(0, 0).toArray().map((v) => +v.toFixed(5))).toEqual([0, 0, 1]);
+    expect(lightDirection(90, 0).x).toBeCloseTo(1);
+    expect(lightDirection(180, 0).z).toBeCloseTo(-1);
+    expect(lightDirection(0, 90).y).toBeCloseTo(1);
+  });
+});
+
+describe('fiche de vue', () => {
+  const spec = specs.view;
+
+  it('valeurs par défaut : skybox par défaut, aucun élément', () => {
+    const d = defaults(spec) as unknown as ViewParams;
+    expect(d.scene.elements).toEqual([]);
+    expect(d.scene.skybox.params).toEqual(defaults(specs.skybox));
+    expect(d.camera.fov).toBe(45);
+  });
+
+  it('valide chaque élément avec la spécification de son type, borne le placement', () => {
+    const v = sanitize(spec, {
+      scene: {
+        elements: [
+          { type: 'planet', name: 'Tata', params: { terrain: { size: 99 } }, x: 5, y: 0.2, size: 0.6 },
+          { type: 'vaisseau', params: {} },
+          { type: 'star', params: {}, x: -0.5, y: 0.5, size: 0.1 },
+        ],
+        lightFrom: 1,
+      },
+    }) as unknown as ViewParams;
+    expect(v.scene.elements.map((e) => e.type)).toEqual(['planet', 'star']);
+    expect((v.scene.elements[0].params.terrain as Record<string, number>).size).toBe(4);
+    expect(v.scene.elements[0].x).toBe(1.6);
+    expect(v.scene.lightFrom).toBe(1);
+  });
+
+  it('la lumière ne peut venir que d’une étoile, et un seul trou noir est gardé', () => {
+    const v = sanitize(spec, {
+      scene: { elements: [{ type: 'planet' }, { type: 'blackhole' }, { type: 'blackhole' }], lightFrom: 0 },
+    }) as unknown as ViewParams;
+    expect(v.scene.lightFrom).toBe(-1);
+    expect(v.scene.elements.filter((e) => e.type === 'blackhole')).toHaveLength(1);
+  });
+
+  it('une vue enregistrée se relit à l’identique', () => {
+    const v = sanitize(spec, { scene: { elements: [{ type: 'planet', name: 'A', x: 0.5, y: 0, size: 0.4 }] } });
+    expect(sanitize(spec, JSON.parse(JSON.stringify(v)))).toEqual(v);
+  });
+
+  it('le placement est sur la droite de l’image pour x > 0', () => {
+    const p = placeOnScreen(0.7, 0, 0.5, 1, 45);
+    expect(p.x).toBeGreaterThan(0);
+    expect(new THREE.Vector3(0, 0, -1).angleTo(p)).toBeGreaterThan(0.2);
+  });
+});
+
+import { matchCurrent } from '../server/compose.ts';
+
+describe('modification d’une vue : réutilisation des objets', () => {
+  const current = [
+    { type: 'planet', name: 'géante gazeuse violette avec des anneaux' },
+    { type: 'planet', name: 'petite lune grise' },
+    { type: 'star', name: 'étoile orange au loin' },
+  ];
+  const p = (type: string, label: string, keep = -1, libraryId = '') => ({ type, label, keep, libraryId });
+
+  it('retrouve chaque objet par son type et son nom, même si l’IA ne l’a pas indiqué', () => {
+    expect(matchCurrent([p('planet', 'Géante violette'), p('planet', 'Lune grise'), p('star', 'Étoile orange')], current)).toEqual([0, 1, 2]);
+  });
+
+  it('respecte les choix explicites et la bibliothèque, crée ce qui est nouveau', () => {
+    expect(matchCurrent([p('planet', 'Lune', 1), p('planet', 'Planète océan', -1, 'ocean-1'), p('planet', 'Planète de lave')], current)).toEqual([1, -1, -1]);
+  });
+
+  it('un seul objet de ce type de part et d’autre : c’est le même, même renommé', () => {
+    expect(matchCurrent([p('star', 'Soleil rouge')], current)).toEqual([2]);
+  });
+
+  it('ne réutilise pas deux fois le même objet', () => {
+    expect(matchCurrent([p('planet', 'Lune grise'), p('planet', 'Autre lune grise')], current)).toEqual([1, -1]);
+  });
+});
+
+import { defaultLightSide } from '../server/compose.ts';
+
+describe('côté de la lumière par défaut', () => {
+  it('objet principal à droite : lumière depuis la gauche, et inversement', () => {
+    expect(defaultLightSide('une planète à droite', 45, { x: 0.7 })).toBe(-45);
+    expect(defaultLightSide('une planète à gauche', -60, { x: -0.6 })).toBe(60);
+  });
+  it('une demande qui parle de lumière est respectée', () => {
+    expect(defaultLightSide('éclairée par la droite', 80, { x: 0.7 })).toBe(80);
+    expect(defaultLightSide('backlit planet', 180, { x: 0.7 })).toBe(180);
+  });
+  it('objet centré : rien n’est changé', () => {
+    expect(defaultLightSide('une planète', 50, { x: 0 })).toBe(50);
+  });
+});

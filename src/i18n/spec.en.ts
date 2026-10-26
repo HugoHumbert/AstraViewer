@@ -149,6 +149,12 @@ export const specEn: Record<string, string> = {
   'asteroids.motion.drift': 'Drift',
   'asteroids.motion.spin': 'Rock spin',
 
+  'view.camera': 'Camera',
+  'view.camera.fov': 'Field of view (°)',
+  'view.light': 'Light',
+  'view.light.azimuth': 'Direction (°)',
+  'view.light.elevation': 'Height (°)',
+
   'skybox.seed': 'Seed',
   'skybox.background': 'Background',
   'skybox.stars': 'Stars',

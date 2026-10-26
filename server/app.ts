@@ -3,8 +3,10 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitize } from '../shared/spec.ts';
-import { specs, type GenerateRequest, type LibraryEntry, type LibraryItem } from '../shared/registry.ts';
+import { specs, type ComposeRequest, type GenerateRequest, type LibraryEntry, type LibraryItem } from '../shared/registry.ts';
 import { generate, llmStatus } from './llm.ts';
+import { composeView, type Catalog } from './compose.ts';
+import { VIEW_ELEMENT_TYPES } from '../shared/view.ts';
 import { LOCAL_USER, type LibraryStore } from './store.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,6 +42,24 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     checkType(body.type);
     if (!body.prompt?.trim()) throw Object.assign(new Error('Prompt vide'), { status: 400 });
     res.json(await generate(specs[body.type], body));
+  });
+
+  app.post('/api/llm/compose', async (req, res) => {
+    const body = req.body as ComposeRequest;
+    if (!body.prompt?.trim()) throw Object.assign(new Error('Prompt vide'), { status: 400 });
+    const user = userOf(req);
+    // Catalogue de la bibliothèque de l'utilisateur (50 objets récents par type au plus).
+    const catalog: Catalog = {};
+    for (const type of [...VIEW_ELEMENT_TYPES, 'skybox']) {
+      const items = await store.list(user, type);
+      items.sort((x, y) => y.item.updatedAt.localeCompare(x.item.updatedAt));
+      catalog[type] = items.slice(0, 50).map(({ item }) => ({ id: item.id, name: item.name }));
+    }
+    const load = async (type: string, id: string) => {
+      const item = await store.get(user, type, id);
+      return item ? { name: item.name, params: sanitize(specs[type], item.params) } : null;
+    };
+    res.json(await composeView(body, catalog, load));
   });
 
   app.get('/api/library/:type', async (req, res) => {

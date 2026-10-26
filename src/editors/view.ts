@@ -1,0 +1,234 @@
+import * as THREE from 'three';
+import { specs, type ComposeResponse } from '../../shared/registry.ts';
+import { sanitize, type Params } from '../../shared/spec.ts';
+import type { ViewElement, ViewParams, ViewScene } from '../../shared/view.ts';
+import { api } from '../api.ts';
+import { ViewStage } from '../render/view/ViewStage.ts';
+import { VIEW_ASPECT } from '../render/view/layout.ts';
+import { fileName, buildPlanetExport, toGlb } from '../export/planet.ts';
+import { buildStarExport } from '../export/star.ts';
+import { AsteroidField } from '../render/asteroids/AsteroidField.ts';
+import type { AsteroidsParams } from '../../shared/asteroids.ts';
+import { editorTexts, type Editor, type EditorContext, type ExportOption, type PromptRequest } from './types.ts';
+import { t } from '../i18n/index.ts';
+
+/** Vue composée : une skybox et des objets placés à l'écran, créée et modifiée par prompt. */
+export class ViewEditor implements Editor {
+  readonly type = 'view';
+  readonly spec = specs.view;
+  readonly usesLightDirection = false;
+  readonly usesBackground = false;
+  get texts() {
+    return editorTexts('view');
+  }
+  get exports(): ExportOption[] {
+    return [
+      { id: 'png-1080', label: t('export.png1080') },
+      { id: 'png-4k', label: t('export.png4k') },
+      { id: 'glb-scene', label: t('export.glbScene') },
+      { id: 'hdr', label: t('export.viewSky') },
+    ];
+  }
+
+  readonly stage: ViewStage;
+  private frame: HTMLElement;
+  private params: ViewParams | null = null;
+
+  constructor(private ctx: EditorContext) {
+    this.stage = new ViewStage(ctx.viewer, ctx.quality);
+    this.stage.visible = false;
+    ctx.viewer.scene.add(this.stage);
+    ctx.viewer.onTick((dt) => {
+      if (!this.stage.visible) return;
+      this.stage.tick(dt);
+      this.placeFrame();
+    });
+    this.frame = document.querySelector<HTMLElement>('.view-frame')!;
+  }
+
+  activate() {
+    const v = this.ctx.viewer;
+    v.setCameraMode('fly');
+    v.setFlySpeed(3);
+    // Objets à des distances très diverses : pas d'ombres portées à cette échelle.
+    v.sun.castShadow = false;
+    this.stage.visible = true;
+    this.frame.hidden = false;
+  }
+
+  deactivate() {
+    this.stage.visible = false;
+    this.stage.release();
+    this.ctx.viewer.sun.castShadow = true;
+    this.frame.hidden = true;
+  }
+
+  qualityChanged() {
+    this.stage.invalidate();
+  }
+
+  update(params: Params) {
+    const first = !this.params;
+    this.params = params as unknown as ViewParams;
+    this.stage.update(this.params);
+    if (first) this.ctx.viewer.resetFly();
+  }
+
+  /** Cadre 16:9 affiché dans la vue : ce qui sera dans l'image exportée. */
+  private placeFrame() {
+    const stage = this.frame.parentElement!;
+    const W = stage.clientWidth;
+    const H = stage.clientHeight;
+    const w = Math.min(W, H * VIEW_ASPECT);
+    const h = w / VIEW_ASPECT;
+    Object.assign(this.frame.style, { width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px` });
+  }
+
+  // ---------------------------------------------------------------- prompt
+
+  /**
+   * Composition par l'IA, puis création des objets manquants avec le générateur de leur type.
+   * `progress` reçoit l'étape en cours (pour l'indicateur d'attente).
+   */
+  async prompt(req: PromptRequest, progress: (text: string) => void): Promise<{ name: string; params: Params }> {
+    const current = req.current.params as unknown as ViewParams;
+    const hasCurrent = current.scene.elements.length > 0;
+    progress(t('view.composing', { model: req.model }));
+    const res = await api.compose({
+      prompt: req.prompt,
+      provider: req.provider,
+      model: req.model,
+      nameIsPlaceholder: req.current.name === this.texts.newName,
+      current: hasCurrent
+        ? {
+            name: req.current.name,
+            skybox: current.scene.skybox.name,
+            elements: current.scene.elements.map((e) => ({ type: e.type, name: e.name, x: e.x, y: e.y, size: e.size })),
+            lightFrom: current.scene.lightFrom,
+            fov: current.camera.fov,
+          }
+        : undefined,
+    });
+
+    const toCreate = res.elements.filter((e) => e.description).length + (res.skybox.description ? 1 : 0);
+    let step = 0;
+    const create = async (type: string, description: string, label: string) => {
+      step++;
+      progress(t('view.creating', { step, total: toCreate, name: label }));
+      const g = await api.generate({
+        type,
+        prompt: description,
+        provider: req.provider,
+        model: req.model,
+        // Vraie création (pas une modification de l'objet par défaut : la « lune » serait une Terre retouchée).
+      });
+      return { name: label, params: g.params as Params };
+    };
+
+    const skybox = await this.resolveSkybox(res, current, create);
+    const elements: ViewElement[] = [];
+    for (const e of res.elements) {
+      let source: { name: string; params: Params; sourceId: string | null };
+      if (e.library) source = { name: e.library.name, params: e.library.params as Params, sourceId: e.library.id };
+      else if (e.keep >= 0 && current.scene.elements[e.keep]) {
+        const kept = current.scene.elements[e.keep];
+        source = { name: kept.name, params: kept.params, sourceId: kept.sourceId };
+      } else source = { ...(await create(e.type, e.description ?? e.label, e.label)), sourceId: null };
+      elements.push({ type: e.type as ViewElement['type'], x: e.x, y: e.y, size: e.size, ...source });
+    }
+    // Une étoile n'éclaire la scène que si l'IA la désigne ; sinon la lumière suit la direction réglée.
+    const lightFrom = elements[res.lightFrom]?.type === 'star' ? res.lightFrom : -1;
+
+    const scene: ViewScene = { skybox, elements, lightFrom };
+    const params = sanitize(this.spec, { camera: res.camera, light: res.light, scene });
+    return { name: res.name, params };
+  }
+
+  private async resolveSkybox(
+    res: ComposeResponse,
+    current: ViewParams,
+    create: (type: string, description: string, label: string) => Promise<{ name: string; params: Params }>,
+  ): Promise<ViewScene['skybox']> {
+    const s = res.skybox;
+    if (s.library) return { name: s.library.name, params: s.library.params as Params, sourceId: s.library.id };
+    if (s.keep || !s.description) return current.scene.skybox;
+    return { ...(await create('skybox', s.description, t('view.skyName'))), sourceId: null };
+  }
+
+  // ---------------------------------------------------------------- exports
+
+  /** Image : textures des planètes recalculées en haute résolution le temps de la capture. */
+  private async captureHd(width: number, height: number): Promise<Blob> {
+    const w = this.ctx.exports().planetTextures;
+    for (const b of this.stage.planets) b.object.update(b.object.params, w);
+    try {
+      return await this.ctx.viewer.capture(width, height);
+    } finally {
+      this.stage.restorePlanetTextures();
+    }
+  }
+
+  /**
+   * Scène GLB : planètes et étoiles à leur place, champ d'astéroïdes (un bloc), caméra et
+   * lumière. La skybox s'exporte à part (panorama HDR) ; le trou noir n'est pas exportable.
+   */
+  private async exportScene(name: string): Promise<Blob> {
+    const p = this.params!;
+    const root = new THREE.Group();
+    root.name = name;
+    const disposers: (() => void)[] = [];
+    const textures = Math.min(4096, this.ctx.exports().planetTextures);
+    try {
+      for (const b of this.stage.planets) {
+        const built = buildPlanetExport(b.object, b.element.name, textures);
+        built.root.position.copy(b.object.position);
+        built.root.scale.copy(b.object.scale);
+        root.add(built.root);
+        disposers.push(built.dispose);
+      }
+      for (const b of this.stage.stars) {
+        const built = buildStarExport(b.object, b.element.name, 2048);
+        built.root.position.copy(b.object.position);
+        built.root.scale.copy(b.object.scale);
+        root.add(built.root);
+        disposers.push(built.dispose);
+      }
+      const field = this.stage.asteroidField;
+      if (field) {
+        const block = new AsteroidField();
+        block.name = field.element.name;
+        block.build(field.element.params as unknown as AsteroidsParams, { maxRocks: Infinity, detail: [4, 3, 2], dust: false });
+        root.add(block);
+        disposers.push(() => block.dispose());
+      }
+      // Caméra du cadrage (16:9) et lumière principale (KHR_lights_punctual).
+      const camera = new THREE.PerspectiveCamera(p.camera.fov, VIEW_ASPECT, 0.01, 5000);
+      camera.name = 'camera';
+      root.add(camera);
+      const sun = new THREE.DirectionalLight(0xffffff, 3.2);
+      sun.name = 'soleil';
+      sun.position.copy(this.ctx.viewer.sunDir).multiplyScalar(50);
+      root.add(sun, sun.target);
+      root.userData = { astraviewer: { type: 'view', name, camera: p.camera, skybox: p.scene.skybox.name, note: 'Skybox : exporter le panorama HDR séparément.' } };
+      return await toGlb(root);
+    } finally {
+      for (const d of disposers) d();
+      this.stage.restorePlanetTextures();
+    }
+  }
+
+  async export(id: string, name: string) {
+    const base = fileName(name);
+    switch (id) {
+      case 'png-1080':
+        return { blob: await this.captureHd(1920, 1080), filename: `${base}.png` };
+      case 'png-4k':
+        return { blob: await this.captureHd(3840, 2160), filename: `${base}_4k.png` };
+      case 'glb-scene':
+        return { blob: await this.exportScene(name), filename: `${base}.glb` };
+      case 'hdr':
+        return { blob: this.ctx.viewer.sky.exportHdr(this.ctx.exports().skyPanorama), filename: `${base}_fond.hdr` };
+    }
+    throw new Error(`Export inconnu : ${id}`);
+  }
+}

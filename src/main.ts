@@ -13,6 +13,7 @@ import { SkyboxEditor } from './editors/skybox.ts';
 import { StarEditor } from './editors/star.ts';
 import { BlackholeEditor } from './editors/blackhole.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
+import { ViewEditor } from './editors/view.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -62,6 +63,7 @@ const editors: Record<string, Editor> = {
   blackhole: new BlackholeEditor(ctx),
   asteroids: new AsteroidsEditor(ctx),
   skybox: new SkyboxEditor(ctx),
+  view: new ViewEditor(ctx),
 };
 
 // ---------------------------------------------------------------- état (un objet en cours par type)
@@ -427,16 +429,19 @@ async function runPrompt() {
   const s = state();
   const t0 = performance.now();
   try {
+    const ed = editors[type];
     const res = await busy(t('panel.editing', { model }), () =>
-      api.generate({
-        type,
-        prompt,
-        provider,
-        model,
-        current: { name: s.name, params: s.params },
-        randomizeSeed: s.id === null && !s.dirty,
-        nameIsPlaceholder: s.name === editors[type].texts.newName,
-      }),
+      ed.prompt
+        ? ed.prompt({ prompt, provider, model, current: { name: s.name, params: s.params } }, (text) => ($('#busy-text').textContent = text))
+        : api.generate({
+            type,
+            prompt,
+            provider,
+            model,
+            current: { name: s.name, params: s.params },
+            randomizeSeed: s.id === null && !s.dirty,
+            nameIsPlaceholder: s.name === ed.texts.newName,
+          }),
     );
     const secs = ((performance.now() - t0) / 1000).toFixed(0);
     s.history.push({ prompt, result: t('panel.result', { name: res.name, secs }), error: false });

@@ -1,9 +1,8 @@
-import * as THREE from 'three';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { starSpec, type StarParams } from '../../shared/star.ts';
 import type { Params } from '../../shared/spec.ts';
-import { StarObject, starColor } from '../render/star/StarObject.ts';
-import { fileName } from '../export/planet.ts';
+import { StarObject } from '../render/star/StarObject.ts';
+import { fileName, toGlb } from '../export/planet.ts';
+import { buildStarExport } from '../export/star.ts';
 import { editorTexts, type Editor, type EditorContext, type ExportOption } from './types.ts';
 import { t } from '../i18n/index.ts';
 
@@ -50,46 +49,13 @@ export class StarEditor implements Editor {
     if (first) this.ctx.viewer.fitDistance(this.star.extent);
   }
 
-  /**
-   * GLB : sphère émissive (photosphère figée). La couronne et les effets de lentille sont des
-   * effets de rendu : leurs paramètres partent dans les extras glTF.
-   */
+  /** GLB : sphère émissive ; couronne et effets de lentille en extras (voir buildStarExport). */
   private async exportGlb(name: string, width: number): Promise<Blob> {
-    const p = this.params!;
-    const tex = new THREE.CanvasTexture(this.star.bakeSurface(width));
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.name = `${name}_emission`;
-    const mat = new THREE.MeshStandardMaterial({
-      name: `${name}_photosphere`,
-      color: 0x000000,
-      emissive: 0xffffff,
-      emissiveMap: tex,
-      emissiveIntensity: this.star.emissionStrength,
-      roughness: 1,
-      metalness: 0,
-    });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), mat);
-    mesh.name = 'photosphere';
-    const root = new THREE.Group();
-    root.name = name;
-    root.add(mesh);
-    root.userData = {
-      astraviewer: {
-        type: 'star',
-        name,
-        params: p,
-        lightColor: '#' + starColor(p).getHexString(THREE.SRGBColorSpace),
-        unit: '1 unité = 1 rayon stellaire',
-        radiusSolar: p.radiusSolar,
-      },
-    };
+    const built = buildStarExport(this.star, name, width);
     try {
-      const glb = (await new GLTFExporter().parseAsync(root, { binary: true })) as ArrayBuffer;
-      return new Blob([glb], { type: 'model/gltf-binary' });
+      return await toGlb(built.root);
     } finally {
-      tex.dispose();
-      mat.dispose();
-      mesh.geometry.dispose();
+      built.dispose();
     }
   }
 

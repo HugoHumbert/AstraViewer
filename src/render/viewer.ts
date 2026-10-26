@@ -101,6 +101,11 @@ export class Viewer {
   private mode: CameraMode = 'orbit';
   /** Vol libre : vitesse (unités par seconde) et touches enfoncées. */
   private flySpeed = 5;
+  /**
+   * Cadrage imposé (vues) : champ de vision vertical d'une image au format `aspect`. La caméra
+   * élargit son champ si la fenêtre est plus étroite, pour que tout le cadre reste visible.
+   */
+  composition: { fov: number; aspect: number } | null = null;
   private keys = new Set<string>();
   private orbitPosition = new THREE.Vector3(0, 0.6, 4.2);
   private timer = new THREE.Timer();
@@ -311,6 +316,18 @@ export class Viewer {
     if (offset.length() < min) this.camera.position.copy(this.controls.target).add(offset.setLength(min));
   }
 
+  /** Applique le cadrage imposé pour une image au format `aspect`. */
+  private applyComposition(aspect: number) {
+    if (!this.composition) return;
+    const { fov, aspect: frame } = this.composition;
+    const t = Math.tan(THREE.MathUtils.degToRad(fov) / 2) * Math.max(1, frame / aspect);
+    const fitted = THREE.MathUtils.radToDeg(2 * Math.atan(t));
+    if (Math.abs(fitted - this.camera.fov) > 1e-4) {
+      this.camera.fov = fitted;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   /** Netteté des étoiles : taille angulaire d'un pixel pour une image de `heightPx` de haut. */
   private updatePixelAngle(heightPx: number) {
     this.sky.setPixelAngle(THREE.MathUtils.degToRad(this.camera.fov) / heightPx);
@@ -346,6 +363,7 @@ export class Viewer {
       const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 4 : 1;
       if (dir.lengthSq()) this.moveBy(dir.normalize().multiplyScalar(this.flySpeed * boost * dt));
     }
+    this.applyComposition(this.camera.aspect);
     this.controls.update();
     for (const t of this.tickers) t(dt);
     this.sky.position.copy(this.camera.position);
@@ -383,6 +401,7 @@ export class Viewer {
     try {
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
+      this.applyComposition(width / height);
       // Étoiles dimensionnées pour l'image finale, pas pour le rendu suréchantillonné.
       this.sky.position.copy(this.camera.position);
       this.updatePixelAngle(height);
@@ -421,6 +440,7 @@ export class Viewer {
     } finally {
       this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
+      this.applyComposition(aspect);
       this.updatePixelAngle(this.container.clientHeight * ratio);
       bloom.dispose();
       output.dispose();

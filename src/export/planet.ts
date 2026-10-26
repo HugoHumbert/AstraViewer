@@ -21,6 +21,27 @@ export const fileName = (name: string) =>
  * pour être recréée dans Blender ou Unreal.
  */
 export async function exportPlanetGlb(planet: PlanetObject, name: string, width: number, previewWidth: number): Promise<Blob> {
+  const built = buildPlanetExport(planet, name, width);
+  try {
+    return await toGlb(built.root);
+  } finally {
+    built.dispose();
+    // Retour aux textures d'aperçu.
+    planet.update(planet.params, previewWidth);
+  }
+}
+
+/** Écrit un groupe en .glb. */
+export async function toGlb(root: THREE.Object3D): Promise<Blob> {
+  const result = await new GLTFExporter().parseAsync(root, { binary: true });
+  return new Blob([result as ArrayBuffer], { type: 'model/gltf-binary' });
+}
+
+/**
+ * Groupe exportable d'une planète (textures précalculées à `width`). Laisse le précalculateur
+ * à cette résolution : l'appelant restaure l'aperçu.
+ */
+export function buildPlanetExport(planet: PlanetObject, name: string, width: number): { root: THREE.Group; dispose: () => void } {
   const p: PlanetParams = planet.params;
   planet.baker.bake(p, width);
   const created: THREE.Texture[] = [];
@@ -85,17 +106,17 @@ export async function exportPlanetGlb(planet: PlanetObject, name: string, width:
     },
   };
 
-  const result = await new GLTFExporter().parseAsync(root, { binary: true });
-
-  for (const t of created) t.dispose();
-  // Les anneaux clonés partagent le matériau de l'aperçu : on ne libère que ce qui a été créé ici.
-  for (const o of tilt.children) {
-    if (o instanceof THREE.Mesh && o.name !== 'anneaux') {
-      o.material.dispose();
-      o.geometry.dispose();
-    }
-  }
-  // Retour aux textures d'aperçu.
-  planet.update(p, previewWidth);
-  return new Blob([result as ArrayBuffer], { type: 'model/gltf-binary' });
+  return {
+    root,
+    dispose: () => {
+      for (const t of created) t.dispose();
+      // Les anneaux clonés partagent le matériau de l'aperçu : on ne libère que ce qui a été créé ici.
+      for (const o of tilt.children) {
+        if (o instanceof THREE.Mesh && o.name !== 'anneaux') {
+          o.material.dispose();
+          o.geometry.dispose();
+        }
+      }
+    },
+  };
 }

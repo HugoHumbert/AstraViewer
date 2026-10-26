@@ -27,6 +27,11 @@ export interface ObjectSpec {
   /** Paramètres de premier niveau (hors groupes). */
   root: Field[];
   groups: Group[];
+  /**
+   * Donnée structurée hors curseurs (ex. la composition d'une vue) : rangée sous `key`,
+   * validée par `sanitize`, ignorée par les contrôles et le schéma générique.
+   */
+  extra?: { key: string; default: () => unknown; sanitize: (v: unknown) => unknown };
 }
 
 export type Value = number | string | boolean;
@@ -38,6 +43,7 @@ export function defaults(spec: ObjectSpec): Params {
   const p: Params = {};
   for (const f of spec.root) p[f.key] = f.default;
   for (const g of spec.groups) p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, f.default]));
+  if (spec.extra) p[spec.extra.key] = spec.extra.default() as Value;
   return p;
 }
 
@@ -73,6 +79,7 @@ export function sanitize(spec: ObjectSpec, input: unknown): Params {
     const gs = (src[g.key] && typeof src[g.key] === 'object' ? src[g.key] : {}) as Record<string, unknown>;
     p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, coerce(f, gs[f.key])]));
   }
+  if (spec.extra) p[spec.extra.key] = spec.extra.sanitize(src[spec.extra.key]) as Value;
   return p;
 }
 
