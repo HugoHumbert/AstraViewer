@@ -86,11 +86,24 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
     tilt.add(clouds);
   }
 
-  const rings = planet.exportParts.rings;
-  if (rings) {
-    const r = rings.clone();
-    r.name = 'anneaux';
+  for (const ring of planet.exportParts.rings) {
+    const r = ring.clone();
     tilt.add(r);
+  }
+
+  // Villes : coque émissive juste au-dessus du sol (le glTF ne sait pas les limiter à la nuit :
+  // elle est séparée pour être masquée ou pilotée par la lumière dans Blender ou Unreal).
+  if (p.kind === 'terrestrial' && p.cities.amount > 0) {
+    const cityTex = tex('cities', true);
+    const lights = new THREE.Mesh(
+      new THREE.SphereGeometry(1.0015, 256, 128),
+      new THREE.MeshStandardMaterial({
+        name: `${name}_lumieres_nuit`, color: 0x000000, map: cityTex, transparent: true,
+        emissive: 0xffffff, emissiveMap: cityTex, emissiveIntensity: p.cities.intensity * 1.5, roughness: 1, metalness: 0,
+      }),
+    );
+    lights.name = 'lumieres_nuit';
+    tilt.add(lights);
   }
 
   root.userData = {
@@ -101,6 +114,7 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
       atmosphere: p.atmosphere.enabled
         ? { color: p.atmosphere.color, density: p.atmosphere.density, heightRelative: p.atmosphere.thickness }
         : null,
+      cityLights: p.kind === 'terrestrial' && p.cities.amount > 0 ? 'mesh lumieres_nuit : à n’afficher que sur la face de nuit' : null,
       unit: '1 unité = 1 rayon planétaire',
       radiusKm: p.radiusKm,
     },
@@ -112,7 +126,7 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
       for (const t of created) t.dispose();
       // Les anneaux clonés partagent le matériau de l'aperçu : on ne libère que ce qui a été créé ici.
       for (const o of tilt.children) {
-        if (o instanceof THREE.Mesh && o.name !== 'anneaux') {
+        if (o instanceof THREE.Mesh && !o.name.startsWith('anneaux')) {
           o.material.dispose();
           o.geometry.dispose();
         }

@@ -517,3 +517,21 @@ test('vues : le trou noir ne laisse pas de fantôme des planètes dans le fond',
   expect(diff / (withPlanet.length / 4) / 3).toBeLessThan(4);
   await page.evaluate(() => window.astra.applyQuality('auto'));
 });
+
+test('bouton aléatoire : un nouvel objet dans chaque onglet, absent des vues', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  for (const type of ['planet', 'star', 'blackhole', 'asteroids', 'skybox']) {
+    await page.click(`.modes button[data-type="${type}"]`);
+    await expect(page.locator('#randomize')).toBeVisible();
+    const before = await page.evaluate(() => JSON.stringify(window.astra.state.params));
+    await page.click('#randomize');
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => JSON.stringify(window.astra.state.params));
+    expect(after, type).not.toBe(before);
+    await expect(page.locator('#dirty')).toHaveClass(/on/);
+  }
+  await page.click('.modes button[data-type="view"]');
+  await expect(page.locator('#randomize')).toBeHidden();
+  expect(errors).toEqual([]);
+});

@@ -79,6 +79,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   sinon les terres déplacées deviennent des sommets enneigés. Nuages par latitude (`clouds.equator`, `clouds.bands`),
   cyclones (`storms.*` : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
   asymétriques (`ice.balance`). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
+  Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
+  la nuit** dans le matériau (`addRingShadow(..., cities)`, coordonnée `vCityUv` propre : `vMapUv` n'existe pas avant
+  la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. Cratères : signal dans le canal A de la cible de
+  hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
+  (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
+  analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
 - `src/render/sky/` : ciel. Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond
   diffus porte la transmission de la poussière (elle masque les étoiles). Sur ordinateur, le fond diffus est
@@ -148,6 +154,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Prompt des vues : autocomplétion des noms de la bibliothèque (`src/ui/autocomplete.ts`, logique pure testée) :
   **seulement après « @ »** (choix d'Hugo), filtre par début de nom ou de mot (accents ignorés, noms en
   plusieurs mots) ; insertion entre guillemets. Les tests e2e simulent la bibliothèque (`page.route`).
+- Bouton « Aléatoire » (dé, en haut à droite de la vue, sauf Vues) : `shared/randomize.ts`, tirage plausible (écart
+  modéré autour des valeurs par défaut, options absentes par défaut le restant 3 fois sur 4, une rotation de teinte
+  par groupe pour des palettes harmonieuses).
 - Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
   exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.

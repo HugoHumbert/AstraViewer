@@ -161,6 +161,16 @@ button.icon { padding: 2px 8px; }
 }
 .view-frame[hidden] { display: none; }
 .stage { overflow: hidden; }
+.stage-btn {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 4;
+  background: #0b0f19cc;
+  backdrop-filter: blur(6px);
+  font-size: 13px;
+}
+.stage-btn[hidden] { display: none; }
 .fly-hint {
   position: absolute;
   right: 10px;

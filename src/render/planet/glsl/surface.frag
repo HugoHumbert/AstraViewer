@@ -1,6 +1,6 @@
 // Passe 2 : textures finales, une sortie par appel (uOutput).
 // 0 = couleur, 1 = normales (espace tangent), 2 = rugosité (canal G, convention glTF),
-// 3 = émission, 4 = nuages (RGBA).
+// 3 = émission, 4 = nuages (RGBA), 5 = lumières des villes (RGB couleur, A intensité).
 precision highp float;
 #include <noise>
 
@@ -21,6 +21,8 @@ uniform float uCaps;
 uniform float uCapsBalance; // > 0 : calotte nord plus grande
 uniform vec3 uIce;
 uniform float uLava;
+uniform float uCities;
+uniform vec3 uCityColor;
 uniform vec3 uLavaColor;
 
 uniform float uBands, uTurbulence, uContrast;
@@ -42,6 +44,8 @@ struct Surface { vec3 albedo; float rough; float lava; };
 
 // Niveau de la mer au texel courant : global, abaissé (terres) ou relevé (mers) par la répartition.
 float gSea;
+// Signal des cratères au texel courant (< 0 : fond, > 0 : rebord).
+float gCrater;
 
 // Altitude relative des terres : comptée depuis le plus haut des deux niveaux, pour qu'une terre
 // qui émerge grâce à la répartition commence en plaine, et qu'une côte déplacée reste basse.
@@ -60,6 +64,35 @@ float lavaMask(vec3 dir, float h) {
     m = max(m, smoothstep(0.75, 1.0, uLava) * (1.0 - 0.75 * crust));
   }
   return clamp(m * smoothstep(0.0, 0.15, uLava), 0.0, 1.0);
+}
+
+/** Part de glace polaire au point (0 à 1). */
+float iceAmount(vec3 dir) {
+  if (uCaps <= 0.0) return 0.0;
+  // Taille propre à chaque calotte : le déséquilibre agrandit l'une et réduit l'autre.
+  float cap = clamp(uCaps * (1.0 + uCapsBalance * sign(dir.y)), 0.0, 1.0);
+  float edge = 1.0 - cap;
+  float lat = abs(dir.y) + fbm(dir * 6.0 + uSeed, 5) * 0.07;
+  return cap >= 0.999 ? 1.0 : cap <= 0.0 ? 0.0 : smoothstep(edge - 0.015, edge + 0.015, lat);
+}
+
+/**
+ * Lumières des villes : terres basses habitables, surtout près des côtes ; grandes régions
+ * peuplées, métropoles et semis de petites villes. Pas d'océan, de glace, de lave ni de sommets.
+ */
+vec4 cityLights(vec3 dir, float h) {
+  if (uCities <= 0.0 || h < gSea) return vec4(uCityColor, 0.0);
+  float t = landT(h);
+  float habitable = (1.0 - smoothstep(0.3, 0.6, t)) * (1.0 - iceAmount(dir)) * (1.0 - lavaMask(dir, h));
+  float coast = 1.0 - smoothstep(0.0, 0.1, h - gSea);
+  // Régions peuplées (plus nombreuses avec l'urbanisation, attirées par les côtes).
+  float regions = smoothstep(0.66 - uCities * 0.4, 0.8 - uCities * 0.4, fbm(dir * 3.0 + uSeed + 60.0, 4) * 0.5 + 0.5 + coast * 0.15);
+  // Métropoles : quelques noyaux brillants ; villes : semis de points ; routes : fils ténus.
+  float metro = smoothstep(0.72, 0.95, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
+  float towns = pow(max(snoise(dir * 260.0 + uSeed * 2.1), 0.0), 6.0) * (0.4 + uCities);
+  float roads = pow(1.0 - abs(snoise(dir * 60.0 + uSeed * 0.7)), 30.0) * 0.25;
+  float light = habitable * regions * (metro * 0.8 + towns + roads);
+  return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }
 
 Surface terrestrial(vec3 dir, vec2 hm) {
@@ -83,15 +116,12 @@ Surface terrestrial(vec3 dir, vec2 hm) {
     s.rough = 0.85;
   }
 
-  if (uCaps > 0.0) {
-    // Taille propre à chaque calotte : le déséquilibre agrandit l'une et réduit l'autre.
-    float cap = clamp(uCaps * (1.0 + uCapsBalance * sign(dir.y)), 0.0, 1.0);
-    float edge = 1.0 - cap;
-    float lat = abs(dir.y) + fbm(dir * 6.0 + uSeed, 5) * 0.07;
-    float ice = cap >= 0.999 ? 1.0 : cap <= 0.0 ? 0.0 : smoothstep(edge - 0.015, edge + 0.015, lat);
-    s.albedo = mix(s.albedo, uIce, ice);
-    s.rough = mix(s.rough, 0.45, ice);
-  }
+  // Cratères visibles dans les couleurs : fond assombri, rebord et éjectas éclaircis.
+  if (h >= gSea && gCrater != 0.0) s.albedo *= clamp(1.0 + (gCrater < 0.0 ? 1.1 : 2.5) * gCrater, 0.55, 1.35);
+
+  float ice = iceAmount(dir);
+  s.albedo = mix(s.albedo, uIce, ice);
+  s.rough = mix(s.rough, 0.45, ice);
 
   s.lava = lavaMask(dir, h);
   s.albedo = mix(s.albedo, s.albedo * 0.18, s.lava);
@@ -227,6 +257,7 @@ void main() {
   if (uOutput == 4) { outColor = clouds(dir); return; }
 
   if (uKind == 1) {
+    if (uOutput == 5) { outColor = vec4(0.0); return; }
     if (uOutput == 0) outColor = vec4(gasGiant(dir), 1.0);
     else if (uOutput == 1) outColor = vec4(0.5, 0.5, 1.0, 1.0);
     else if (uOutput == 2) outColor = vec4(1.0, 0.75, 0.0, 1.0);
@@ -234,9 +265,11 @@ void main() {
     return;
   }
 
-  vec3 hb = texture(uHeight, vUv).rgb;
+  vec4 hb = texture(uHeight, vUv);
   vec2 hm = hb.rg;
   gSea = uSea - hb.b;
+  gCrater = hb.a;
+  if (uOutput == 5) { outColor = cityLights(dir, hm.x); return; }
   if (uOutput == 1) { outColor = vec4(terrainNormal(dir), 1.0); return; }
   Surface s = terrestrial(dir, hm);
   if (uOutput == 0) outColor = vec4(s.albedo, 1.0);

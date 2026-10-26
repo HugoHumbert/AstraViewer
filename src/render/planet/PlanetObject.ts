@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
 import { PlanetBaker } from './bake.ts';
-import { ringCanvas, ringGeometry } from './rings.ts';
+import { ringAtlas, ringBelts, ringGeometry } from './rings.ts';
 import { addRingShadow, createRingShadowUniforms } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
 
@@ -18,7 +18,7 @@ export class PlanetObject extends THREE.Group {
   private surface: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private clouds: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private atmosphere: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  private rings: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
+  private rings: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
   private ringTexture: THREE.CanvasTexture | null = null;
   private ringUniforms = createRingShadowUniforms();
   params!: PlanetParams;
@@ -32,7 +32,7 @@ export class PlanetObject extends THREE.Group {
     this.surface = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), new THREE.MeshStandardMaterial({ metalness: 0, fog: false }));
     // La planète projette son ombre sur les anneaux ; l'ombre des anneaux est calculée dans le shader.
     this.surface.castShadow = true;
-    addRingShadow(this.surface.material, this.ringUniforms);
+    addRingShadow(this.surface.material, this.ringUniforms, true);
     this.spin.add(this.surface);
 
     this.clouds = new THREE.Mesh(
@@ -84,6 +84,9 @@ export class PlanetObject extends THREE.Group {
     m.emissiveMap = lava ? b.texture('emissive') : null;
     m.emissive.set(lava ? 0xffffff : 0x000000);
     m.emissiveIntensity = p.lava.intensity;
+    const cities = p.kind === 'terrestrial' && p.cities.amount > 0;
+    this.ringUniforms.uCityMap.value = cities ? b.texture('cities') : null;
+    this.ringUniforms.uCityIntensity.value = cities ? p.cities.intensity * 1.5 : 0;
     m.needsUpdate = true;
 
     const c = this.clouds.material;
@@ -111,52 +114,64 @@ export class PlanetObject extends THREE.Group {
   }
 
   private updateRings(p: PlanetParams) {
-    if (this.rings) {
-      this.tilt.remove(this.rings);
-      this.rings.geometry.dispose();
-      this.rings.material.dispose();
-      this.ringTexture?.dispose();
-      this.rings = null;
+    for (const ring of this.rings) {
+      this.tilt.remove(ring);
+      ring.geometry.dispose();
+      ring.material.dispose();
     }
+    this.rings = [];
+    this.ringTexture?.dispose();
+    this.ringTexture = null;
     const r = p.rings;
-    this.ringUniforms.uRingEnabled.value = r.enabled ? 1 : 0;
-    if (!r.enabled) return;
-    const outer = Math.max(r.outer, r.inner + 0.05);
-    this.ringTexture = new THREE.CanvasTexture(ringCanvas(p));
+    if (!r.enabled) {
+      this.ringUniforms.uRingCount.value = 0;
+      return;
+    }
+    const belts = ringBelts(p);
+    this.ringTexture = new THREE.CanvasTexture(ringAtlas(p, belts));
     this.ringTexture.colorSpace = THREE.SRGBColorSpace;
     this.ringTexture.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({
-      name: 'anneaux',
-      map: this.ringTexture,
-      transparent: true,
-      side: THREE.DoubleSide,
-      roughness: 1,
-      metalness: 0,
-      depthWrite: false,
-      fog: false,
-    });
-    // Les anneaux diffusent la lumière des deux côtés : la face non éclairée reste visible.
-    mat.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        #if NUM_DIR_LIGHTS > 0
-          if (dot(normal, directionalLights[0].direction) < 0.0) normal = -normal;
-        #endif`,
-      );
-    };
-    this.rings = new THREE.Mesh(ringGeometry(r.inner, outer), mat);
-    this.rings.receiveShadow = true;
     this.ringUniforms.uRingMap.value = this.ringTexture;
-    this.rings.renderOrder = 3;
-    this.tilt.add(this.rings);
+    this.ringUniforms.uRingCount.value = belts.length;
+    belts.forEach((belt, i) => {
+      const mat = new THREE.MeshStandardMaterial({
+        name: 'anneaux',
+        map: this.ringTexture,
+        transparent: true,
+        side: THREE.DoubleSide,
+        roughness: 1,
+        metalness: 0,
+        depthWrite: false,
+        fog: false,
+      });
+      // Les anneaux diffusent la lumière des deux côtés : la face non éclairée reste visible.
+      mat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          #if NUM_DIR_LIGHTS > 0
+            if (dot(normal, directionalLights[0].direction) < 0.0) normal = -normal;
+          #endif`,
+        );
+      };
+      const mesh = new THREE.Mesh(ringGeometry(belt.inner, belt.outer, (i + 0.5) / belts.length), mat);
+      mesh.name = i === 0 ? 'anneaux' : `anneaux_${i + 1}`;
+      mesh.rotation.set(0, belt.yaw, 0);
+      mesh.rotateX(belt.tilt);
+      mesh.userData.belt = belt;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 3;
+      this.rings.push(mesh);
+      this.tilt.add(mesh);
+    });
   }
+
 
   /** Rayon englobant (anneaux compris), en unités de scène. */
   get extent(): number {
     const p = this.params;
     if (!p) return 1;
-    return Math.max(1 + (p.atmosphere.enabled ? p.atmosphere.thickness : 0), p.rings.enabled ? p.rings.outer : 0);
+    return Math.max(1 + (p.atmosphere.enabled ? p.atmosphere.thickness : 0), p.rings.enabled ? Math.max(p.rings.outer, p.rings.inner + 0.05) : 0);
   }
 
   tick(dt: number, sunDir: THREE.Vector3) {
@@ -171,14 +186,17 @@ export class PlanetObject extends THREE.Group {
     u.uAtmRadius.value = u.uRadius.value * (1 + this.params.atmosphere.thickness);
 
     const ru = this.ringUniforms;
-    if (ru.uRingEnabled.value) {
-      const scale = u.uRadius.value;
-      ru.uRingCenter.value.copy(u.uCenter.value);
-      ru.uRingNormal.value.set(0, 1, 0).applyQuaternion(this.tilt.getWorldQuaternion(new THREE.Quaternion()));
-      ru.uRingInner.value = this.params.rings.inner * scale;
-      ru.uRingOuter.value = Math.max(this.params.rings.outer, this.params.rings.inner + 0.05) * scale;
-      ru.uRingSunDir.value.copy(u.uSunDir.value);
-    }
+    // La direction du soleil sert aussi aux lumières des villes.
+    ru.uRingSunDir.value.copy(u.uSunDir.value);
+    const scale = u.uRadius.value;
+    ru.uRingCenter.value.copy(u.uCenter.value);
+    const q = new THREE.Quaternion();
+    this.rings.forEach((ring, i) => {
+      const belt = ring.userData.belt as { inner: number; outer: number };
+      ru.uRingNormals.value[i].set(0, 1, 0).applyQuaternion(ring.getWorldQuaternion(q));
+      ru.uRingInner.value[i] = belt.inner * scale;
+      ru.uRingOuter.value[i] = belt.outer * scale;
+    });
   }
 
   /** Meshes exportables (sans l'atmosphère, qui est un effet de rendu). */

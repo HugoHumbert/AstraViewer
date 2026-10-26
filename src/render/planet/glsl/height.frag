@@ -12,6 +12,7 @@ uniform float uWarp;
 uniform float uMountains;
 uniform float uRidges;
 uniform float uCraters;
+uniform float uCraterSize;
 uniform float uLandNorth;   // -1 : terres au sud, 1 : au nord
 uniform float uLandEquator; // -1 : terres vers les pôles, 1 : ceinture équatoriale
 
@@ -35,12 +36,15 @@ void main() {
   float lat = dir.y + fbm(dir * 2.5 + uSeed + 17.0, 3) * 0.15;
   float coast = 0.6 * uLandNorth * lat + 0.45 * uLandEquator * (1.0 - 2.0 * abs(lat));
 
+  // Cratères : relief, et signal gardé dans le canal A pour les couleurs (fond sombre, rebord clair).
+  float crater = 0.0;
   if (uCraters > 0.0) {
-    vec3 cp = dir * 6.0 + uSeed * 0.37;
+    vec3 cp = dir * (6.0 / uCraterSize) + uSeed * 0.37;
     float c = craterField(cp) * 0.7 + craterField(cp * 2.7 + 3.0) * 0.4 + craterField(cp * 7.0 + 9.0) * 0.25;
-    h += uCraters * c;
+    crater = uCraters * c;
+    h += crater;
   }
 
   float moisture = fbm(dir * 2.0 + uSeed * 1.7 + 40.0, 5);
-  outColor = vec4(h, moisture, coast, 1.0);
+  outColor = vec4(h, moisture, coast, crater);
 }

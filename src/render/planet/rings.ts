@@ -29,10 +29,52 @@ const srgb = (hex: string): [number, number, number] => {
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 };
 
-/** Texture radiale des anneaux : u = 0 au bord intérieur, 1 au bord extérieur. */
-export function ringCanvas(p: PlanetParams, width = 2048): HTMLCanvasElement {
+/** Une ceinture d'anneaux : rayons (en rayons planétaires) et inclinaison propre. */
+export interface RingBelt {
+  inner: number;
+  outer: number;
+  /** Inclinaison par rapport au plan équatorial, et orientation de cette inclinaison (radians). */
+  tilt: number;
+  yaw: number;
+}
+
+/**
+ * Découpe [intérieur, extérieur] en `count` ceintures séparées par des vides. Avec un écart
+ * d'inclinaison, chaque ceinture penche un peu différemment (fantaisie : peu réaliste).
+ */
+export function ringBelts(p: PlanetParams): RingBelt[] {
   const r = p.rings;
-  const rand = rng(p.seed + 77);
+  const inner = r.inner;
+  const outer = Math.max(r.outer, r.inner + 0.05);
+  const n = Math.max(1, Math.round(r.count));
+  const rand = rng(p.seed + 131);
+  const slot = (outer - inner) / n;
+  const gap = n > 1 ? slot * r.separation : 0;
+  return Array.from({ length: n }, (_, i) => {
+    const a = inner + i * slot + (i > 0 ? gap / 2 : 0);
+    const b = inner + (i + 1) * slot - (i < n - 1 ? gap / 2 : 0);
+    const spread = THREE.MathUtils.degToRad(r.tiltSpread);
+    return { inner: a, outer: Math.max(b, a + 0.02), tilt: n > 1 ? spread * (i / (n - 1) - 0.5) * 2 * (0.6 + 0.4 * rand()) : 0, yaw: rand() * Math.PI * 2 };
+  });
+}
+
+/** Hauteur d'une rangée de l'atlas : assez pour que les mipmaps ne mélangent pas les ceintures. */
+export const RING_ROW = 32;
+
+/** Atlas des ceintures : rangée i = texture radiale de la ceinture i. */
+export function ringAtlas(p: PlanetParams, belts: RingBelt[], width = 2048): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = RING_ROW * belts.length;
+  const ctx = canvas.getContext('2d')!;
+  belts.forEach((_, i) => ctx.drawImage(ringCanvas(p, width, i), 0, RING_ROW * i, width, RING_ROW));
+  return canvas;
+}
+
+/** Texture radiale d'une ceinture : u = 0 au bord intérieur, 1 au bord extérieur. */
+export function ringCanvas(p: PlanetParams, width = 2048, belt = 0): HTMLCanvasElement {
+  const r = p.rings;
+  const rand = rng(p.seed + 77 + belt * 1009);
   const broad = valueNoise(rand, 12);
   const mid = valueNoise(rand, 60);
   const fine = valueNoise(rand, 400);
@@ -74,14 +116,14 @@ export function ringCanvas(p: PlanetParams, width = 2048): HTMLCanvasElement {
 }
 
 /** Anneau plat dans le plan XZ, avec des UV radiales. */
-export function ringGeometry(inner: number, outer: number): THREE.BufferGeometry {
+export function ringGeometry(inner: number, outer: number, v = 0.5): THREE.BufferGeometry {
   const geo = new THREE.RingGeometry(inner, outer, 256, 1);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
-  const v = new THREE.Vector3();
+  const p = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    uv.setXY(i, (v.length() - inner) / (outer - inner), 0.5);
+    p.fromBufferAttribute(pos, i);
+    uv.setXY(i, (p.length() - inner) / (outer - inner), v);
   }
   geo.rotateX(-Math.PI / 2);
   return geo;

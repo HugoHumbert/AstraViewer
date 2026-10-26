@@ -46,6 +46,8 @@ export const en: Record<MessageKey, string> = {
   'type.blackhole': 'black hole',
   'type.asteroids': 'asteroids',
   'type.skybox': 'skybox',
+  'random.label': 'Random',
+  'random.title': 'Roll a random object (plausible values, harmonious palette)',
   'panel.prompt': 'Prompt',
   'panel.manual': 'Settings',
   'panel.edit': 'Modify',
@@ -60,6 +62,7 @@ export const en: Record<MessageKey, string> = {
   'controls.general': 'General',
   'controls.randomSeed': 'Random seed',
   'controls.tintNote': 'White = physical colors (from temperature). The more vivid the chosen color, the more it replaces them.',
+  'controls.fantasyNote': 'Fantasy: real rings stay in a single plane.',
   'controls.scaleNote': 'Real size: does not change the preview, keeps objects in proportion in future composed views.',
 
   'library.delete': 'Delete',

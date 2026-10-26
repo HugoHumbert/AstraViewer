@@ -45,6 +45,8 @@ export const fr = {
   'type.blackhole': 'trou noir',
   'type.asteroids': 'astéroïdes',
   'type.skybox': 'skybox',
+  'random.label': 'Aléatoire',
+  'random.title': 'Tirer un objet au hasard (valeurs plausibles, palette harmonieuse)',
   'panel.prompt': 'Prompt',
   'panel.manual': 'Réglages',
   'panel.edit': 'Modifier',
@@ -59,6 +61,7 @@ export const fr = {
   'controls.general': 'Général',
   'controls.randomSeed': 'Graine aléatoire',
   'controls.tintNote': 'Blanc = couleurs physiques (selon la température). Plus la couleur choisie est vive, plus elle les remplace.',
+  'controls.fantasyNote': 'Fantaisie : de vrais anneaux restent dans un seul plan.',
   'controls.scaleNote': 'Taille réelle : ne change pas l’aperçu, sert à respecter les proportions entre objets dans les futures vues.',
 
   'library.delete': 'Supprimer',

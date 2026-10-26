@@ -6,7 +6,7 @@ const isGas = (p: Params) => p.kind === 'gas';
 export const planetSpec: ObjectSpec = {
   type: 'planet',
   label: 'Planète',
-  version: 2,
+  version: 3,
   root: [
     {
       type: 'enum', key: 'kind', label: 'Type', default: 'terrestrial',
@@ -29,6 +29,7 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'mountains', label: 'Montagnes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Amount of mountain ranges on land' },
         { type: 'number', key: 'ridges', label: 'Crêtes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Sharpness of mountain ridges' },
         { type: 'number', key: 'craters', label: 'Cratères', min: 0, max: 1, step: 0.01, default: 0, doc: 'Impact craters. 0 for worlds with oceans or thick atmosphere (erosion erases them); 0.3-0.9 for moons and airless rocks' },
+        { type: 'number', key: 'craterSize', label: 'Taille des cratères', min: 0.3, max: 3, step: 0.01, default: 1, doc: 'Size of craters: 0.3 = many small pits, 1 = typical, 3 = a few giant impact basins' },
         { type: 'number', key: 'north', label: 'Terres au nord / au sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where land gathers: 1 = mostly in the northern hemisphere, -1 = mostly in the south, 0 = anywhere' },
         { type: 'number', key: 'equator', label: 'Terres à l’équateur / aux pôles', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where land gathers: 1 = a continental belt around the equator, -1 = polar continents with an equatorial ocean, 0 = anywhere' },
         { type: 'number', key: 'relief', label: 'Intensité du relief', min: 0, max: 3, step: 0.01, default: 1, doc: 'Visual strength of surface bumps (normal map); 1 typical' },
@@ -68,6 +69,14 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0, doc: 'Glowing lava cracks in low terrain. 0 for most planets; 0.1-0.3 = a few volcanic regions; 0.5-0.8 = hellish lava world; above 0.75 basins become lava seas' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ff5a1a', doc: 'Lava glow color' },
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 10, step: 0.1, default: 3, doc: 'Lava glow brightness' },
+      ],
+    },
+    {
+      key: 'cities', label: 'Villes', visibleIf: isRocky,
+      fields: [
+        { type: 'number', key: 'amount', label: 'Urbanisation', min: 0, max: 1, step: 0.01, default: 0, doc: 'City lights on the night side: 0 = uninhabited, 0.3 = Earth today, 0.7+ = heavily urbanized, 1 = ecumenopolis' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#ffb066', doc: 'City light color (sodium orange #ffb066, LED white #fff2dd, sci-fi cyan #66e0ff)' },
+        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'City light brightness' },
       ],
     },
     {
@@ -122,6 +131,9 @@ export const planetSpec: ObjectSpec = {
         { type: 'color', key: 'color2', label: 'Couleur 2', default: '#7d6e5c', doc: 'Ring secondary color' },
         { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.85, doc: 'Ring opacity' },
         { type: 'number', key: 'gaps', label: 'Divisions', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Amount of thin bands and gaps' },
+        { type: 'int', key: 'count', label: 'Nombre de ceintures', min: 1, max: 4, default: 1, doc: 'Number of separate ring belts with empty space between them (Saturn-like systems: 2-3)' },
+        { type: 'number', key: 'separation', label: 'Vide entre ceintures', min: 0, max: 0.8, step: 0.01, default: 0.25, doc: 'Width of the empty gaps between belts, as a share of each belt slot' },
+        { type: 'number', key: 'tiltSpread', label: 'Écart d’inclinaison (°)', min: 0, max: 60, step: 0.5, default: 0, doc: 'Different tilt for each belt, in degrees. Not physically stable (real rings share one plane): keep 0 unless the user wants fantasy', note: 'controls.fantasyNote' },
       ],
     },
     {
@@ -138,15 +150,16 @@ export interface PlanetParams {
   kind: 'terrestrial' | 'gas';
   seed: number;
   radiusKm: number;
-  terrain: { size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; north: number; equator: number; relief: number };
+  terrain: { size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; craterSize: number; north: number; equator: number; relief: number };
   ocean: { level: number; deep: string; shallow: string };
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
   ice: { caps: number; balance: number; color: string };
   lava: { amount: number; color: string; intensity: number };
+  cities: { amount: number; color: string; intensity: number };
   gas: { bands: number; turbulence: number; contrast: number; storms: number; color1: string; color2: string; color3: string; storm: string };
   clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number };
   storms: { count: number; size: number; latitude: number };
   atmosphere: { enabled: boolean; color: string; density: number; thickness: number };
-  rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number };
+  rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number; count: number; separation: number; tiltSpread: number };
   orientation: { tilt: number; spin: number };
 }

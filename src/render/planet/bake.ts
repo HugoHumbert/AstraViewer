@@ -13,10 +13,10 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc);
 
-export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds';
-const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4 };
-const SRGB_LAYERS: Layer[] = ['map', 'emissive', 'clouds'];
-export const LAYERS: Layer[] = ['map', 'normal', 'rough', 'emissive', 'clouds'];
+export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds' | 'cities';
+const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4, cities: 5 };
+const SRGB_LAYERS: Layer[] = ['map', 'emissive', 'clouds', 'cities'];
+export const LAYERS: Layer[] = ['map', 'normal', 'rough', 'emissive', 'clouds', 'cities'];
 
 /** Décalage de bruit déterministe à partir de la graine (petit, pour garder la précision float). */
 export function seedVector(seed: number): THREE.Vector3 {
@@ -59,7 +59,7 @@ export class PlanetBaker {
         uSeed: { value: new THREE.Vector3() },
         uScale: { value: 1 }, uDetail: { value: 7 }, uWarp: { value: 0 },
         uMountains: { value: 0 }, uRidges: { value: 0 }, uCraters: { value: 0 },
-        uLandNorth: { value: 0 }, uLandEquator: { value: 0 },
+        uLandNorth: { value: 0 }, uLandEquator: { value: 0 }, uCraterSize: { value: 1 },
       },
     });
     this.surfaceMat = new THREE.RawShaderMaterial({
@@ -71,7 +71,7 @@ export class PlanetBaker {
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
-          'uCycloneSize', 'uCycloneLatitude'].map((k) => [k, { value: null as unknown }]),
+          'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -125,6 +125,7 @@ export class PlanetBaker {
       h.uCraters.value = p.terrain.craters;
       h.uLandNorth.value = p.terrain.north;
       h.uLandEquator.value = p.terrain.equator;
+      h.uCraterSize.value = p.terrain.craterSize;
       this.quad.material = this.heightMat;
       this.renderer.setRenderTarget(this.heightRT);
       this.renderer.render(this.scene, this.camera);
@@ -164,6 +165,8 @@ export class PlanetBaker {
     set('uCloudOpacity', p.clouds.opacity);
     set('uCloudColor', color(p.clouds.color));
     set('uCapsBalance', p.ice.balance);
+    set('uCities', p.cities.amount);
+    set('uCityColor', color(p.cities.color));
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
     set('uCyclones', p.storms.count);

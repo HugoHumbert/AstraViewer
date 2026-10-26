@@ -1,4 +1,5 @@
 import { defaults, sanitize, type Params } from '../shared/spec.ts';
+import { randomize } from '../shared/randomize.ts';
 import { skyboxSpec, type SkyboxParams } from '../shared/skybox.ts';
 import type { LibraryEntry, LlmStatus } from '../shared/registry.ts';
 import { api } from './api.ts';
@@ -194,6 +195,7 @@ function showEditorUi() {
   $<HTMLTextAreaElement>('#prompt').placeholder = editor.texts.placeholder;
   $('#background-row').hidden = !editor.usesBackground;
   $('#prompt-hint').hidden = editor.type !== 'view';
+  $('#randomize').hidden = editor.type === 'view';
   autocomplete.close();
   if (editor.type === 'view') refreshCatalog();
   for (const row of document.querySelectorAll<HTMLElement>('.light-dir')) row.hidden = !editor.usesLightDirection;
@@ -465,6 +467,12 @@ async function runPrompt() {
 }
 
 $('#edit').addEventListener('click', runPrompt);
+
+// Dé : nouvel objet tiré au hasard (valeurs plausibles), même nom, non enregistré.
+$('#randomize').addEventListener('click', () => {
+  if (editor.type === 'view') return;
+  setObject(state().id, state().name, randomize(editor.spec), true);
+});
 
 // ---------------------------------------------------------------- autocomplétion (vues)
 
