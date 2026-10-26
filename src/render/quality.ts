@@ -68,8 +68,13 @@ export interface DeviceInfo {
   deviceMemory?: number;
 }
 
-/** Cartes dédiées et puces Apple puissantes. */
-const STRONG = /\b(rtx|gtx 1[06-9]\d\d|gtx 16\d\d|quadro|radeon rx|radeon pro|arc a[3-9]|apple m\d (pro|max|ultra))\b/i;
+/**
+ * Cartes dédiées et puces Apple puissantes. Firefox remplace le vrai nom par un modèle générique
+ * d'une petite liste (« GeForce GTX 980 », « Radeon R9 200 Series ») : on les compte comme dédiées.
+ */
+const STRONG = /\b(rtx|gtx \d{3,4}|quadro|radeon rx|radeon pro|radeon r9|arc a[3-9]|apple m\d (pro|max|ultra))\b/i;
+/** Cartes NVIDIA d'entrée de gamme (MX, GT) : pas de niveau haut. */
+const WEAK_NVIDIA = /\b(mx\s?\d{3}|gt \d{3,4})\b/i;
 /** Rendu logiciel : inutilisable pour ce genre de shaders. */
 const SOFTWARE = /swiftshader|llvmpipe|software|microsoft basic render/i;
 /** Puces intégrées de PC portables. */
@@ -82,6 +87,7 @@ export function detectLevel(d: DeviceInfo): QualityLevel {
   if (SOFTWARE.test(d.gpu) || d.maxTextureSize < 8192) return 'low';
   if (d.deviceMemory !== undefined && d.deviceMemory < 4) return 'low';
   if (d.mobile) return STRONG_MOBILE.test(d.gpu) ? 'medium' : 'low';
+  if (WEAK_NVIDIA.test(d.gpu)) return 'medium';
   if (STRONG.test(d.gpu)) return 'high';
   if (/apple m\d/i.test(d.gpu)) return 'medium';
   if (INTEGRATED.test(d.gpu)) return /iris\(r\) xe|iris xe|arc/i.test(d.gpu) ? 'medium' : 'low';

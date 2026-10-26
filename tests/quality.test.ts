@@ -15,6 +15,12 @@ describe('détection du niveau', () => {
     ['ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)', 'low'],
     ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)', 'low'],
     ['Google SwiftShader', 'low'],
+    // Noms génériques donnés par Firefox à la place du vrai modèle.
+    ['NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0, D3D11', 'high'],
+    ['ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar', 'high'],
+    ['Radeon R9 200 Series, or similar', 'high'],
+    ['NVIDIA GeForce MX450', 'medium'],
+    ['NVIDIA GeForce GT 1030', 'medium'],
     ['', 'medium'],
   ])('ordinateur : %s → %s', (gpu, level) => {
     expect(detectLevel(desktop(gpu))).toBe(level);
