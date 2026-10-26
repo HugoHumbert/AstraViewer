@@ -3,6 +3,7 @@ import type { BlackholeParams } from '../../../shared/blackhole.ts';
 import { blackbody } from '../../../shared/star.ts';
 import { seedVector } from '../planet/bake.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
+import skySrc from '../sky/glsl/sky.glsl?raw';
 import bhSrc from './glsl/blackhole.glsl?raw';
 
 const [bhVertex, bhFragment] = bhSrc.split('//#fragment');
@@ -50,7 +51,7 @@ export class BlackholeObject extends THREE.Group {
       new THREE.SphereGeometry(450, 64, 32),
       new THREE.ShaderMaterial({
         vertexShader: bhVertex,
-        fragmentShader: bhFragment.replace('#include <noise>', noiseSrc),
+        fragmentShader: bhFragment.replace('#include <noise>', noiseSrc).replace('#include <sky>', skySrc),
         defines: { MAX_STEPS: maxSteps },
         uniforms: {
           uSky: { value: this.cubeTarget.texture },
@@ -58,7 +59,7 @@ export class BlackholeObject extends THREE.Group {
           uWorldToLocal: { value: new THREE.Matrix4() },
           uLocalToWorld: { value: new THREE.Matrix4() },
           uTime: { value: 0 },
-          uSeed: { value: new THREE.Vector3() },
+          uDiskSeed: { value: new THREE.Vector3() },
           uLensing: { value: 1 },
           uDisk: { value: true },
           uInner: { value: 3 }, uOuter: { value: 14 }, uTemp: { value: 7000 }, uBrightness: { value: 1 },
@@ -87,6 +88,20 @@ export class BlackholeObject extends THREE.Group {
     if (this.mesh) this.mesh.material.uniforms.uSky.value = this.cubeTarget.texture;
   }
 
+  /**
+   * Ciel calculé en direct (uniformes partagés avec la skybox affichée) ou lu dans la cubemap
+   * capturée. En direct, la capture n'est plus utilisée.
+   */
+  useLiveSky(uniforms: Record<string, THREE.IUniform> | null) {
+    const m = this.mesh.material;
+    const live = !!uniforms;
+    if (uniforms) Object.assign(m.uniforms, uniforms);
+    if (live === 'LIVE_SKY' in m.defines) return;
+    if (live) m.defines.LIVE_SKY = '';
+    else delete m.defines.LIVE_SKY;
+    m.needsUpdate = true;
+  }
+
   /** Qualité : taille des faces de la cubemap du ciel et étapes par rayon. Recapturer le ciel ensuite. */
   setQuality(cubeSize: number, maxSteps: number) {
     if (this.cubeTarget.width !== cubeSize) this.createCube(cubeSize);
@@ -100,7 +115,7 @@ export class BlackholeObject extends THREE.Group {
   update(p: BlackholeParams) {
     this.params = p;
     const u = this.mesh.material.uniforms;
-    u.uSeed.value.copy(seedVector(p.seed));
+    u.uDiskSeed.value.copy(seedVector(p.seed));
     u.uLensing.value = p.relativity.lensing;
     u.uDisk.value = p.disk.enabled;
     u.uInner.value = p.disk.inner;

@@ -12,6 +12,10 @@ void main() {
 
 //#fragment
 #include <noise>
+#ifdef LIVE_SKY
+#include <sky>
+uniform float uPixelAngle;
+#endif
 varying vec3 vWorld;
 
 uniform samplerCube uSky;
@@ -19,7 +23,7 @@ uniform sampler2D uBlackbody;   // couleur du corps noir, 1000 K → 40000 K
 uniform mat4 uWorldToLocal;
 uniform mat4 uLocalToWorld;
 uniform float uTime;
-uniform vec3 uSeed;
+uniform vec3 uDiskSeed;
 
 uniform float uLensing;
 uniform bool uDisk;
@@ -66,7 +70,7 @@ vec4 diskSample(vec3 hit, vec3 rayDir) {
 
   // Rotation différentielle (képlérienne) : le gaz intérieur tourne plus vite.
   float phi = atan(hit.z, hit.x) + uTime * uSpeed * 3.0 * pow(r / uInner, -1.5);
-  vec3 q = vec3(cos(phi) * 1.6, sin(phi) * 1.6, r * 0.9) + uSeed;
+  vec3 q = vec3(cos(phi) * 1.6, sin(phi) * 1.6, r * 0.9) + uDiskSeed;
   float arcs = fbm(vec3(q.xy, r * 3.5), 5) * 0.5 + 0.5;          // étiré le long de l'orbite
   float clumps = fbm(q * 2.5 + 7.0, 4) * 0.5 + 0.5;
   float dens = mix(1.0, 0.25 + 1.2 * arcs * (0.6 + 0.6 * clumps), uTurbulence);
@@ -96,7 +100,7 @@ float jetDensity(vec3 p) {
   if (y > uJetLength || y < 0.5) return 0.0;
   float w = uJetWidth * (0.35 + y * 0.06);
   float rho = length(p.xz);
-  float n = 0.6 + 0.8 * (fbm(vec3(p.xz * 1.5, y * 0.4 - uTime * 2.0) + uSeed, 3) * 0.5 + 0.5);
+  float n = 0.6 + 0.8 * (fbm(vec3(p.xz * 1.5, y * 0.4 - uTime * 2.0) + uDiskSeed, 3) * 0.5 + 0.5);
   return exp(-rho * rho / (w * w)) * (1.0 - y / uJetLength) * n / (0.3 + y * 0.05);
 }
 
@@ -163,7 +167,14 @@ void main() {
   vec3 sky = vec3(0.0);
   if (trans > 0.0) {
     if (uLensing > 0.0) dir = weakDeflection(pos, dir);
-    sky = textureLod(uSky, normalize(mat3(uLocalToWorld) * dir), 0.0).rgb;
+    vec3 wdir = normalize(mat3(uLocalToWorld) * dir);
+#ifdef LIVE_SKY
+    // Ciel calculé dans la direction du rayon dévié : net à tout zoom (la cubemap pixellise).
+    vec4 d = skyDiffuse(wdir);
+    sky = d.rgb + stars(wdir, uPixelAngle) * d.a;
+#else
+    sky = textureLod(uSky, wdir, 0.0).rgb;
+#endif
   }
   vec3 outCol = col + trans * sky;
   // Garde-fou : un NaN ou une valeur énorme serait étalé en rectangles noirs par le bloom.

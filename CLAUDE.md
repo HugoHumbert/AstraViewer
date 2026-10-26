@@ -91,7 +91,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
   faible analytique au-delà (pas de couture). Le ciel est capturé dans une cubemap (`captureSky`) à chaque changement
   de fond (`Editor.backgroundChanged`). La capture ne doit contenir **que le ciel** : sinon les planètes d'une vue y restent figées
-  et réapparaissent en disque fantôme qui ne suit pas la caméra (signalé par Hugo ; test e2e). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
+  et réapparaissent en disque fantôme qui ne suit pas la caméra (signalé par Hugo ; test e2e).
+  En qualité haute (`skyLive`), le trou noir **calcule le ciel** dans la direction de chaque rayon dévié (`useLiveSky`,
+  uniformes partagés `Sky.sharedUniforms`, `#include <sky>`) : la cubemap (2048 px pour 90°) pixellisait au zoom
+  sur grand écran. Coût ≈ 10 ms/image à 1700×1460 sur RTX 5080 (la résolution dynamique prend le relais au-delà). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
   et décalage gravitationnel réglables. Export 4K sans suréchantillonnage (coût du lancer de rayons).
 - `src/render/asteroids/` : **décor dans lequel on se place** (demande d'Hugo : « pas un objet vu de l'extérieur »).
   Caméra en vol libre (`setCameraMode('fly')` : glisser pour regarder, ZQSD/WASD par `e.code`, A/E, Maj, molette).
@@ -141,7 +144,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
   remplace par un vrai nom.
 - Prompt des vues : autocomplétion des noms de la bibliothèque (`src/ui/autocomplete.ts`, logique pure testée) :
-  « @ » ouvre toute la liste, sinon à partir de 3 lettres en début de nom ou de mot (accents ignorés, noms en
+  **seulement après « @ »** (choix d'Hugo), filtre par début de nom ou de mot (accents ignorés, noms en
   plusieurs mots) ; insertion entre guillemets. Les tests e2e simulent la bibliothèque (`page.route`).
 - Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
   exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).

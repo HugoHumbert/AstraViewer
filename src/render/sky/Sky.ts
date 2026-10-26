@@ -198,6 +198,11 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
     this.material.uniforms.uDiffuseSize.value.set(width, width / 2);
   }
 
+  /** Uniformes du ciel (partagés par référence) : un autre shader peut l'évaluer à l'identique. */
+  get sharedUniforms(): Record<string, THREE.IUniform> {
+    return { ...this.uniforms, uPixelAngle: this.material.uniforms.uPixelAngle };
+  }
+
   /** Taille angulaire d'un pixel de l'image finale : fixe la netteté des étoiles. */
   setPixelAngle(a: number) {
     this.material.uniforms.uPixelAngle.value = a;

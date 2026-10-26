@@ -35,6 +35,7 @@ export class BlackholeEditor implements Editor {
     const v = this.ctx.viewer;
     v.setCameraMode('orbit', { min: 0.6, max: 60 });
     v.sky.update(this.ctx.background(), this.ctx.quality().skyPanorama);
+    this.applySkyMode();
     this.backgroundChanged();
     this.blackhole.visible = true;
     // Le trou noir redessine tout le fond (déformé) : la skybox directe est masquée.
@@ -49,6 +50,12 @@ export class BlackholeEditor implements Editor {
   qualityChanged() {
     const q = this.ctx.quality();
     this.blackhole.setQuality(q.blackholeCube, q.blackholeSteps);
+    this.applySkyMode();
+  }
+
+  /** Qualité haute : ciel calculé dans chaque rayon (net à tout zoom) ; sinon cubemap capturée. */
+  private applySkyMode() {
+    this.blackhole.useLiveSky(this.ctx.quality().skyLive ? this.ctx.viewer.sky.sharedUniforms : null);
   }
 
   /** Le fond a changé : nouvelle capture du ciel à travers lequel la lumière est déviée. */

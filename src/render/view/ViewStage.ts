@@ -79,6 +79,7 @@ export class ViewStage extends THREE.Group {
         case 'blackhole': {
           const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
           object.update(element.params as unknown as BlackholeParams);
+          object.useLiveSky(q.skyLive ? this.viewer.sky.sharedUniforms : null);
           this.built.push({ kind: 'blackhole', element, object });
           this.add(object);
           break;

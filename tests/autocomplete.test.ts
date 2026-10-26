@@ -21,21 +21,19 @@ describe('autocomplétion du prompt', () => {
     expect(names('@viol')).toEqual(['Géante Violette']);
   });
 
-  it('sans « @ » : à partir de 3 lettres en début de nom ou de mot', () => {
-    expect(names('la skybox Nébu')).toEqual(['Nébuleuse rouge']);
-    expect(names('une ta')).toBeNull();
-    expect(names('une tat')).toEqual(['Tata', 'Soleil de Tatooine']);
+  it('sans « @ » : aucune suggestion, même en écrivant un nom connu', () => {
+    expect(names('la skybox Nébu')).toBeNull();
+    expect(names('à droite la Géante Vio')).toBeNull();
   });
 
-  it('noms en plusieurs mots : la plus longue suite qui correspond', () => {
-    const c = findCompletion('à droite la Géante Vio', 22, lib)!;
+  it('noms en plusieurs mots après « @ »', () => {
+    const c = findCompletion('à droite @Géante Vio', 20, lib)!;
     expect(c.items.map((i) => i.name)).toEqual(['Géante Violette']);
-    expect('à droite la Géante Vio'.slice(c.start, c.end)).toBe('Géante Vio');
   });
 
   it('rien si le mot n’est pas en cours d’écriture, ou déjà complet', () => {
-    expect(names('la planète', 3)).toBeNull();
-    expect(names('avec Tata')).toBeNull();
+    expect(names('@tata', 2)).toEqual(['Tata', 'Soleil de Tatooine']);
+    expect(names('avec @Tata')).toBeNull(); // déjà écrit en entier
     expect(names('avec « Tata » ')).toBeNull();
   });
 

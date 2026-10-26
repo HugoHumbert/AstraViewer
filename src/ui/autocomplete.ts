@@ -31,11 +31,8 @@ function matches(name: string, query: string): number {
 const MAX_ITEMS = 8;
 
 /**
- * Cherche une complétion pour le texte avant le curseur.
- * - Après un « @ » (sans saut de ligne entre les deux) : tout ce qui suit est la requête, liste
- *   complète si elle est vide.
- * - Sinon : les 1 à 4 derniers mots, à partir de 3 lettres, s'ils commencent un nom connu
- *   (la plus longue suite qui correspond l'emporte, pour les noms en plusieurs mots).
+ * Cherche une complétion pour le texte avant le curseur : seulement après un « @ » (sans saut de
+ * ligne entre les deux) ; tout ce qui suit est la requête, liste complète si elle est vide.
  */
 export function findCompletion(text: string, caret: number, entries: Suggestion[]): Completion | null {
   const before = text.slice(0, caret);
@@ -58,18 +55,6 @@ export function findCompletion(text: string, caret: number, entries: Suggestion[
     return items.length ? { start: at, end: caret, items } : null;
   }
 
-  const words = [...before.matchAll(/[\p{L}\p{N}'’-]+/gu)];
-  if (!words.length) return null;
-  const last = words[words.length - 1];
-  // Le curseur doit être à la fin du mot (on est en train de l'écrire).
-  if (last.index! + last[0].length !== before.length) return null;
-  for (let k = Math.min(4, words.length); k >= 1; k--) {
-    const first = words[words.length - k];
-    const query = before.slice(first.index!);
-    if (normalize(query).replace(/[^a-z0-9]/g, '').length < 3) continue;
-    const items = rank(query).filter((e) => matches(e.name, query) >= 2);
-    if (items.length) return { start: first.index!, end: caret, items };
-  }
   return null;
 }
 

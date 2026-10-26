@@ -443,11 +443,13 @@ test('vues : autocomplétion des noms de la bibliothèque dans le prompt', async
   await expect(prompt).toHaveValue('la skybox « Nébuleuse rouge » ');
   await expect(page.locator('.suggestions')).toBeHidden();
 
-  // Sans « @ », en commençant un nom en plusieurs mots ; choix à la souris.
-  await prompt.pressSequentially('et à droite la Géante Vi');
+  // Sans « @ », pas de suggestion ; avec « @ », un nom en plusieurs mots, choix à la souris.
+  await prompt.pressSequentially('et à droite la Géante');
+  await expect(page.locator('.suggestions')).toBeHidden();
+  await prompt.pressSequentially(' @gé');
   await expect(page.locator('.suggestions li')).toHaveCount(1);
   await page.locator('.suggestions li').first().dispatchEvent('mousedown');
-  await expect(prompt).toHaveValue('la skybox « Nébuleuse rouge » et à droite la « Géante Violette » ');
+  await expect(prompt).toHaveValue('la skybox « Nébuleuse rouge » et à droite la Géante « Géante Violette » ');
   // Échap ferme la liste.
   await prompt.pressSequentially('@');
   await expect(page.locator('.suggestions')).toBeVisible();

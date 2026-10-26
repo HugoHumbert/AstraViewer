@@ -37,7 +37,7 @@ export const fr = {
   'gpu.reload': 'Reprendre',
   'stage.drop': 'Déposer la fiche JSON pour l’importer',
 
-  'autocomplete.hint': 'Astuce : tapez @ pour citer un objet de votre bibliothèque (ou commencez son nom).',
+  'autocomplete.hint': 'Astuce : tapez @ pour citer un objet de votre bibliothèque.',
   'autocomplete.open': '« ',
   'autocomplete.close': ' »',
   'type.planet': 'planète',

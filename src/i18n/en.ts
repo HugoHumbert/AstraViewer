@@ -38,7 +38,7 @@ export const en: Record<MessageKey, string> = {
   'gpu.reload': 'Resume',
   'stage.drop': 'Drop the JSON sheet to import it',
 
-  'autocomplete.hint': 'Tip: type @ to mention an object from your library (or start typing its name).',
+  'autocomplete.hint': 'Tip: type @ to mention an object from your library.',
   'autocomplete.open': '“',
   'autocomplete.close': '”',
   'type.planet': 'planet',
