@@ -89,7 +89,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Les intensités sont calibrées pour que le disque ne sature pas à la luminosité 1 (au-delà de 1,5, il devient blanc).
 - `src/render/blackhole/` : lancer de rayons courbés (Schwarzschild, Rs = 1, `WORLD_PER_RS` = 0,25 unité de scène).
   Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
-  faible analytique au-delà (pas de couture). Le ciel est capturé dans une cubemap (`captureSky`) à chaque changement
+  faible analytique au-delà. Pour qu'il n'y ait pas de couture sur la limite de la sphère, un rayon qui y entre reçoit
+  d'abord la déviation faible accumulée entre la caméra et le point d'entrée (oubliée au début : cassure de ~2° signalée
+  par Hugo sur la nébuleuse). Le ciel est capturé dans une cubemap (`captureSky`) à chaque changement
   de fond (`Editor.backgroundChanged`). La capture ne doit contenir **que le ciel** : sinon les planètes d'une vue y restent figées
   et réapparaissent en disque fantôme qui ne suit pas la caméra (signalé par Hugo ; test e2e).
   En qualité haute (`skyLive`), le trou noir **calcule le ciel** dans la direction de chaque rayon dévié (`useLiveSky`,

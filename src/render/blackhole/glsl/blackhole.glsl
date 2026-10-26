@@ -119,7 +119,20 @@ void main() {
     float c0 = dot(pos, pos) - R * R;
     float h = b0 * b0 - c0;
     if (h > 0.0 && -b0 - sqrt(h) > 0.0) {
-      pos += dir * (-b0 - sqrt(h));
+      float tEnter = -b0 - sqrt(h);
+      // Déviation subie entre la caméra et l'entrée dans la sphère (champ faible), sinon les
+      // rayons qui entrent et ceux qui passent à côté se décalent : cassure visible sur le cercle.
+      vec3 entry = pos + dir * tEnter;
+      if (uLensing > 0.0) {
+        vec3 c = pos - dir * b0;      // point d'approche minimale (repère du trou noir)
+        float b = length(c);
+        if (b > 1e-4) {
+          float sCam = b0, sIn = b0 + tEnter;
+          float alpha = uLensing * (sIn / sqrt(sIn * sIn + b * b) - sCam / sqrt(sCam * sCam + b * b)) / b;
+          dir = normalize(dir - c / b * alpha);
+        }
+      }
+      pos = entry;
       inside = true;
     }
   }
