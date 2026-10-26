@@ -82,37 +82,35 @@ float iceAmount(vec3 dir) {
 }
 
 /**
- * Lumières des villes : terres basses habitables, surtout près des côtes ; grandes régions
- * peuplées, métropoles et semis de petites villes. Pas d'océan, de glace, de lave ni de sommets.
+ * Socle commun des villes : régions peuplées (attirées par les côtes) sur les terres basses
+ * habitables. `ice` et `lava` sont déjà calculés par l'appelant pour ce texel.
+ * Partagé par les lumières de nuit et l'emprise de jour : les deux restent alignées.
  */
-vec4 cityLights(vec3 dir, float h) {
-  if (uCities <= 0.0 || h < gSea) return vec4(uCityColor, 0.0);
-  float t = landT(h);
-  float habitable = (1.0 - smoothstep(0.3, 0.6, t)) * (1.0 - iceAmount(dir)) * (1.0 - lavaMask(dir, h));
-  float coast = 1.0 - smoothstep(0.0, 0.1, h - gSea);
-  // Régions peuplées (plus nombreuses avec l'urbanisation, attirées par les côtes).
-  float regions = smoothstep(0.66 - uCities * 0.4, 0.8 - uCities * 0.4, fbm(dir * 3.0 + uSeed + 60.0, 4) * 0.5 + 0.5 + coast * 0.15);
-  // Métropoles : quelques noyaux brillants ; villes : semis de points ; routes : fils ténus.
-  float metro = smoothstep(0.72, 0.95, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
-  float towns = pow(max(snoise(dir * 260.0 + uSeed * 2.1), 0.0), 6.0) * (0.4 + uCities);
-  float roads = pow(1.0 - abs(snoise(dir * 60.0 + uSeed * 0.7)), 30.0) * 0.25;
-  float light = habitable * regions * (metro * 0.8 + towns + roads);
-  return vec4(uCityColor, clamp(light, 0.0, 1.0));
-}
-
-/**
- * Emprise des villes vue de jour (0 à 1) : mêmes régions et métropoles que les lumières de nuit,
- * mais en zones continues, denses au centre et effilochées en périphérie.
- */
-float urbanArea(vec3 dir, float h) {
+float cityRegions(vec3 dir, float h, float ice, float lava) {
   if (uCities <= 0.0 || h < gSea) return 0.0;
   float t = landT(h);
-  float habitable = (1.0 - smoothstep(0.3, 0.6, t)) * (1.0 - iceAmount(dir)) * (1.0 - lavaMask(dir, h));
+  float habitable = (1.0 - smoothstep(0.3, 0.6, t)) * (1.0 - ice) * (1.0 - lava);
   float coast = 1.0 - smoothstep(0.0, 0.1, h - gSea);
   float regions = smoothstep(0.66 - uCities * 0.4, 0.8 - uCities * 0.4, fbm(dir * 3.0 + uSeed + 60.0, 4) * 0.5 + 0.5 + coast * 0.15);
+  return habitable * regions;
+}
+
+/** Lumières des villes : métropoles, semis de petites villes et routes ténues. */
+vec4 cityLights(vec3 dir, float base) {
+  if (base <= 0.0) return vec4(uCityColor, 0.0);
+  float metro = smoothstep(0.72, 0.95, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
+  float towns = pow(max(snoise(dir * 260.0 + uSeed * 2.1), 0.0), 6.0) * (0.4 + uCities);
+  // max : le bruit peut dépasser 1 en valeur absolue, et pow(négatif) est indéfini.
+  float roads = pow(max(1.0 - abs(snoise(dir * 60.0 + uSeed * 0.7)), 0.0), 30.0) * 0.25;
+  return vec4(uCityColor, clamp(base * (metro * 0.8 + towns + roads), 0.0, 1.0));
+}
+
+/** Emprise des villes vue de jour : zones continues, denses au centre, effilochées en périphérie. */
+float urbanArea(vec3 dir, float base) {
+  if (base <= 0.0) return 0.0;
   float metro = smoothstep(0.6, 0.92, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
   float sprawl = fbm(dir * 90.0 + uSeed * 3.1, 3) * 0.5 + 0.5;
-  return habitable * regions * smoothstep(0.18, 0.5, metro * 0.8 + sprawl * 0.5);
+  return base * smoothstep(0.18, 0.5, metro * 0.8 + sprawl * 0.5);
 }
 
 Surface terrestrial(vec3 dir, vec2 hm) {
@@ -142,17 +140,18 @@ Surface terrestrial(vec3 dir, vec2 hm) {
   float ice = iceAmount(dir);
   s.albedo = mix(s.albedo, uIce, ice);
   s.rough = mix(s.rough, 0.45, ice);
+  s.lava = lavaMask(dir, h);
 
   // Villes vues de jour : taches grises (béton, toits) qui suivent le motif des lumières de nuit,
   // plus denses au cœur des agglomérations.
-  if (uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
-    float urban = urbanArea(dir, h);
+  // Seulement pour la couleur (la passe de rugosité ou d'émission n'en a pas besoin).
+  if (uOutput == 0 && uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
+    float urban = urbanArea(dir, cityRegions(dir, h, ice, s.lava));
     // Nuances : quartiers plus ou moins denses, cœurs plus sombres.
     float shade = 0.8 + 0.4 * (fbm(dir * 220.0 + uSeed, 3) * 0.5 + 0.5) - 0.2 * urban;
     s.albedo = mix(s.albedo, uCityDayColor * shade, urban * uCityDay);
   }
 
-  s.lava = lavaMask(dir, h);
   s.albedo = mix(s.albedo, s.albedo * 0.18, s.lava);
   s.rough = mix(s.rough, 0.6, s.lava);
   return s;
@@ -202,7 +201,8 @@ vec3 gasGiant(vec3 dir) {
       float swirl = (1.0 - smoothstep(0.0, 1.6, dist)) * 6.0 * uStormSwirl * (lat >= 0.0 ? 1.0 : -1.0);
       d = normalize(rotateAround(d, c, swirl));
       stormMask = max(stormMask, 1.0 - smoothstep(0.55, 1.0, dist));
-      stormRing = max(stormRing, exp(-pow((dist - 1.0) * 5.0, 2.0)));
+      float k = (dist - 1.0) * 5.0; // carré par multiplication : pow(négatif, 2.0) est indéfini en GLSL
+      stormRing = max(stormRing, exp(-k * k));
     }
   }
 
@@ -307,7 +307,7 @@ void main() {
   vec2 hm = hb.rg;
   gSea = uSea - hb.b;
   gCrater = hb.a;
-  if (uOutput == 5) { outColor = cityLights(dir, hm.x); return; }
+  if (uOutput == 5) { outColor = cityLights(dir, cityRegions(dir, hm.x, iceAmount(dir), lavaMask(dir, hm.x))); return; }
   if (uOutput == 1) { outColor = vec4(terrainNormal(dir), 1.0); return; }
   Surface s = terrestrial(dir, hm);
   if (uOutput == 0) outColor = vec4(s.albedo, 1.0);

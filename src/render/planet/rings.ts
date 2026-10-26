@@ -58,7 +58,7 @@ export function ringBelts(p: PlanetParams): RingBelt[] {
   });
 }
 
-/** Hauteur d'une rangée de l'atlas : assez pour que les mipmaps ne mélangent pas les ceintures. */
+/** Hauteur d'une rangée de l'atlas d'ombre (lu sans mipmaps). */
 export const RING_ROW = 32;
 
 /** Atlas des ceintures : rangée i = texture radiale de la ceinture i. */

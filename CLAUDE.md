@@ -183,6 +183,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Teinte artistique (étoile, disque du trou noir) : une seule couleur ; blanc = couleur physique, une couleur saturée
   la remplace en gardant la luminance (le couple teinte + force était déroutant : changer la couleur ne faisait rien).
 - `Color.setStyle(hex, SRGBColorSpace)` donne déjà du linéaire : ne pas reconvertir (rochers presque noirs sinon).
+- GLSL : `pow(x, y)` est indéfini pour x < 0 (NaN selon le pilote, et un NaN **précalculé dans une texture** échappe
+  au filet de sécurité) : carré par multiplication, ou `max(x, 0.0)` avant `pow`.
+- `ObjectSpec.migrate` convertit une fiche ancienne avant validation (planète < v5 : tempêtes gazeuses) ;
+  `ObjectSpec.constrain` fait respecter les contraintes entre champs après un tirage aléatoire.
+- Le dé crée un **nouvel** objet (id nul, nom par défaut) après confirmation : il ne doit jamais écraser l'objet
+  de la bibliothèque d'où l'on vient.
 - `-x ** 2` est une erreur de syntaxe JavaScript que TypeScript 7 ne signale pas : écrire `-(x ** 2)`.
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 

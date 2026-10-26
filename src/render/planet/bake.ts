@@ -93,9 +93,13 @@ export class PlanetBaker {
       depthBuffer: false,
       wrapS: THREE.RepeatWrapping,
     });
-    const aniso = this.renderer.capabilities.getMaxAnisotropy();
-    for (const layer of LAYERS) {
-      const rt = new THREE.WebGLRenderTarget(width, height, {
+    for (const layer of LAYERS) if (layer !== 'cities') this.targets.set(layer, this.makeTarget(layer, width));
+    this.width = width;
+  }
+
+  /** Cible d'une couche ; celle des villes n'est créée que pour une planète habitée. */
+  private makeTarget(layer: Layer, width: number) {
+    return new THREE.WebGLRenderTarget(width, width / 2, {
         type: THREE.UnsignedByteType,
         colorSpace: SRGB_LAYERS.includes(layer) ? THREE.SRGBColorSpace : THREE.NoColorSpace,
         generateMipmaps: true,
@@ -103,11 +107,8 @@ export class PlanetBaker {
         magFilter: THREE.LinearFilter,
         depthBuffer: false,
         wrapS: THREE.RepeatWrapping,
-        anisotropy: aniso,
+        anisotropy: this.renderer.capabilities.getMaxAnisotropy(),
       });
-      this.targets.set(layer, rt);
-    }
-    this.width = width;
   }
 
   bake(p: PlanetParams, width: number) {
@@ -183,7 +184,11 @@ export class PlanetBaker {
     set('uCycloneLatitude', THREE.MathUtils.degToRad(p.storms.latitude));
 
     this.quad.material = this.surfaceMat;
+    // Villes : couche calculée (et allouée) seulement si la planète en a.
+    const cities = p.kind === 'terrestrial' && p.cities.amount > 0;
+    if (cities && !this.targets.has('cities')) this.targets.set('cities', this.makeTarget('cities', width));
     for (const layer of LAYERS) {
+      if (layer === 'cities' && !cities) continue;
       set('uOutput', OUTPUT[layer]);
       this.renderer.setRenderTarget(this.targets.get(layer)!);
       this.renderer.render(this.scene, this.camera);

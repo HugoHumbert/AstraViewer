@@ -95,10 +95,26 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
   // elle est séparée pour être masquée ou pilotée par la lumière dans Blender ou Unreal).
   if (p.kind === 'terrestrial' && p.cities.amount > 0) {
     const cityTex = tex('cities', true);
+    // Couleur de base = couleur de jour des villes (déjà dans le sol) : la coque n'assombrit pas la
+    // face éclairée ; seule son émission (à n'afficher que la nuit) ajoute la lumière.
+    const dayCanvas = planet.baker.toCanvas('cities');
+    const ctx = dayCanvas.getContext('2d')!;
+    const img = ctx.getImageData(0, 0, dayCanvas.width, dayCanvas.height);
+    const n = parseInt(p.cities.dayColor.slice(1), 16);
+    for (let k = 0; k < img.data.length; k += 4) {
+      img.data[k] = n >> 16;
+      img.data[k + 1] = (n >> 8) & 255;
+      img.data[k + 2] = n & 255;
+      img.data[k + 3] = Math.round(img.data[k + 3] * p.cities.day);
+    }
+    ctx.putImageData(img, 0, 0);
+    const baseTex = new THREE.CanvasTexture(dayCanvas);
+    baseTex.colorSpace = THREE.SRGBColorSpace;
+    created.push(baseTex);
     const lights = new THREE.Mesh(
       new THREE.SphereGeometry(1.0015, 256, 128),
       new THREE.MeshStandardMaterial({
-        name: `${name}_lumieres_nuit`, color: 0x000000, map: cityTex, transparent: true,
+        name: `${name}_lumieres_nuit`, map: baseTex, transparent: true,
         emissive: 0xffffff, emissiveMap: cityTex, emissiveIntensity: p.cities.intensity * 1.5, roughness: 1, metalness: 0,
       }),
     );

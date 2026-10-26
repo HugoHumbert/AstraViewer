@@ -36,3 +36,25 @@ describe('tirage aléatoire', () => {
     expect(shiftHue('#ff0000', 1 / 3, () => 0.5)).toBe('#00ff00');
   });
 });
+
+describe('tirage aléatoire : contraintes entre champs', () => {
+  it('anneaux : extérieur au-delà de l’intérieur, inclinaisons différentes rares', () => {
+    let tilted = 0;
+    for (let i = 0; i < 300; i++) {
+      const r = randomize(specs.planet, seeded(i)).rings as Record<string, number>;
+      expect(r.outer).toBeGreaterThanOrEqual(r.inner + 0.4 - 1e-9);
+      if (r.tiltSpread > 0) tilted++;
+    }
+    expect(tilted / 300).toBeLessThan(0.15);
+  });
+
+  it('astéroïdes : rochers plus petits que l’espacement', () => {
+    for (let i = 0; i < 300; i++) {
+      const p = randomize(specs.asteroids, seeded(i));
+      const space = p.space as Record<string, number>;
+      const rocks = p.rocks as Record<string, number>;
+      expect(rocks.sizeMax).toBeLessThanOrEqual(Math.max(0.2, space.spacing * 0.45) + 1e-9);
+      expect(rocks.sizeMin).toBeLessThanOrEqual(rocks.sizeMax);
+    }
+  });
+});

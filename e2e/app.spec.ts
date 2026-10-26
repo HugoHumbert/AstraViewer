@@ -525,8 +525,11 @@ test('bouton aléatoire : un nouvel objet dans chaque onglet, absent des vues', 
     await page.click(`.modes button[data-type="${type}"]`);
     await expect(page.locator('#randomize')).toBeVisible();
     const before = await page.evaluate(() => JSON.stringify(window.astra.state.params));
+    await page.evaluate(() => { window.astra.state.id = 'objet-enregistre'; window.astra.state.dirty = false; });
     await page.click('#randomize');
     await page.waitForTimeout(300);
+    // Nouvel objet : il ne doit pas remplacer celui de la bibliothèque à l'enregistrement.
+    expect(await page.evaluate(() => window.astra.state.id), type).toBeNull();
     const after = await page.evaluate(() => JSON.stringify(window.astra.state.params));
     expect(after, type).not.toBe(before);
     await expect(page.locator('#dirty')).toHaveClass(/on/);

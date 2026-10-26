@@ -1,4 +1,4 @@
-import type { ObjectSpec, Params } from './spec.ts';
+import type { ObjectSpec, Params, Value } from './spec.ts';
 
 const isRocky = (p: Params) => p.kind === 'terrestrial';
 const isGas = (p: Params) => p.kind === 'gas';
@@ -19,6 +19,20 @@ export const planetSpec: ObjectSpec = {
     { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 1234, doc: 'Random seed; change it for a different layout with the same style' },
     { type: 'number', key: 'radiusKm', label: 'Rayon (km)', min: 200, max: 150000, step: 100, default: 6371, doc: 'Physical radius in km (Earth 6371, Moon 1737, Jupiter 69911); used for scale in scenes', note: 'controls.scaleNote' },
   ],
+  // Avant la version 5, les tempêtes gazeuses étaient deux champs du groupe « gas ».
+  migrate: (src) => {
+    const gas = src.gas as Record<string, unknown> | undefined;
+    if (!gas || src.gasStorms || (gas.storms === undefined && gas.storm === undefined)) return src;
+    const count = typeof gas.storms === 'number' ? gas.storms : 2;
+    return { ...src, gasStorms: { count, great: count > 0 ? 1.6 : 0, size: 1, stretch: 0.4, swirl: 0.67, latitude: 46, color: gas.storm, strength: 0.85 } };
+  },
+  constrain: (p, rand) => {
+    const g = (k: string) => p[k] as Record<string, Value>;
+    // Anneaux : un vrai anneau (extérieur bien au-delà de l'intérieur), dans un seul plan le plus souvent.
+    const r = g('rings');
+    if ((r.outer as number) < (r.inner as number) + 0.4) r.outer = Math.min(6, (r.inner as number) + 0.4 + rand() * 1.2);
+    if (rand() < 0.85) r.tiltSpread = 0;
+  },
   groups: [
     {
       key: 'terrain', label: 'Relief', visibleIf: isRocky,

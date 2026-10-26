@@ -468,10 +468,13 @@ async function runPrompt() {
 
 $('#edit').addEventListener('click', runPrompt);
 
-// Dé : nouvel objet tiré au hasard (valeurs plausibles), même nom, non enregistré.
+// Dé : nouvel objet tiré au hasard (valeurs plausibles), non enregistré.
 $('#randomize').addEventListener('click', () => {
-  if (editor.type === 'view') return;
-  setObject(state().id, state().name, randomize(editor.spec), true);
+  if (editor.type === 'view' || !confirmDiscard()) return;
+  // Nouvel objet (non enregistré) : il ne remplace pas l'objet de la bibliothèque d'où l'on vient.
+  state().history = [];
+  renderHistory();
+  setObject(null, editor.texts.newName, randomize(editor.spec, Math.random), true);
 });
 
 // ---------------------------------------------------------------- autocomplétion (vues)

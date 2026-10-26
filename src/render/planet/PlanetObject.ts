@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
 import { PlanetBaker } from './bake.ts';
-import { ringAtlas, ringBelts, ringGeometry } from './rings.ts';
+import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
 import { addRingShadow, createRingShadowUniforms } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
 
@@ -117,6 +117,7 @@ export class PlanetObject extends THREE.Group {
     for (const ring of this.rings) {
       this.tilt.remove(ring);
       ring.geometry.dispose();
+      ring.material.map?.dispose();
       ring.material.dispose();
     }
     this.rings = [];
@@ -128,15 +129,21 @@ export class PlanetObject extends THREE.Group {
       return;
     }
     const belts = ringBelts(p);
+    // Atlas pour l'ombre (lu au niveau 0, sans mipmaps : les rangées ne se mélangent jamais) ;
+    // chaque ceinture affichée a sa propre texture, avec mipmaps.
     this.ringTexture = new THREE.CanvasTexture(ringAtlas(p, belts));
     this.ringTexture.colorSpace = THREE.SRGBColorSpace;
-    this.ringTexture.anisotropy = 8;
+    this.ringTexture.generateMipmaps = false;
+    this.ringTexture.minFilter = THREE.LinearFilter;
     this.ringUniforms.uRingMap.value = this.ringTexture;
     this.ringUniforms.uRingCount.value = belts.length;
     belts.forEach((belt, i) => {
+      const map = new THREE.CanvasTexture(ringCanvas(p, 2048, i));
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
       const mat = new THREE.MeshStandardMaterial({
         name: 'anneaux',
-        map: this.ringTexture,
+        map,
         transparent: true,
         side: THREE.DoubleSide,
         roughness: 1,
@@ -154,7 +161,7 @@ export class PlanetObject extends THREE.Group {
           #endif`,
         );
       };
-      const mesh = new THREE.Mesh(ringGeometry(belt.inner, belt.outer, (i + 0.5) / belts.length), mat);
+      const mesh = new THREE.Mesh(ringGeometry(belt.inner, belt.outer), mat);
       mesh.name = i === 0 ? 'anneaux' : `anneaux_${i + 1}`;
       mesh.rotation.set(0, belt.yaw, 0);
       mesh.rotateX(belt.tilt);

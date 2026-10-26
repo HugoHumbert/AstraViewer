@@ -1,4 +1,4 @@
-import type { ObjectSpec, Params } from './spec.ts';
+import type { ObjectSpec, Params, Value } from './spec.ts';
 
 const isBelt = (p: Params) => p.shape === 'belt';
 const isCluster = (p: Params) => p.shape === 'cluster';
@@ -11,6 +11,13 @@ export const asteroidsSpec: ObjectSpec = {
   type: 'asteroids',
   label: 'Astéroïdes',
   version: 2,
+  constrain: (p) => {
+    // Rochers plus petits que l'espacement, et petits rochers bien plus petits que les gros.
+    const space = p.space as Record<string, Value>;
+    const rocks = p.rocks as Record<string, Value>;
+    rocks.sizeMax = Math.max(0.2, Math.min(rocks.sizeMax as number, (space.spacing as number) * 0.45));
+    rocks.sizeMin = Math.max(0.02, Math.min(rocks.sizeMin as number, (rocks.sizeMax as number) * 0.2));
+  },
   root: [
     { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 2024, doc: 'Random seed for rock shapes and placement' },
     {

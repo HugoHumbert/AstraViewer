@@ -32,6 +32,10 @@ export interface ObjectSpec {
    * validée par `sanitize`, ignorée par les contrôles et le schéma générique.
    */
   extra?: { key: string; default: () => unknown; sanitize: (v: unknown) => unknown };
+  /** Conversion d'une fiche d'une version antérieure (avant validation). */
+  migrate?: (input: Record<string, unknown>) => Record<string, unknown>;
+  /** Contraintes entre champs à faire respecter après un tirage aléatoire. */
+  constrain?: (p: Params, rand: () => number) => void;
 }
 
 export type Value = number | string | boolean;
@@ -72,7 +76,8 @@ function coerce(f: Field, v: unknown): Value {
 
 /** Complète les valeurs manquantes, borne les nombres, rejette les valeurs invalides. */
 export function sanitize(spec: ObjectSpec, input: unknown): Params {
-  const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  let src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  if (spec.migrate) src = spec.migrate(src);
   const p: Params = {};
   for (const f of spec.root) p[f.key] = coerce(f, src[f.key]);
   for (const g of spec.groups) {

@@ -36,6 +36,7 @@ export function randomize(spec: ObjectSpec, rand: () => number = Math.random): P
     p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, field(f, shift)]));
   }
   if (spec.extra) p[spec.extra.key] = spec.extra.default() as Value;
+  spec.constrain?.(p, rand);
   return p;
 }
 

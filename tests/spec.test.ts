@@ -65,3 +65,21 @@ describe('sanitize', () => {
     expect(p.rings.extra).toBeUndefined();
   });
 });
+
+describe('migration des fiches anciennes', () => {
+  it('planète : les tempêtes gazeuses d’avant la version 5 sont reprises', () => {
+    const p = sanitize(specs.planet, { kind: 'gas', gas: { bands: 20, storms: 0, storm: '#3355aa' } }) as any;
+    expect(p.gasStorms.count).toBe(0);
+    expect(p.gasStorms.great).toBe(0);
+    expect(p.gasStorms.color).toBe('#3355aa');
+    expect(p.gas.bands).toBe(20);
+    const q = sanitize(specs.planet, { kind: 'gas', gas: { storms: 4 } }) as any;
+    expect(q.gasStorms.count).toBe(4);
+    expect(q.gasStorms.great).toBeGreaterThan(0);
+  });
+
+  it('une fiche récente n’est pas modifiée par la migration', () => {
+    const p = sanitize(specs.planet, {});
+    expect(sanitize(specs.planet, JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+});
