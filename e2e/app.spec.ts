@@ -478,6 +478,8 @@ test('prompt : Entrée valide, Maj+Entrée va à la ligne', async ({ page }) => 
 
 test('vues : le trou noir ne laisse pas de fantôme des planètes dans le fond', async ({ page }) => {
   await open(page);
+  // Qualité moyenne : le trou noir y lit le ciel dans une cubemap capturée (en haute, il le calcule).
+  await page.evaluate(() => window.astra.applyQuality('medium'));
   await page.click('.modes button[data-type="view"]');
   await page.evaluate(() => {
     const p = structuredClone(window.astra.state.params);
@@ -488,22 +490,30 @@ test('vues : le trou noir ne laisse pas de fantôme des planètes dans le fond',
     window.astra.setParams(p);
   });
   await page.waitForTimeout(800);
-  // La caméra passe au-delà de la planète : la vue doit redevenir sombre là où elle était.
-  const stats = await page.evaluate(async () => {
-    const v = window.astra.viewer;
-    v.camera.position.set(0, 0, -8);
-    v.controls.target.set(0, 0, -8.01);
-    v.controls.update();
-    await new Promise((r) => setTimeout(r, 300));
-    const blob: Blob = await v.capture(160, 90, 1);
-    const c = new OffscreenCanvas(160, 90);
-    const ctx = c.getContext('2d')!;
-    ctx.drawImage(await createImageBitmap(blob), 0, 0);
-    // Région où se trouvait la planète (gauche de l'image).
-    const d = ctx.getImageData(25, 25, 40, 40).data;
-    let s = 0;
-    for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
-    return s / (d.length / 4) / 3;
+  // La caméra passe au-delà de la planète : l'image doit être la même que sans planète du tout.
+  const shot = () =>
+    page.evaluate(async () => {
+      const v = window.astra.viewer;
+      v.camera.position.set(0, 0, -8);
+      v.controls.target.set(0, 0, -8.01);
+      v.controls.update();
+      await new Promise((r) => setTimeout(r, 300));
+      const blob: Blob = await v.capture(480, 270, 1);
+      const c = new OffscreenCanvas(480, 270);
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(await createImageBitmap(blob), 0, 0);
+      return Array.from(ctx.getImageData(60, 60, 140, 140).data);
+    });
+  const withPlanet = await shot();
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = p.scene.elements.filter((e: { type: string }) => e.type !== 'planet');
+    window.astra.setParams(p);
   });
-  expect(stats).toBeLessThan(40);
+  await page.waitForTimeout(800);
+  const without = await shot();
+  let diff = 0;
+  for (let i = 0; i < withPlanet.length; i += 4) diff += Math.abs(withPlanet[i] - without[i]) + Math.abs(withPlanet[i + 1] - without[i + 1]) + Math.abs(withPlanet[i + 2] - without[i + 2]);
+  expect(diff / (withPlanet.length / 4) / 3).toBeLessThan(4);
+  await page.evaluate(() => window.astra.applyQuality('auto'));
 });
