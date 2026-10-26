@@ -11,7 +11,7 @@ export interface ExportOption {
 }
 
 /** Textes d'un éditeur, lus dans les fichiers de langue (`editor.<type>.*`). */
-export function editorTexts(type: 'planet' | 'star' | 'blackhole' | 'skybox') {
+export function editorTexts(type: 'planet' | 'star' | 'blackhole' | 'asteroids' | 'skybox') {
   return {
     newName: t(`editor.${type}.newName`),
     newButton: t(`editor.${type}.newButton`),

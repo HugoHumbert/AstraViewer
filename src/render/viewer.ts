@@ -204,11 +204,14 @@ export class Viewer {
   }
 
   /** 'orbit' : on tourne autour de l'objet. 'inside' : on regarde autour de soi (skybox). */
-  setCameraMode(mode: CameraMode, limits = { min: 1.25, max: 40 }) {
+  setCameraMode(mode: CameraMode, limits: { min: number; max: number; pan?: boolean } = { min: 1.25, max: 40 }) {
     const c = this.controls;
     if (mode === 'orbit') {
       c.minDistance = limits.min;
       c.maxDistance = limits.max;
+      // Déplacement latéral (clic droit) : seulement là où il a un sens (champs d'astéroïdes).
+      c.enablePan = !!limits.pan;
+      if (!limits.pan) c.target.set(0, 0, 0);
     }
     if (mode === this.mode) {
       c.update();
@@ -235,7 +238,8 @@ export class Viewer {
   /** Recule la caméra si l'objet (rayon englobant `extent`) ne tient pas dans le champ. */
   fitDistance(extent: number) {
     const min = extent / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.15;
-    if (this.camera.position.length() < min) this.camera.position.setLength(min);
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    if (offset.length() < min) this.camera.position.copy(this.controls.target).add(offset.setLength(min));
   }
 
   /** Netteté des étoiles : taille angulaire d'un pixel pour une image de `heightPx` de haut. */

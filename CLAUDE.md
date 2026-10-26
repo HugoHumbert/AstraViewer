@@ -6,7 +6,8 @@ Hugo prépare un court métrage ou un jeu vidéo sur le Surfer d'argent. AstraVi
 spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réaliste et artistique
 (références : Star Citizen, Mass Effect).
 
-- Types d'objets : planètes, étoiles, trous noirs, skyboxes (faits) ; ceintures d'astéroïdes (à venir) ; vaisseaux/stations tout à la fin.
+- Types d'objets : planètes, étoiles, trous noirs, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
+- Les lunes sont des planètes ; les placer autour d'une planète relève des **vues** (pas de type « lune »).
 - Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
 - Les objets s'enregistrent et se nomment (bibliothèque).
 - Plus tard : des **vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie
@@ -47,7 +48,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   - `spec.ts` : description des paramètres. **Une seule source** pour les curseurs du mode manuel, le JSON Schema imposé
     à l'IA et la validation (`sanitize` borne, complète, rejette). Le champ `doc` (en anglais) est lu par l'IA : y mettre
     des valeurs typiques.
-  - `planet.ts`, `star.ts`, `blackhole.ts`, `skybox.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
+  - `planet.ts`, `star.ts`, `blackhole.ts`, `asteroids.ts`, `skybox.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
     Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle. `registry.ts` : registre et types d'API.
 - `server/` : Express. `app.ts` (`createApp(store, { userOf })`, testable), `store.ts` (`LibraryStore` cloisonné par
   utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
@@ -85,6 +86,13 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   faible analytique au-delà (pas de couture). Le ciel est capturé dans une cubemap (`captureSky`) à chaque changement
   de fond (`Editor.backgroundChanged`). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
   et décalage gravitationnel réglables. Export 4K sans suréchantillonnage (coût du lancer de rayons).
+- `src/render/asteroids/` : vraies géométries. 12 formes (`VARIANTS`) générées sur le processeur (icosphère
+  déformée par du bruit simplex sans allocation, allongement, cratères, couleurs par sommet), chacune en 3 niveaux de
+  détail selon la taille du rocher, instanciées (`InstancedMesh`). Formes mises en cache : changer la répartition,
+  la poussière ou le mouvement ne les recalcule pas (~20 ms au lieu de ~40). Relief fin au rendu (`rockDetail.ts`,
+  bump sans tangentes, affichage seulement). Lumière de remplissage faible à l'opposé du soleil (propre à l'éditeur).
+  La qualité borne le nombre affiché (`asteroidMax`), l'export GLB garde **tous** les rochers
+  (`EXT_mesh_gpu_instancing`), sans la poussière (extras). Caméra avec déplacement latéral (`pan`).
 - `src/render/glsl/noise.glsl` : bruit simplex 3D, fBm, crêtes, cratères, `dirFromUv`.
 - `src/export/` : GLB planète, encodeur HDR (RGBE), téléchargement.
 
@@ -122,6 +130,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (le compilateur simplifie `x / x` en 1).
 - Teinte artistique (étoile, disque du trou noir) : une seule couleur ; blanc = couleur physique, une couleur saturée
   la remplace en gardant la luminance (le couple teinte + force était déroutant : changer la couleur ne faisait rien).
+- `Color.setStyle(hex, SRGBColorSpace)` donne déjà du linéaire : ne pas reconvertir (rochers presque noirs sinon).
+- `-x ** 2` est une erreur de syntaxe JavaScript que TypeScript 7 ne signale pas : écrire `-(x ** 2)`.
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 
 ## Préparer le service multi-utilisateur
@@ -142,7 +152,7 @@ Pas encore de comptes, mais le stockage est déjà derrière `LibraryStore` avec
 ## Feuille de route
 
 1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~ · ~~Trous noirs~~
-2. Ceintures d'astéroïdes (idée d'Hugo, 2026-10-25) : champ d'astéroïdes procéduraux instanciés, exportable en GLB
+2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
 3. Vues composées par prompt (composition à l'écran → placement caméra/objets)
 4. Claude comme fournisseur d'IA ; script d'import Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)

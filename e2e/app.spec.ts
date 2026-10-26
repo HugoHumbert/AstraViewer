@@ -313,3 +313,29 @@ test('carte masquée par le navigateur : la mesure de performance choisit le niv
   await expect(page.locator('#quality option').first()).toContainText('masquée');
   expect((await viewStats(page)).std).toBeGreaterThan(10); // la planète est bien là
 });
+
+test('astéroïdes : le champ s’affiche, la qualité borne le nombre, l’export garde tous les rochers', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="asteroids"]');
+  await page.waitForTimeout(800);
+  expect((await viewStats(page)).std).toBeGreaterThan(5);
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.layout.count = 12000;
+    window.astra.setParams(p);
+    window.astra.applyQuality('low');
+  });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.astra.editors.asteroids.field.stats.rocks)).toBe(3000);
+  await page.click('#export-btn');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb"]')]);
+  const buf = await (await import('node:fs/promises')).readFile(await dl.path());
+  const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString());
+  const total = json.nodes
+    .filter((n: any) => n.extensions?.EXT_mesh_gpu_instancing)
+    .reduce((s: number, n: any) => s + json.accessors[n.extensions.EXT_mesh_gpu_instancing.attributes.TRANSLATION].count, 0);
+  expect(total).toBe(12000);
+  await page.evaluate(() => window.astra.applyQuality('auto'));
+  expect(errors).toEqual([]);
+});

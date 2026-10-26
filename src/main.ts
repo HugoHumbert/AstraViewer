@@ -12,6 +12,7 @@ import { PlanetEditor } from './editors/planet.ts';
 import { SkyboxEditor } from './editors/skybox.ts';
 import { StarEditor } from './editors/star.ts';
 import { BlackholeEditor } from './editors/blackhole.ts';
+import { AsteroidsEditor } from './editors/asteroids.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -59,6 +60,7 @@ const editors: Record<string, Editor> = {
   planet: planetEditor,
   star: new StarEditor(ctx),
   blackhole: new BlackholeEditor(ctx),
+  asteroids: new AsteroidsEditor(ctx),
   skybox: new SkyboxEditor(ctx),
 };
 

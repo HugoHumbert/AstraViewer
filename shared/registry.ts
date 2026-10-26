@@ -3,11 +3,13 @@ import { planetSpec } from './planet.ts';
 import { skyboxSpec } from './skybox.ts';
 import { starSpec } from './star.ts';
 import { blackholeSpec } from './blackhole.ts';
+import { asteroidsSpec } from './asteroids.ts';
 
 export const specs: Record<string, ObjectSpec> = {
   planet: planetSpec,
   star: starSpec,
   blackhole: blackholeSpec,
+  asteroids: asteroidsSpec,
   skybox: skyboxSpec,
 };
 
