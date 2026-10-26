@@ -25,6 +25,7 @@ export class SkyboxEditor implements Editor {
       { id: 'png-view', label: t('export.view') },
     ];
   }
+  readonly usesLightDirection = false;
   readonly usesBackground = false;
 
   private params: SkyboxParams | null = null;

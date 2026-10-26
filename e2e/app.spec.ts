@@ -149,6 +149,19 @@ test('import d’une fiche JSON exportée : bascule sur le bon type', async ({ p
   await expect(page.locator('#toast')).toContainText('Import impossible');
 });
 
+test('la direction de la lumière n’est proposée que pour les planètes', async ({ page }) => {
+  await open(page);
+  await page.click('.light summary');
+  await expect(page.locator('#light-az')).toBeVisible();
+  await expect(page.locator('#light-exp')).toBeVisible();
+  for (const type of ['star', 'blackhole', 'skybox']) {
+    await page.click(`.modes button[data-type="${type}"]`);
+    await expect(page.locator('#light-az')).toBeHidden();
+    await expect(page.locator('#light-el')).toBeHidden();
+    await expect(page.locator('#light-exp')).toBeVisible();
+  }
+});
+
 test('le choix du fond est visible pour les planètes et les étoiles, pas pour les skyboxes', async ({ page }) => {
   await open(page);
   await expect(page.locator('#background')).toBeVisible();

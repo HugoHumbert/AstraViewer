@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts';
 export class BlackholeEditor implements Editor {
   readonly type = 'blackhole';
   readonly spec = blackholeSpec;
+  readonly usesLightDirection = false;
   readonly usesBackground = true;
   get texts() {
     return editorTexts('blackhole');

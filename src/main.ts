@@ -173,6 +173,7 @@ function showEditorUi() {
   $('#new').textContent = editor.texts.newButton;
   $<HTMLTextAreaElement>('#prompt').placeholder = editor.texts.placeholder;
   $('#background-row').hidden = !editor.usesBackground;
+  for (const row of document.querySelectorAll<HTMLElement>('.light-dir')) row.hidden = !editor.usesLightDirection;
   $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
   buildExportMenu();
   renderHistory();

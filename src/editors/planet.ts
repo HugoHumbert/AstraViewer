@@ -20,6 +20,7 @@ export class PlanetEditor implements Editor {
     ];
   }
 
+  readonly usesLightDirection = true;
   readonly usesBackground = true;
   readonly planet: PlanetObject;
   private previewWidth: number;

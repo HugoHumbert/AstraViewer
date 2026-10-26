@@ -20,6 +20,7 @@ export class StarEditor implements Editor {
       { id: 'glb-4k', label: t('export.glbEmissive') },
     ];
   }
+  readonly usesLightDirection = false;
   readonly usesBackground = true;
 
   readonly star: StarObject;

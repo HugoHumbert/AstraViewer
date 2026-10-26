@@ -37,6 +37,8 @@ export interface Editor {
   readonly exports: ExportOption[];
   /** L'objet s'affiche devant la skybox de fond choisie dans le panneau Lumière. */
   readonly usesBackground: boolean;
+  /** L'objet est éclairé par un soleil orientable (planètes) ; sinon seule l'exposition est proposée. */
+  readonly usesLightDirection: boolean;
   activate(): void;
   deactivate(): void;
   /** Recalcule le rendu ; `draft` = résolution réduite pendant un glissement de curseur. */
