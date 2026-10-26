@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectLevel, DynamicResolution, exportProfile } from '../src/render/quality.ts';
+import { detectLevel, DynamicResolution, exportProfile, gpuLabel, gpuNameRecognized, resolveLevel } from '../src/render/quality.ts';
 
 const desktop = (gpu: string, extra = {}) => ({ gpu, maxTextureSize: 16384, mobile: false, ...extra });
 const phone = (gpu: string) => ({ gpu, maxTextureSize: 16384, mobile: true });
@@ -45,6 +45,27 @@ describe('détection du niveau', () => {
     expect(exportProfile(desktop('Intel(R) UHD Graphics 620')).planetTextures).toBe(4096);
     expect(exportProfile(desktop('Intel(R) UHD Graphics 620')).skyPanorama).toBe(8192);
     expect(exportProfile(desktop('RTX 3070', { maxTextureSize: 4096 })).skyPanorama).toBe(4096);
+  });
+});
+
+describe('carte masquée par le navigateur', () => {
+  it('les noms génériques ne permettent pas de conclure', () => {
+    for (const gpu of ['', 'WebKit WebGL', 'ANGLE (Unknown, Unknown, Unknown)', 'Mozilla']) expect(gpuNameRecognized(gpu), gpu).toBe(false);
+    expect(gpuNameRecognized('ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Direct3D11)')).toBe(true);
+  });
+
+  it('la mesure décide alors du niveau, sous les plafonds mémoire et mobile', () => {
+    expect(resolveLevel(desktop('WebKit WebGL'), 0.2)).toBe('high');
+    expect(resolveLevel(desktop('WebKit WebGL'), 5)).toBe('medium');
+    expect(resolveLevel(desktop('WebKit WebGL'), 26)).toBe('low');
+    expect(resolveLevel(desktop('WebKit WebGL', { deviceMemory: 2 }), 0.2)).toBe('low');
+    // Nom reconnu : la mesure est ignorée.
+    expect(resolveLevel(desktop('NVIDIA GeForce RTX 5080'), 26)).toBe('high');
+  });
+
+  it('nom lisible de la carte', () => {
+    expect(gpuLabel('ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('NVIDIA GeForce RTX 5080');
+    expect(gpuLabel('Apple M2 Max')).toBe('Apple M2 Max');
   });
 });
 

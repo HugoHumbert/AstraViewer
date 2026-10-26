@@ -265,7 +265,8 @@ test('qualité : détectée automatiquement, forçable, mémorisée, sans change
   const auto = await page.evaluate(() => window.astra.quality());
   expect(auto.choice).toBe('auto');
   expect(['low', 'medium', 'high']).toContain(auto.detected);
-  await expect(page.locator('#quality option').first()).toContainText('auto');
+  await expect(page.locator('#quality option').first()).toContainText('RTX');
+  await expect(page.locator('#quality option').nth(1)).toContainText('auto');
 
   await page.selectOption('#quality', 'low');
   await page.waitForTimeout(300);
@@ -286,4 +287,29 @@ test('qualité : détectée automatiquement, forçable, mémorisée, sans change
   expect(await page.evaluate(() => window.astra.quality().choice)).toBe('low');
   await page.selectOption('#quality', 'auto');
   expect(errors).toEqual([]);
+});
+
+test('carte masquée par le navigateur : la mesure de performance choisit le niveau', async ({ page }) => {
+  // Simule Firefox/Brave en mode anti-pistage : pas de nom de carte.
+  await page.addInitScript(() => {
+    const patch = (proto: WebGL2RenderingContext) => {
+      const getExtension = proto.getExtension;
+      const getParameter = proto.getParameter;
+      proto.getExtension = function (name: string) {
+        return name === 'WEBGL_debug_renderer_info' ? null : getExtension.call(this, name);
+      };
+      proto.getParameter = function (p: number) {
+        return p === 0x1f01 ? 'WebKit WebGL' : getParameter.call(this, p);
+      };
+    };
+    patch(WebGL2RenderingContext.prototype);
+  });
+  await open(page);
+  const q = await page.evaluate(() => window.astra.quality());
+  expect(q.gpuKnown).toBe(false);
+  expect(q.benchMs).toBeGreaterThan(0);
+  // Sur la machine de test (GPU dédié), la mesure doit conclure au niveau haut.
+  expect(q.detected).toBe('high');
+  await expect(page.locator('#quality option').first()).toContainText('masquée');
+  expect((await viewStats(page)).std).toBeGreaterThan(10); // la planète est bien là
 });

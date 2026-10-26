@@ -82,7 +82,42 @@ const INTEGRATED = /intel|\buhd\b|iris|radeon\(tm\) graphics|vega \d+ graphics|r
 /** GPU mobiles récents capables du niveau moyen. */
 const STRONG_MOBILE = /apple gpu|apple a1[5-9]|adreno \(tm\) (6[5-9]\d|7\d\d|8\d\d)|adreno (6[5-9]\d|7\d\d|8\d\d)|immortalis|mali-g7[1-9]|mali-g[6-9]\d\d/i;
 
-/** Niveau d'affichage recommandé pour un appareil. */
+/** Le nom de carte permet-il de conclure ? (vide, générique ou masqué par le navigateur : non) */
+export function gpuNameRecognized(gpu: string): boolean {
+  return SOFTWARE.test(gpu) || STRONG.test(gpu) || WEAK_NVIDIA.test(gpu) || INTEGRATED.test(gpu) || STRONG_MOBILE.test(gpu) || /apple m\d|mali|adreno|powervr/i.test(gpu);
+}
+
+/**
+ * Niveau d'après la mesure de `benchmarkGpu` (ms par passe). Repères : RTX 5080 ≈ 0,2 ms,
+ * rendu logiciel ≈ 26 ms ; Iris Xe ≈ 5 ms et UHD 620 ≈ 20 ms d'après leur puissance théorique.
+ */
+export function levelFromBenchmark(ms: number): QualityLevel {
+  if (ms < 1.5) return 'high';
+  if (ms < 8) return 'medium';
+  return 'low';
+}
+
+/** Nom lisible de la carte : « NVIDIA GeForce RTX 5080 » plutôt que la chaîne ANGLE complète. */
+export function gpuLabel(gpu: string): string {
+  const angle = /^ANGLE \(([^,]*),\s*([^,(]*?)(\s*\(0x[0-9a-f]+\))?\s*(Direct3D|OpenGL|Vulkan|Metal|,|\))/i.exec(gpu);
+  return (angle ? angle[2] : gpu).trim();
+}
+
+/**
+ * Niveau d'affichage recommandé. Quand le nom de la carte ne permet pas de conclure, la mesure
+ * de performance `benchMs` (si fournie) décide.
+ */
+export function resolveLevel(d: DeviceInfo, benchMs?: number): QualityLevel {
+  if (benchMs !== undefined && !gpuNameRecognized(d.gpu)) {
+    const measured = levelFromBenchmark(benchMs);
+    // La mémoire et le mobile restent des plafonds.
+    const cap = detectLevel({ ...d, gpu: 'NVIDIA GeForce RTX' });
+    return QUALITY_LEVELS[Math.min(QUALITY_LEVELS.indexOf(measured), QUALITY_LEVELS.indexOf(cap))];
+  }
+  return detectLevel(d);
+}
+
+/** Niveau d'affichage recommandé d'après le seul nom de la carte et les limites de l'appareil. */
 export function detectLevel(d: DeviceInfo): QualityLevel {
   if (SOFTWARE.test(d.gpu) || d.maxTextureSize < 8192) return 'low';
   if (d.deviceMemory !== undefined && d.deviceMemory < 4) return 'low';
@@ -96,8 +131,7 @@ export function detectLevel(d: DeviceInfo): QualityLevel {
 }
 
 /** Capacités d'export de la machine (indépendantes du niveau forcé à l'écran). */
-export function exportProfile(d: DeviceInfo): ExportProfile {
-  const level = detectLevel(d);
+export function exportProfile(d: DeviceInfo, level: QualityLevel = detectLevel(d)): ExportProfile {
   const p = { ...EXPORT_PROFILES[level] };
   // Les textures d'export ne peuvent pas dépasser la limite du GPU.
   p.planetTextures = Math.min(p.planetTextures, d.maxTextureSize);

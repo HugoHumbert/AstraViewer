@@ -22,7 +22,9 @@ export const en: Record<MessageKey, string> = {
   'quality.low': 'Low quality',
   'quality.medium': 'Medium quality',
   'quality.high': 'High quality',
-  'quality.title': 'Display quality (exports keep the best this machine allows). Detected graphics card: {gpu}',
+  'quality.title': 'Display quality (exports keep the best this machine allows).',
+  'quality.gpu': 'Card: {gpu}',
+  'quality.measured': 'Card hidden by the browser — measured: {ms} ms',
 
   'stage.background': 'Background',
   'stage.defaultSky': 'Default sky',

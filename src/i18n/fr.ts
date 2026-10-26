@@ -21,7 +21,9 @@ export const fr = {
   'quality.low': 'Qualité basse',
   'quality.medium': 'Qualité moyenne',
   'quality.high': 'Qualité haute',
-  'quality.title': 'Qualité d’affichage (les exports gardent le meilleur que permet la machine). Carte graphique détectée : {gpu}',
+  'quality.title': 'Qualité d’affichage (les exports gardent le meilleur que permet la machine).',
+  'quality.gpu': 'Carte : {gpu}',
+  'quality.measured': 'Carte masquée par le navigateur — mesure : {ms} ms',
 
   'stage.background': 'Fond',
   'stage.defaultSky': 'Ciel par défaut',

@@ -3,7 +3,8 @@ import { skyboxSpec, type SkyboxParams } from '../shared/skybox.ts';
 import type { LibraryEntry, LlmStatus } from '../shared/registry.ts';
 import { api } from './api.ts';
 import { Viewer, readDeviceInfo, sanitizePixels, type LightSettings } from './render/viewer.ts';
-import { DISPLAY_PROFILES, QUALITY_LEVELS, detectLevel, exportProfile, type QualityLevel } from './render/quality.ts';
+import { DISPLAY_PROFILES, QUALITY_LEVELS, exportProfile, gpuLabel, gpuNameRecognized, resolveLevel, type QualityLevel } from './render/quality.ts';
+import { benchmarkGpu } from './render/benchmark.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { download, fileName } from './export/planet.ts';
 import type { Editor } from './editors/types.ts';
@@ -34,8 +35,11 @@ const viewer = new Viewer($('#viewport'));
 // Qualité : niveau conseillé pour cette machine, sauf choix forcé ; les exports suivent la machine.
 const QUALITY_KEY = 'astra.quality';
 const device = readDeviceInfo(viewer.renderer, mobile);
-const detectedLevel = detectLevel(device);
-viewer.exportProfile = exportProfile(device);
+// Nom de carte absent ou masqué par le navigateur : on mesure la puissance (~0,1 s).
+const gpuKnown = gpuNameRecognized(device.gpu);
+const benchMs = gpuKnown ? undefined : benchmarkGpu(viewer.renderer);
+const detectedLevel = resolveLevel(device, benchMs);
+viewer.exportProfile = exportProfile(device, detectedLevel);
 let qualityChoice = (storage.get(QUALITY_KEY) ?? 'auto') as QualityLevel | 'auto';
 if (qualityChoice !== 'auto' && !QUALITY_LEVELS.includes(qualityChoice)) qualityChoice = 'auto';
 let display = DISPLAY_PROFILES[qualityChoice === 'auto' ? detectedLevel : qualityChoice];
@@ -539,9 +543,15 @@ onLocaleChange(() => {
 
 const qualitySelect = $<HTMLSelectElement>('#quality');
 function fillQualitySelect() {
-  qualitySelect.replaceChildren(new Option(t('quality.auto', { level: t(`quality.${detectedLevel}`) }), 'auto', false, qualityChoice === 'auto'));
+  // Première ligne (non sélectionnable) : ce sur quoi repose la détection.
+  const how = gpuKnown
+    ? t('quality.gpu', { gpu: gpuLabel(device.gpu) })
+    : t('quality.measured', { ms: benchMs!.toFixed(1) });
+  const info = new Option(how, '', false, false);
+  info.disabled = true;
+  qualitySelect.replaceChildren(info, new Option(t('quality.auto', { level: t(`quality.${detectedLevel}`) }), 'auto', false, qualityChoice === 'auto'));
   for (const level of QUALITY_LEVELS) qualitySelect.add(new Option(t(`quality.${level}`), level, false, qualityChoice === level));
-  qualitySelect.title = t('quality.title', { gpu: device.gpu || '?' });
+  qualitySelect.title = `${t('quality.title')}\n${how}${device.gpu ? `\n${device.gpu}` : ''}`;
 }
 
 function applyQuality(choice: QualityLevel | 'auto') {
@@ -579,8 +589,9 @@ Object.assign(window, {
     get planet() { return planetEditor.planet; },
     setParams: (p: Params) => setObject(state().id, state().name, p, true),
     switchEditor,
-    quality: () => ({ choice: qualityChoice, detected: detectedLevel, gpu: device.gpu, display, exports: viewer.exportProfile, render: viewer.renderInfo }),
+    quality: () => ({ choice: qualityChoice, detected: detectedLevel, gpu: device.gpu, gpuKnown, benchMs, display, exports: viewer.exportProfile, render: viewer.renderInfo }),
     applyQuality,
+    benchmark: () => benchmarkGpu(viewer.renderer),
     sanitizePixels: (values: number[]) => Array.from(sanitizePixels(viewer.renderer, new Float32Array(values))),
   },
 });
