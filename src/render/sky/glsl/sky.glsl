@@ -118,12 +118,13 @@ vec3 starColor(float t) {
   return mix(white, c, uStarColors);
 }
 
-// Une étoile au plus par cellule de la grille 3D ; on ne garde que celles dont la
-// projection sur la sphère retombe dans leur cellule, pour ne jamais les couper.
+// Une étoile au plus par cellule d'une grille 3D, placée n'importe où dans sa cellule (pas
+// seulement au centre, sinon la grille se devine). On ne garde que celles dont la projection sur
+// la sphère retombe dans leur cellule : chaque étoile n'existe qu'une fois.
 vec3 starInCell(vec3 dir, vec3 cell, float cells, float prob, float sigma, float seed, bool bright) {
   vec3 r = hash33(cell + seed);
   if (r.x > prob) return vec3(0.0);
-  vec3 sp = normalize(cell + 0.25 + 0.5 * hash33(cell + seed + 19.19));
+  vec3 sp = normalize(cell + hash33(cell + seed + 19.19));
   if (any(notEqual(floor(sp * cells), cell))) return vec3(0.0);
   float d = length(dir - sp);
   // Loi de puissance : une immense majorité d'étoiles faibles, quelques-unes très brillantes.
@@ -131,6 +132,26 @@ vec3 starInCell(vec3 dir, vec3 cell, float cells, float prob, float sigma, float
   float core = exp(-d * d / (2.0 * sigma * sigma));
   float halo = bright ? uStarGlow * b * 0.008 * exp(-d / (sigma * 5.0)) : 0.0;
   return starColor(r.z) * (b * core + halo);
+}
+
+// Rotation propre à chaque couche : les grilles ne sont alignées ni sur les axes ni entre elles.
+mat3 layerRotation(float seed) {
+  vec3 a = (hash33(vec3(seed, seed * 1.7, 3.1) + uSeed) * 2.0 - 1.0) * SKY_PI;
+  float cx = cos(a.x), sx = sin(a.x), cy = cos(a.y), sy = sin(a.y), cz = cos(a.z), sz = sin(a.z);
+  return mat3(1.0, 0.0, 0.0, 0.0, cx, sx, 0.0, -sx, cx) * mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy) * mat3(cz, sz, 0.0, -sz, cz, 0.0, 0.0, 0.0, 1.0);
+}
+
+// Couche d'étoiles faibles : les 2 × 2 × 2 cellules autour du point, pour qu'une étoile
+// proche du bord de sa cellule soit dessinée entière.
+vec3 starLayer(vec3 dir, float cells, float prob, float sigma, float seed) {
+  vec3 d = layerRotation(seed) * dir;
+  vec3 base = floor(d * cells - 0.5);
+  vec3 col = vec3(0.0);
+  for (int x = 0; x <= 1; x++)
+  for (int y = 0; y <= 1; y++)
+  for (int z = 0; z <= 1; z++)
+    col += starInCell(d, base + vec3(x, y, z), cells, prob, sigma, seed, false);
+  return col;
 }
 
 vec3 stars(vec3 dir, float pixelAngle) {
@@ -142,17 +163,17 @@ vec3 stars(vec3 dir, float pixelAngle) {
   // Couche des étoiles brillantes, peu nombreuses, avec halo : voisinage 3x3x3.
   {
     float cells = 40.0;
-    vec3 c = floor(dir * cells);
+    vec3 d = layerRotation(1.0) * dir;
+    vec3 c = floor(d * cells);
     for (int x = -1; x <= 1; x++)
     for (int y = -1; y <= 1; y++)
     for (int z = -1; z <= 1; z++)
-      col += starInCell(dir, c + vec3(x, y, z), cells, 0.05 * uStarDensity, sigma, 0.0, true);
+      col += starInCell(d, c + vec3(x, y, z), cells, 0.05 * uStarDensity, sigma, 0.0, true);
   }
-  // Couches denses : la taille des cellules suit celle du pixel pour ne pas couper les étoiles.
-  float cells2 = min(260.0, 0.08 / sigma);
-  col += starInCell(dir, floor(dir * cells2), cells2, min(1.0, 0.5 * uStarDensity * boost), sigma, 7.0, false);
-  float cells3 = min(800.0, 0.08 / sigma);
-  col += 0.5 * starInCell(dir, floor(dir * cells3), cells3, min(1.0, 0.6 * uStarDensity * boost), sigma, 13.0, false);
+  // Couches faibles. Tailles de cellule fixes : les étoiles ne bougent pas avec le zoom ni la résolution.
+  // (Même nombre d'étoiles qu'avant à densité égale ; une cellule fait au moins deux fois la taille d'une étoile.)
+  col += starLayer(dir, 180.0, min(1.0, 0.5 * uStarDensity * boost), sigma, 7.0);
+  col += 0.5 * starLayer(dir, 360.0, min(1.0, 0.14 * uStarDensity * boost), sigma, 13.0);
   return col * uStarBrightness;
 }
 

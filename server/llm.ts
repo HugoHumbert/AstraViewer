@@ -23,7 +23,7 @@ const HINTS: Record<string, string> = {
 
 HINTS.skybox = `Art direction hints:
 - A skybox is the distant background of a space scene: stars, the band of our galaxy (milky way), nebulae, distant galaxies.
-- Keep background near black. Stars: density 0.3-0.7 usually; very crowded only near a galactic core.
+- Keep background near black. Stars: density 0.1-0.25 usually; 0.5+ only for very rich skies or near a galactic core.
 - Nebula palettes: emission nebulae are red/pink hydrogen (#c8325a) with teal oxygen (#2fb8a8) and gold cores; reflection nebulae are blue (#3a5bd9); dark nebulae use high dust.
 - Cinematic sci-fi skies (Mass Effect, Star Citizen) favor one or two strong nebula colors with contrast, wisps 0.4-0.7, some dust.
 - If the user wants an empty, lonely sky: nebula amount 0, milky way intensity low.
