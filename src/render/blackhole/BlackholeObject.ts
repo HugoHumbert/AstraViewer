@@ -132,15 +132,17 @@ export class BlackholeObject extends THREE.Group {
 
   /** Capture la skybox de fond (seule visible pendant la capture) dans la cubemap. */
   captureSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sky: THREE.Object3D & { setPixelAngle(a: number): void }) {
-    const visible = this.visible;
+    // Seul le ciel entre dans la capture : une planète de la vue y resterait figée, et le trou noir
+    // (qui redessine tout le fond) l'afficherait comme un disque fantôme qui ne suit pas la caméra.
+    const hidden = scene.children.filter((o) => o !== sky && o.visible && !(o instanceof THREE.Light));
+    for (const o of hidden) o.visible = false;
     const skyVisible = sky.visible;
-    this.visible = false;
     sky.visible = true;
     sky.position.set(0, 0, 0);
     sky.setPixelAngle(Math.PI / 2 / this.cubeTarget.width);
     this.cubeCamera.position.set(0, 0, 0);
     this.cubeCamera.update(renderer, scene);
-    this.visible = visible;
+    for (const o of hidden) o.visible = true;
     sky.visible = skyVisible;
   }
 

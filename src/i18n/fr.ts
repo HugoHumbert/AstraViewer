@@ -48,7 +48,7 @@ export const fr = {
   'panel.prompt': 'Prompt',
   'panel.manual': 'Réglages',
   'panel.edit': 'Modifier',
-  'panel.editTitle': "Modifier l'objet affiché selon le texte (Ctrl+Entrée)",
+  'panel.editTitle': "Modifier l'objet affiché selon le texte (Entrée ; Maj+Entrée pour aller à la ligne)",
   'panel.model': 'Modèle',
   'panel.emptyPrompt': 'Décris ce que tu veux dans le champ de texte.',
   'panel.noModel': 'Aucun modèle disponible.',

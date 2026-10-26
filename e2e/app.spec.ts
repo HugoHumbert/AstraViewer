@@ -454,3 +454,54 @@ test('vues : autocomplétion des noms de la bibliothèque dans le prompt', async
   await prompt.press('Escape');
   await expect(page.locator('.suggestions')).toBeHidden();
 });
+
+test('prompt : Entrée valide, Maj+Entrée va à la ligne', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/llm/generate', (route) => {
+    calls++;
+    route.fulfill({ json: { name: 'Test', params: {} } });
+  });
+  await open(page);
+  const prompt = page.locator('#prompt');
+  await prompt.fill('');
+  await prompt.pressSequentially('ligne 1');
+  await prompt.press('Shift+Enter');
+  await prompt.pressSequentially('ligne 2');
+  await expect(prompt).toHaveValue('ligne 1\nligne 2');
+  expect(calls).toBe(0);
+  await prompt.press('Enter');
+  await expect.poll(() => calls).toBe(1);
+  await expect(prompt).toHaveValue('');
+});
+
+test('vues : le trou noir ne laisse pas de fantôme des planètes dans le fond', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="view"]');
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = [
+      { type: 'planet', name: 'A', params: {}, x: -0.4, y: 0, size: 0.6, sourceId: null },
+      { type: 'blackhole', name: 'B', params: {}, x: 0.6, y: -0.3, size: 0.25, sourceId: null },
+    ];
+    window.astra.setParams(p);
+  });
+  await page.waitForTimeout(800);
+  // La caméra passe au-delà de la planète : la vue doit redevenir sombre là où elle était.
+  const stats = await page.evaluate(async () => {
+    const v = window.astra.viewer;
+    v.camera.position.set(0, 0, -8);
+    v.controls.target.set(0, 0, -8.01);
+    v.controls.update();
+    await new Promise((r) => setTimeout(r, 300));
+    const blob: Blob = await v.capture(160, 90, 1);
+    const c = new OffscreenCanvas(160, 90);
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(await createImageBitmap(blob), 0, 0);
+    // Région où se trouvait la planète (gauche de l'image).
+    const d = ctx.getImageData(25, 25, 40, 40).data;
+    let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+    return s / (d.length / 4) / 3;
+  });
+  expect(stats).toBeLessThan(40);
+});

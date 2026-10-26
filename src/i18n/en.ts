@@ -49,7 +49,7 @@ export const en: Record<MessageKey, string> = {
   'panel.prompt': 'Prompt',
   'panel.manual': 'Settings',
   'panel.edit': 'Modify',
-  'panel.editTitle': 'Modify the displayed object from the text (Ctrl+Enter)',
+  'panel.editTitle': 'Modify the displayed object from the text (Enter; Shift+Enter for a new line)',
   'panel.model': 'Model',
   'panel.emptyPrompt': 'Describe what you want in the text field.',
   'panel.noModel': 'No model available.',

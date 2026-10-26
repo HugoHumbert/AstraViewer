@@ -485,7 +485,12 @@ const autocomplete = new Autocomplete(
   () => [t('autocomplete.open'), t('autocomplete.close')],
 );
 $<HTMLTextAreaElement>('#prompt').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !autocomplete.open) runPrompt();
+  // Entrée valide le prompt ; Maj+Entrée fait un saut de ligne. Pendant la saisie d'un caractère
+  // composé (accent, IME), Entrée ne valide pas.
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !autocomplete.open) {
+    e.preventDefault();
+    runPrompt();
+  }
 });
 
 // ---------------------------------------------------------------- import d'une fiche JSON

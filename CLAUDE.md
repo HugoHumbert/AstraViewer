@@ -90,7 +90,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `src/render/blackhole/` : lancer de rayons courbés (Schwarzschild, Rs = 1, `WORLD_PER_RS` = 0,25 unité de scène).
   Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
   faible analytique au-delà (pas de couture). Le ciel est capturé dans une cubemap (`captureSky`) à chaque changement
-  de fond (`Editor.backgroundChanged`). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
+  de fond (`Editor.backgroundChanged`). La capture ne doit contenir **que le ciel** : sinon les planètes d'une vue y restent figées
+  et réapparaissent en disque fantôme qui ne suit pas la caméra (signalé par Hugo ; test e2e). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
   et décalage gravitationnel réglables. Export 4K sans suréchantillonnage (coût du lancer de rayons).
 - `src/render/asteroids/` : **décor dans lequel on se place** (demande d'Hugo : « pas un objet vu de l'extérieur »).
   Caméra en vol libre (`setCameraMode('fly')` : glisser pour regarder, ZQSD/WASD par `e.code`, A/E, Maj, molette).
@@ -124,7 +125,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   choisit des valeurs.
 - Le premier prompt sur un objet vierge tire une graine aléatoire (`randomizeSeed`), sinon toutes les créations
   auraient la même géographie. Les modifications gardent la graine.
-- Un seul bouton « Modifier » : on part toujours d'un objet existant (celui par défaut au besoin).
+- Un seul bouton « Modifier » : on part toujours d'un objet existant (celui par défaut au besoin). Entrée valide le
+  prompt, Maj+Entrée va à la ligne (sauf liste d'autocomplétion ouverte ou saisie composée).
 - Les curseurs de taille sont de vraies tailles (fréquence = constante / taille), pas des fréquences.
 - `antialias` du renderer est ignoré avec l'EffectComposer : le MSAA est sur la cible du composer (`samples: 4`).
 - Export d'image : textures recalculées en 8K puis rendu suréchantillonné 2×. Les étoiles sont dimensionnées pour
