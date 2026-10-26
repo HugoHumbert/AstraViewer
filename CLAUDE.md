@@ -117,7 +117,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   échelle). Export GLB = un bloc, tous ses rochers (`EXT_mesh_gpu_instancing`), taille de tuile dans les extras.
 - **Vues** (`shared/view.ts`, `server/compose.ts`, `src/editors/view.ts`, `src/render/view/`) : une fiche = caméra
   (fov), lumière (azimut/hauteur), et `scene` = skybox + éléments (type, paramètres **copiés**, x, y dans [-1, 1],
-  `size` = part de la hauteur d'image couverte par le diamètre, `sourceId`) + `lightFrom` (étoile qui éclaire, sinon -1).
+  `size` = part de la hauteur d'image couverte par le diamètre, lien `SourceLink`) + `lightFrom` (étoile qui éclaire, sinon -1).
   Prompt en deux temps : `/api/llm/compose` (l'IA reçoit le catalogue de la bibliothèque et la vue actuelle, choisit
   pour chaque élément `libraryId`, `keep` ou `description`), puis le client crée les objets manquants avec
   `/api/llm/generate` **en création** (pas en modification de l'objet par défaut). Les petits modèles oubliant `keep`,
@@ -134,6 +134,18 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   leur taille à l'écran (`planetTextureWidth`), recalculées en haute résolution pour les exports PNG. Export GLB de
   scène : planètes, étoiles, bloc d'astéroïdes, caméra, lumière (`KHR_lights_punctual`) ; skybox en HDR à part ;
   trou noir non exportable (et il ne déforme que le fond, pas les objets placés devant).
+- **Panneau « Dans la scène »** des vues (`src/ui/scenePanel.ts`, câblé dans `main.ts`) : le fond et chaque objet, avec
+  son état par rapport à la bibliothèque (`shared/link.ts`). Chaque copie garde `sourceId`, `sourceUpdatedAt` (date de
+  l'original copié) et `sourceHash` (empreinte des paramètres copiés). `linkStatus` : `new` (pas d'original),
+  `missing` (supprimé), `linked` (identique), `modified` (retouché dans la vue), `outdated` (copie intacte et original
+  changé). Les copies `outdated` sont **reprises automatiquement** (`syncScene`, à l'affichage de l'onglet Vues, après
+  un prompt, au chargement d'une vue) ; une copie retouchée n'est jamais écrasée. Enregistrer / Tout enregistrer
+  écrit l'objet dans la bibliothèque (sans vignette), Rétablir remet l'original, Ouvrir passe dans l'onglet du type.
+  Retouche par prompt (« ajoute des anneaux à A ») : le modèle de composition reprend l'élément et met une instruction
+  dans `edit`, que le client applique avec `/api/llm/generate` **en modification** (graine gardée). `preferCurrent`
+  empêche le modèle de remplacer un élément désigné par son nom par un objet de la bibliothèque ; les noms identiques
+  comptent même courts (« A »). Les vues enregistrées avant les liens (sans `sourceHash`) voient leurs objets
+  changés ailleurs comme « modifiés » (pas de reprise automatique).
 - `src/render/glsl/noise.glsl` : bruit simplex 3D, fBm, crêtes, cratères, `dirFromUv`.
 - `src/export/` : GLB planète, encodeur HDR (RGBE), téléchargement.
 

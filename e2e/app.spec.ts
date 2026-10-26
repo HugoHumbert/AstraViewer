@@ -570,3 +570,67 @@ test('vues : cadrage, lumière et textures restent justes en changeant d’ongle
   expect(after.x).toBeGreaterThan(0); // panneau : azimut 80, la lumière vient de la droite
   expect(after.fov).toBe(35);
 });
+
+test('vues : panneau « Dans la scène », enregistrement des objets modifiés, mise à jour automatique', async ({ page }) => {
+  // Bibliothèque simulée en mémoire : le test ne touche pas aux objets enregistrés.
+  const lib: Record<string, { id: string; type: string; name: string; version: number; params: any; createdAt: string; updatedAt: string }> = {};
+  let clock = 1;
+  await page.route(/\/api\/library\/(planet|star|blackhole|asteroids|skybox)(\/[^/]+)?$/, async (route) => {
+    const url = new URL(route.request().url());
+    const [, , , type, id] = url.pathname.split('/');
+    const method = route.request().method();
+    if (!id) return route.fulfill({ json: Object.values(lib).filter((e) => e.type === type).map((e) => ({ ...e, thumb: null })) });
+    const key = `${type}/${id}`;
+    if (method === 'PUT') {
+      const body = route.request().postDataJSON();
+      lib[key] = { id, type, name: body.name, version: 1, params: body.params, createdAt: 'x', updatedAt: `t${clock++}` };
+      return route.fulfill({ json: lib[key] });
+    }
+    return lib[key] ? route.fulfill({ json: lib[key] }) : route.fulfill({ status: 404, json: { error: 'Objet introuvable' } });
+  });
+  await open(page);
+
+  // Une planète enregistrée « A » (paramètres validés pris dans l'application).
+  const planetA = await page.evaluate(() => structuredClone(window.astra.state.params));
+  lib['planet/a-1'] = { id: 'a-1', type: 'planet', name: 'A', version: 1, params: planetA, createdAt: 'x', updatedAt: 't0' };
+
+  await page.click('.modes button[data-type="view"]');
+  await page.evaluate((planetA) => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = [
+      { type: 'planet', name: 'A', params: planetA, x: 0.4, y: 0, size: 0.5, sourceId: 'a-1', sourceUpdatedAt: 't0', sourceHash: null },
+      { type: 'blackhole', name: 'B', params: {}, x: -0.5, y: 0, size: 0.3, sourceId: null, sourceUpdatedAt: null, sourceHash: null },
+    ];
+    window.astra.setParams(p);
+  }, planetA);
+  await page.click('.modes button[data-type="planet"]');
+  await page.click('.modes button[data-type="view"]');
+  const rows = page.locator('#scene-panel .scene-list li');
+  await expect(rows).toHaveCount(3); // fond + A + B
+  await expect(rows.nth(1)).toHaveAttribute('data-status', 'linked');
+  await expect(rows.nth(2)).toHaveAttribute('data-status', 'new');
+
+  // A retouchée dans la vue (comme après « ajoute des anneaux à A ») : modifiée, B inchangé.
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements[0].params.rings.enabled = true;
+    window.astra.setParams(p);
+  });
+  await expect(rows.nth(1)).toHaveAttribute('data-status', 'modified');
+  await expect(page.locator('#scene-panel .scene-head button')).toHaveText(/\(3\)/) // fond par défaut + A + B;
+  await rows.nth(1).getByRole('button', { name: /Enregistrer/ }).click();
+  await expect(rows.nth(1)).toHaveAttribute('data-status', 'linked');
+  expect(lib['planet/a-1'].params.rings.enabled).toBe(true);
+
+  // L'original change ailleurs (onglet Planètes) : la vue reprend la nouvelle version toute seule.
+  lib['planet/a-1'] = { ...lib['planet/a-1'], params: { ...lib['planet/a-1'].params, seed: 4242 }, updatedAt: `t${clock++}` };
+  await page.click('.modes button[data-type="planet"]');
+  await page.click('.modes button[data-type="view"]');
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements[0].params.seed)).toBe(4242);
+  await expect(rows.nth(1)).toHaveAttribute('data-status', 'linked');
+
+  // « Tout enregistrer » ajoute le trou noir B, nouveau, à la bibliothèque.
+  await rows.nth(2).getByRole('button', { name: /Enregistrer/ }).click();
+  await expect(rows.nth(2)).toHaveAttribute('data-status', 'linked');
+  expect(Object.keys(lib).some((k) => k.startsWith('blackhole/'))).toBe(true);
+});

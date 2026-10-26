@@ -82,13 +82,20 @@ export interface ComposedElement {
   y: number;
   size: number;
   keep: number;
-  library: { id: string; name: string; params: Record<string, unknown> } | null;
+  library: { id: string; name: string; params: Record<string, unknown>; updatedAt: string } | null;
   description: string | null;
+  /** Retouche à appliquer à l'objet repris (instruction pour son générateur). */
+  edit: string | null;
 }
 
 export interface ComposeResponse {
   name: string;
-  skybox: { keep: boolean; library: { id: string; name: string; params: Record<string, unknown> } | null; description: string | null };
+  skybox: {
+    keep: boolean;
+    library: { id: string; name: string; params: Record<string, unknown>; updatedAt: string } | null;
+    description: string | null;
+    edit: string | null;
+  };
   elements: ComposedElement[];
   lightFrom: number;
   camera: { fov: number };

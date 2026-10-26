@@ -79,7 +79,7 @@ describe('fiche de vue', () => {
   });
 });
 
-import { matchCurrent } from '../server/compose.ts';
+import { matchCurrent, preferCurrent } from '../server/compose.ts';
 
 describe('modification d’une vue : réutilisation des objets', () => {
   const current = [
@@ -128,5 +128,20 @@ describe('modification d’une vue : remplacement', () => {
     const proposed = [{ type: 'planet', label: 'Géante gazeuse', keep: -1, libraryId: '' }];
     expect(matchCurrent(proposed, current, 'remplace la planète par une géante gazeuse')).toEqual([-1]);
     expect(matchCurrent(proposed, current, 'agrandis la planète')).toEqual([0]);
+  });
+
+  const p = (type: string, label: string, keep = -1, libraryId = '') => ({ type, label, keep, libraryId });
+
+  it('nom court identique : « A » retrouve la planète A', () => {
+    expect(matchCurrent([p('planet', 'A'), p('planet', 'B')], [{ type: 'planet', name: 'B' }, { type: 'planet', name: 'A' }])).toEqual([1, 0]);
+  });
+
+  it('un élément désigné par son nom n’est pas remplacé par un objet de la bibliothèque', () => {
+    const current = [{ type: 'planet', name: 'A' }];
+    const catalog = { planet: [{ id: 'abyssea', name: 'Abyssea Profunda' }] };
+    expect(preferCurrent([p('planet', 'A', -1, 'abyssea')], current, catalog)[0].libraryId).toBe('');
+    expect(preferCurrent([p('planet', 'A', 0, 'abyssea')], current, catalog)[0].libraryId).toBe('');
+    // L'objet de bibliothèque est bien celui demandé : on le garde.
+    expect(preferCurrent([p('planet', 'Abyssea Profunda', -1, 'abyssea')], current, catalog)[0].libraryId).toBe('abyssea');
   });
 });

@@ -16,6 +16,9 @@ import { BlackholeEditor } from './editors/blackhole.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
+import { ScenePanel, SAVABLE, type SceneRow } from './ui/scenePanel.ts';
+import { linkStatus, linkTo, paramsHash, type SourceLink } from '../shared/link.ts';
+import type { ViewParams } from '../shared/view.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -147,6 +150,7 @@ function setObject(id: string | null, name: string, params: Params, dirty: boole
   markDirty(dirty);
   scheduleBake(false);
   highlightLibrary();
+  if (editor.type === 'view') renderScene();
 }
 
 nameInput.addEventListener('input', () => {
@@ -196,6 +200,8 @@ function showEditorUi() {
   $('#background-row').hidden = !editor.usesBackground;
   $('#prompt-hint').hidden = editor.type !== 'view';
   $('#randomize').hidden = editor.type === 'view';
+  $('#scene-panel').hidden = editor.type !== 'view';
+  if (editor.type === 'view') syncScene();
   autocomplete.close();
   if (editor.type === 'view') refreshCatalog();
   for (const row of document.querySelectorAll<HTMLElement>('.light-dir')) row.hidden = !editor.usesLightDirection;
@@ -259,6 +265,7 @@ async function refreshLibrary() {
         state().history = [];
         renderHistory();
         setObject(item.id, item.name, item.params as Params, false);
+        if (type === 'view') syncScene();
       } catch (err) {
         toast((err as Error).message, true);
       }
@@ -459,6 +466,7 @@ async function runPrompt() {
     s.history.push({ prompt, result: t('panel.result', { name: res.name, secs }), error: false });
     if (type === editor.type) {
       setObject(s.id, res.name, res.params as Params, true);
+      if (type === 'view') syncScene();
       renderHistory();
     }
     $<HTMLTextAreaElement>('#prompt').value = '';
@@ -478,6 +486,131 @@ $('#randomize').addEventListener('click', () => {
   renderHistory();
   setObject(null, editor.texts.newName, randomize(editor.spec, Math.random), true);
 });
+
+// ---------------------------------------------------------------- scène d'une vue
+
+/**
+ * Originaux des objets d'une vue (clé « type/id ») : null = supprimé de la bibliothèque.
+ * Les objets d'une vue sont des copies ; ce panneau montre leur écart avec les originaux.
+ */
+const originals = new Map<string, { params: unknown; updatedAt: string } | null>();
+type SceneItem = { type: string; name: string; params: Params } & SourceLink;
+
+/** Le fond (index -1) et les éléments de la vue affichée, dans une copie modifiable de sa fiche. */
+function sceneItems(p: ViewParams): SceneItem[] {
+  return [{ ...p.scene.skybox, type: 'skybox' }, ...p.scene.elements];
+}
+function sceneTarget(p: ViewParams, index: number): SceneItem {
+  return index < 0 ? (p.scene.skybox as SceneItem & { type?: string }) : (p.scene.elements[index] as SceneItem);
+}
+const typeOf = (index: number, p: ViewParams) => (index < 0 ? 'skybox' : p.scene.elements[index].type);
+const statusOf = (item: SceneItem) => linkStatus(item, item.sourceId ? originals.get(`${item.type}/${item.sourceId}`) : null);
+
+const scenePanel = new ScenePanel($('#scene-panel'), {
+  save: (i) => saveSceneItems([i]),
+  revert: (i) => revertSceneItem(i),
+  open: (i) => openSceneItem(i),
+  saveAll: () => {
+    const p = state().params as unknown as ViewParams;
+    saveSceneItems(sceneItems(p).map((it, k) => (SAVABLE.includes(statusOf(it)) ? k - 1 : null)).filter((k): k is number => k !== null));
+  },
+});
+
+function renderScene() {
+  if (editor.type !== 'view') return;
+  const p = states.view.params as unknown as ViewParams;
+  const rows: SceneRow[] = sceneItems(p).map((item, k) => ({
+    index: k - 1,
+    type: item.type,
+    name: item.name,
+    status: statusOf(item),
+    thumb: item.sourceId && originals.get(`${item.type}/${item.sourceId}`) ? `/api/library/${item.type}/${item.sourceId}/thumb.png` : null,
+  }));
+  scenePanel.render(rows);
+}
+
+/**
+ * Relit les originaux des objets de la vue, puis reprend automatiquement ceux qui ont changé
+ * dans la bibliothèque sans avoir été retouchés dans la vue.
+ */
+async function syncScene() {
+  const p = states.view.params as unknown as ViewParams;
+  await Promise.all(
+    sceneItems(p)
+      .filter((it) => it.sourceId)
+      .map(async (it) => {
+        const key = `${it.type}/${it.sourceId}`;
+        try {
+          const item = await api.load(it.type, it.sourceId!);
+          originals.set(key, { params: item.params, updatedAt: item.updatedAt });
+        } catch (e) {
+          if ((e as { status?: number }).status === 404) originals.set(key, null);
+        }
+      }),
+  );
+  if (editor.type !== 'view') return;
+  const next = structuredClone(states.view.params) as unknown as ViewParams;
+  const updated: string[] = [];
+  sceneItems(next).forEach((it, k) => {
+    if (statusOf(it) !== 'outdated') return;
+    const o = originals.get(`${it.type}/${it.sourceId}`)!;
+    Object.assign(sceneTarget(next, k - 1), { params: o.params, ...linkTo(it.sourceId!, o.updatedAt, o.params) });
+    updated.push(it.name);
+  });
+  if (updated.length) {
+    setObject(states.view.id, states.view.name, next as unknown as Params, true);
+    toast(t('scene.updated', { names: updated.join(', ') }));
+  } else renderScene();
+}
+
+/** Enregistre des objets de la vue dans la bibliothèque (met à jour l'original, ou crée l'objet). */
+async function saveSceneItems(indices: number[]) {
+  const next = structuredClone(states.view.params) as unknown as ViewParams;
+  try {
+    for (const i of indices) {
+      const item = sceneTarget(next, i);
+      const type = typeOf(i, next);
+      const id = item.sourceId ?? `${slug(item.name)}-${Math.random().toString(36).slice(2, 6)}`;
+      const saved = await api.save(type, id, { name: item.name, params: item.params });
+      Object.assign(item, linkTo(saved.id, saved.updatedAt, saved.params));
+      originals.set(`${type}/${saved.id}`, { params: saved.params, updatedAt: saved.updatedAt });
+    }
+    setObject(states.view.id, states.view.name, next as unknown as Params, true);
+    toast(t('scene.saved', { n: indices.length }));
+    refreshCatalog();
+  } catch (e) {
+    toast(t('library.saveFailed', { error: (e as Error).message }), true);
+  }
+}
+
+/** Reprend la version de la bibliothèque pour un objet retouché dans la vue. */
+function revertSceneItem(i: number) {
+  const next = structuredClone(states.view.params) as unknown as ViewParams;
+  const item = sceneTarget(next, i);
+  const o = item.sourceId ? originals.get(`${typeOf(i, next)}/${item.sourceId}`) : null;
+  if (!o) return;
+  Object.assign(item, { params: o.params, ...linkTo(item.sourceId!, o.updatedAt, o.params) });
+  setObject(states.view.id, states.view.name, next as unknown as Params, true);
+}
+
+/**
+ * Ouvre l'objet dans son onglet, tel qu'il est dans la vue, rattaché à son original : l'enregistrer
+ * là-bas met à jour la bibliothèque, et la vue le reprend en y revenant.
+ */
+function openSceneItem(i: number) {
+  const view = structuredClone(states.view.params) as unknown as ViewParams;
+  const item = sceneTarget(view, i);
+  const type = typeOf(i, view);
+  if (!item.sourceId || !originals.get(`${type}/${item.sourceId}`)) return;
+  if (states[type].dirty && !confirm(t('confirm.discard'))) return;
+  // La copie est confiée à l'onglet : elle sera reprise automatiquement si l'original y est enregistré.
+  item.sourceHash = paramsHash(item.params);
+  states.view.params = view as unknown as Params;
+  const differs = statusOf({ ...item, type } as SceneItem) !== 'linked';
+  states[type].history = [];
+  switchEditor(type);
+  setObject(item.sourceId, item.name, item.params, differs);
+}
 
 // ---------------------------------------------------------------- autocomplétion (vues)
 

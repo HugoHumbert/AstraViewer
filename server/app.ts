@@ -57,7 +57,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     }
     const load = async (type: string, id: string) => {
       const item = await store.get(user, type, id);
-      return item ? { name: item.name, params: sanitize(specs[type], item.params) } : null;
+      return item ? { name: item.name, params: sanitize(specs[type], item.params), updatedAt: item.updatedAt } : null;
     };
     res.json(await composeView(body, catalog, load));
   });

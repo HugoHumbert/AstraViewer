@@ -21,6 +21,7 @@ For every element and for the skybox, choose ONE source:
 - keep: index of an element of the current shot to keep as is (for modifications), else -1;
 - description: otherwise, a precise English description of the object to create (colors, mood, features), for a separate generator.
 Leave unused sources empty ("" or -1).
+To change how an element LOOKS (for example "add rings to A", "make the moon redder", "more clouds"), reuse it (keep or libraryId) and write the change in "edit" as a short English instruction for the object generator. Use "edit" only for elements the request wants changed; otherwise "edit" = "". Moving or resizing on screen is not an edit (change x, y, size).
 Composition: follow the user's placement words literally (left, right, top, "a large part of the screen"...). Otherwise use the rule of thirds, leave breathing room, avoid overlapping centers, put bigger objects in front.
 Light: by default lightFrom = -1 and the light comes from light.azimuth (0 = from the camera, front-lit; 90 = from the right; -90 = from the left; 180 = backlit, only a rim of light) and light.elevation. Three-quarter light (azimuth 40-70 or -40 to -70) shows the objects best; light the main object from the side of the frame center (main object on the right of the frame: negative azimuth, from the left; on the left: positive azimuth), so its lit face is visible. Set lightFrom to a star's index only when the user asks for that star to light the scene.
 Modifications: when there is a current shot, reuse EVERY current element the request does not ask to remove, with keep = its index (and adjust x, y, size only if asked), and keep the skybox (skybox.keep = true) unless the request is about the background.
@@ -30,6 +31,7 @@ const source = {
   libraryId: { type: 'string', description: 'Exact id from the catalog, or ""' },
   keep: { type: 'integer', minimum: -1, maximum: VIEW_LIMITS.elements - 1, description: 'Index of a current element to keep, or -1' },
   description: { type: 'string', description: 'English description of a new object to create, or ""' },
+  edit: { type: 'string', description: 'English instruction to change the look of a reused element, or ""' },
 };
 
 const SCHEMA = {
@@ -39,7 +41,7 @@ const SCHEMA = {
     skybox: {
       type: 'object',
       properties: { ...source, keep: { type: 'boolean', description: 'Keep the current skybox' } },
-      required: ['libraryId', 'keep', 'description'],
+      required: ['libraryId', 'keep', 'description', 'edit'],
     },
     elements: {
       type: 'array',
@@ -54,7 +56,7 @@ const SCHEMA = {
           y: { type: 'number', minimum: -VIEW_LIMITS.y, maximum: VIEW_LIMITS.y },
           size: { type: 'number', minimum: VIEW_LIMITS.sizeMin, maximum: VIEW_LIMITS.sizeMax },
         },
-        required: ['type', 'label', 'libraryId', 'keep', 'description', 'x', 'y', 'size'],
+        required: ['type', 'label', 'libraryId', 'keep', 'description', 'edit', 'x', 'y', 'size'],
       },
     },
     lightFrom: { type: 'integer', minimum: -1, maximum: VIEW_LIMITS.elements - 1 },
@@ -100,8 +102,11 @@ const REPLACE_WORDS = wordsRegex(['remplac\\p{L}*', 'change\\p{L}*', 'nouvel\\p{
 
 const words = (s: string) => new Set(s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2));
 
-/** Ressemblance de deux noms (mots communs). */
+const normalized = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+/** Ressemblance de deux noms (mots communs ; nom identique pour les noms courts comme « A »). */
 function similarity(a: string, b: string): number {
+  if (a && normalized(a) === normalized(b)) return 1;
   const wa = words(a);
   const wb = words(b);
   if (!wa.size || !wb.size) return 0;
@@ -140,6 +145,25 @@ export function matchCurrent(
   });
 }
 
+/**
+ * Le modèle remplace parfois un élément de la vue par un objet de la bibliothèque alors que la demande
+ * le désigne par son nom (« ajoute des anneaux à la planète A ») : si le libellé est celui d'un élément
+ * actuel du même type et pas celui de l'objet de bibliothèque proposé, on reprend l'élément de la vue.
+ */
+export function preferCurrent<P extends { type: string; label: string; keep: number; libraryId: string }>(
+  proposed: P[],
+  current: { type: string; name: string }[],
+  catalog: Catalog,
+): P[] {
+  return proposed.map((p) => {
+    if (!p.libraryId) return p;
+    const libName = catalog[p.type]?.find((i) => i.id === p.libraryId)?.name ?? '';
+    if (similarity(p.label, libName) >= 0.5) return p;
+    const named = current.some((c) => c.type === p.type && similarity(p.label, c.name) >= 0.5);
+    return named ? { ...p, libraryId: '' } : p;
+  });
+}
+
 function userMessage(req: ComposeRequest, catalog: Catalog): string {
   const lib = Object.entries(catalog)
     .filter(([, items]) => items.length)
@@ -167,7 +191,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 export async function composeView(
   req: ComposeRequest,
   catalog: Catalog,
-  load: (type: string, id: string) => Promise<{ name: string; params: Record<string, unknown> } | null>,
+  load: (type: string, id: string) => Promise<{ name: string; params: Record<string, unknown>; updatedAt: string } | null>,
 ): Promise<ComposeResponse> {
   const raw = (await ollamaChat(req.model, SYSTEM, userMessage(req, catalog), SCHEMA, req.current ? 0.3 : 0.7)) as Record<string, any>;
   const known = (type: string, id: string) => catalog[type]?.some((i) => i.id === id);
@@ -176,7 +200,7 @@ export async function composeView(
     const id = str(s.libraryId);
     if (id && known(type, id)) {
       const item = await load(type, id);
-      if (item) return { library: { id, name: item.name, params: item.params } };
+      if (item) return { library: { id, name: item.name, params: item.params, updatedAt: item.updatedAt } };
     }
     if (keepIndex !== -1 && keepIndex !== false) return { keep: true };
     return { description: str(s.description) || str(s.label) || type };
@@ -193,10 +217,11 @@ export async function composeView(
       if (keep >= 0 && currentElements[keep]?.type !== e.type) keep = -1;
       return { ...e, rawIndex, label: str(e.label), libraryId: known(e.type, str(e.libraryId)) ? str(e.libraryId) : '', keep };
     });
-  const keeps = req.current ? matchCurrent(proposed, currentElements, req.prompt) : proposed.map(() => -1);
+  const matched = req.current ? preferCurrent(proposed, currentElements, catalog) : proposed;
+  const keeps = req.current ? matchCurrent(matched, currentElements, req.prompt) : proposed.map(() => -1);
 
   const elements: ComposedElement[] = [];
-  for (const [i, e] of proposed.entries()) {
+  for (const [i, e] of matched.entries()) {
     const type = e.type;
     const keep = keeps[i];
     const r = await resolve(type, e, keep);
@@ -210,16 +235,18 @@ export async function composeView(
       keep: r.keep ? keep : -1,
       library: r.library ?? null,
       description: r.description ?? null,
+      // Retouche : seulement pour un objet repris (de la vue ou de la bibliothèque).
+      edit: r.description ? null : str(e.edit) || null,
     });
   }
   const sky = raw.skybox ?? {};
   // Vue modifiée : le fond ne change que si la demande en parle.
-  const keepSky = !!req.current && (sky.keep === true || !SKY_WORDS.test(req.prompt));
+  const keepSky = !!req.current && (sky.keep === true || !SKY_WORDS.test(req.prompt) || !!str(sky.edit));
   const skyRes = keepSky && !known('skybox', str(sky.libraryId)) ? { keep: true } : await resolve('skybox', sky, false);
   return {
     // Nom vide : le client garde le nom actuel (texte traduit côté interface).
     name: str(raw.name).slice(0, 80),
-    skybox: { keep: !!skyRes.keep, library: skyRes.library ?? null, description: skyRes.description ?? null },
+    skybox: { keep: !!skyRes.keep, library: skyRes.library ?? null, description: skyRes.description ?? null, edit: skyRes.description ? null : str(sky.edit) || null },
     elements,
     lightFrom: proposed.findIndex((p: { rawIndex: number }) => p.rawIndex === Math.round(num(raw.lightFrom, -1, 99, -1))),
     // Vue modifiée : la caméra ne change que si la demande en parle.

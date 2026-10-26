@@ -1,4 +1,5 @@
 import { defaults, sanitize, type ObjectSpec, type Params } from './spec.ts';
+import { NO_LINK, type SourceLink } from './link.ts';
 
 /** Types d'objets qu'une vue peut contenir (la skybox est à part : c'est le fond). */
 export const VIEW_ELEMENT_TYPES = ['planet', 'star', 'blackhole', 'asteroids'] as const;
@@ -10,19 +11,17 @@ export type ViewElementType = (typeof VIEW_ELEMENT_TYPES)[number];
  * size : part de la hauteur de l'image couverte par le diamètre de l'objet (0,5 = la moitié).
  * Le champ d'astéroïdes est un décor autour de la caméra : x, y et size n'y servent pas.
  */
-export interface ViewElement {
+export interface ViewElement extends SourceLink {
   type: ViewElementType;
   name: string;
   params: Params;
   x: number;
   y: number;
   size: number;
-  /** Objet de la bibliothèque d'où il vient (pour information ; les paramètres sont copiés). */
-  sourceId: string | null;
 }
 
 export interface ViewScene {
-  skybox: { name: string; params: Params; sourceId: string | null };
+  skybox: { name: string; params: Params } & SourceLink;
   elements: ViewElement[];
   /** Élément qui éclaire la scène (une étoile), sinon la direction réglée dans `light`. */
   lightFrom: number;
@@ -30,6 +29,13 @@ export interface ViewScene {
 
 /** Bornes de composition. */
 export const VIEW_LIMITS = { x: 1.6, y: 1.2, sizeMin: 0.01, sizeMax: 3, elements: 8 };
+
+const str = (v: unknown, n = 80) => (typeof v === 'string' ? v.slice(0, n) : null);
+
+/** Lien vers l'original (objet de la bibliothèque d'où vient la copie). */
+function sanitizeLink(src: Record<string, unknown>): SourceLink {
+  return { sourceId: str(src.sourceId), sourceUpdatedAt: str(src.sourceUpdatedAt, 40), sourceHash: str(src.sourceHash, 16) };
+}
 
 const clamp = (v: unknown, lo: number, hi: number, fallback: number) => {
   const n = typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : NaN;
@@ -54,7 +60,7 @@ export function makeSceneSanitizer(specs: Record<string, ObjectSpec>) {
         x: clamp(e.x, -VIEW_LIMITS.x, VIEW_LIMITS.x, 0),
         y: clamp(e.y, -VIEW_LIMITS.y, VIEW_LIMITS.y, 0),
         size: clamp(e.size, VIEW_LIMITS.sizeMin, VIEW_LIMITS.sizeMax, 0.3),
-        sourceId: typeof e.sourceId === 'string' ? e.sourceId.slice(0, 80) : null,
+        ...sanitizeLink(e),
       });
     }
     // Au plus un trou noir et un champ d'astéroïdes : ils occupent tout le fond ou tout le décor.
@@ -67,7 +73,7 @@ export function makeSceneSanitizer(specs: Record<string, ObjectSpec>) {
       skybox: {
         name: typeof sky.name === 'string' ? sky.name.slice(0, 80) : specs.skybox.label,
         params: sanitize(specs.skybox, sky.params),
-        sourceId: typeof sky.sourceId === 'string' ? sky.sourceId.slice(0, 80) : null,
+        ...sanitizeLink(sky),
       },
       elements,
       lightFrom: elements[lightFrom]?.type === 'star' ? lightFrom : -1,
@@ -99,7 +105,7 @@ export function makeViewSpec(specs: Record<string, ObjectSpec>): ObjectSpec {
     ],
     extra: {
       key: 'scene',
-      default: (): ViewScene => ({ skybox: { name: specs.skybox.label, params: defaults(specs.skybox), sourceId: null }, elements: [], lightFrom: -1 }),
+      default: (): ViewScene => ({ skybox: { name: specs.skybox.label, params: defaults(specs.skybox), ...NO_LINK }, elements: [], lightFrom: -1 }),
       sanitize: makeSceneSanitizer(specs),
     },
   };
