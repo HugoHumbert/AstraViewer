@@ -19,7 +19,15 @@ if (!demo) {
     process.exit(1);
   }
   const invites = new DemoInvites(DEMO_DIR);
-  createApp(new FileStore(LIBRARY), { demo: invites }).listen(PORT, () => {
+  // Express 5 appelle ce rappel aussi en cas d'échec : sans ce contrôle, le tunnel s'ouvrait vers
+  // l'ancien serveur resté sur le port (qui ne connaît pas les nouvelles invitations).
+  createApp(new FileStore(LIBRARY), { demo: invites }).listen(PORT, (err?: Error) => {
+    if (err) {
+      console.error((err as NodeJS.ErrnoException).code === 'EADDRINUSE'
+        ? `Le port ${PORT} est déjà utilisé (une autre démo tourne encore ?). Arrêtez-la ou choisissez un autre port (PORT=5176).`
+        : `Démarrage impossible : ${err.message}`);
+      process.exit(1);
+    }
     console.log(`Démo AstraViewer sur http://localhost:${PORT} (invités : ${invites.list().filter((i) => !i.revoked).length})`);
     if (process.argv.includes('--no-tunnel')) return;
     startTunnel(
