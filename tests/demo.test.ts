@@ -197,3 +197,13 @@ describe('serveur en mode démo', () => {
     expect((await call('GET', '/api/library/star', token)).status).toBe(401);
   });
 });
+
+describe('tunnel', () => {
+  it("prend l'adresse du tunnel, pas celle du service de Cloudflare", async () => {
+    const { QUICK_URL } = await import('../server/tunnel.ts');
+    const err = 'ERR Error unmarshaling QuickTunnel response: failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel"';
+    expect(QUICK_URL.exec(err)).toBeNull();
+    const ok = 'INF |  https://exposed-opposed-jean-warren.trycloudflare.com                               |';
+    expect(QUICK_URL.exec(ok)?.[0]).toBe('https://exposed-opposed-jean-warren.trycloudflare.com');
+  });
+});

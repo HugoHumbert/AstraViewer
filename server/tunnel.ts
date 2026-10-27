@@ -1,8 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
-/** Adresse publique d'un tunnel rapide Cloudflare (change à chaque lancement). */
-const QUICK_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+/**
+ * Adresse publique d'un tunnel rapide Cloudflare (change à chaque lancement). `api.trycloudflare.com`
+ * est le service qui les distribue : il apparaît dans les messages d'erreur, ce n'est pas un tunnel.
+ */
+export const QUICK_URL = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/;
 
 /**
  * Programme `cloudflared` : `CLOUDFLARED` s'il est donné, sinon l'emplacement d'installation de winget
@@ -28,8 +31,13 @@ function cloudflaredPath(): string {
 export function startTunnel(port: number, onUrl: (url: string) => void, onMissing: () => void): ChildProcess {
   const child = spawn(cloudflaredPath(), ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
   let found = false;
+  // Derniers messages de cloudflared, montrés s'il s'arrête sans avoir ouvert de tunnel.
+  const recent: string[] = [];
   const scan = (chunk: Buffer) => {
-    const m = !found && QUICK_URL.exec(chunk.toString());
+    const text = chunk.toString();
+    recent.push(...text.split(/\r?\n/).filter((l) => l.trim()));
+    recent.splice(0, Math.max(0, recent.length - 8));
+    const m = !found && QUICK_URL.exec(text);
     if (m) {
       found = true;
       onUrl(m[0]);
@@ -37,6 +45,14 @@ export function startTunnel(port: number, onUrl: (url: string) => void, onMissin
   };
   child.stdout?.on('data', scan);
   child.stderr?.on('data', scan);
+  child.on('exit', (code) => {
+    if (code === null) return; // arrêté par nous
+    if (found) console.error(`\nLe tunnel s'est fermé (cloudflared, code ${code}) : la démo n'est plus joignable de l'extérieur.`);
+    else {
+      console.error(`\nLe tunnel n'a pas pu s'ouvrir (cloudflared, code ${code}). Derniers messages :\n  ${recent.join('\n  ')}\n`);
+      console.error('Souvent passager (limite de Cloudflare sur les tunnels rapides) : relancer npm run demo dans quelques minutes.');
+    }
+  });
   child.on('error', (e: NodeJS.ErrnoException) => {
     if (e.code === 'ENOENT') onMissing();
     else console.error(`cloudflared : ${e.message}`);
