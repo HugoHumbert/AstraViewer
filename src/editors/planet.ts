@@ -1,4 +1,6 @@
+import * as THREE from 'three';
 import { planetSpec, type PlanetParams } from '../../shared/planet.ts';
+import { moonLayout } from '../../shared/moons.ts';
 import type { Params } from '../../shared/spec.ts';
 import { PlanetObject } from '../render/planet/PlanetObject.ts';
 import { exportPlanetGlb, fileName } from '../export/planet.ts';
@@ -43,10 +45,25 @@ export class PlanetEditor implements Editor {
   }
 
   update(params: Params, draft: boolean) {
+    const before = this.params?.moons.count ?? 0;
     this.params = params as unknown as PlanetParams;
     const q = this.ctx.quality();
     this.planet.update(this.params, draft ? q.planetDraft : q.planetPreview);
     this.ctx.viewer.setShadowExtent(this.planet.extent);
+    if (this.params.moons.count > before) this.frameMoons();
+  }
+
+  /** Des lunes viennent d'apparaître : on recule la caméra, si besoin, pour qu'elles tiennent dans l'image. */
+  private frameMoons() {
+    const far = moonLayout(this.params!).reduce((m, x) => Math.max(m, x.orbit + x.radius), 0);
+    const { camera, controls } = this.ctx.viewer;
+    // Les lunes sont sur les côtés : c'est le champ horizontal qui compte (le plus étroit des deux).
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const need = Math.min(controls.maxDistance, (far * 1.1) / (tanV * Math.min(1, camera.aspect)) + 0.5);
+    if (camera.position.length() < need) {
+      camera.position.setLength(need);
+      controls.update();
+    }
   }
 
   /** Image d'export : textures recalculées en haute résolution, puis rendu suréchantillonné. */

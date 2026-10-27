@@ -24,7 +24,7 @@ export const planetSpec: ObjectSpec = {
     const gas = src.gas as Record<string, unknown> | undefined;
     if (!gas || src.gasStorms || (gas.storms === undefined && gas.storm === undefined)) return src;
     const count = typeof gas.storms === 'number' ? gas.storms : 2;
-    return { ...src, gasStorms: { count, great: count > 0 ? 1.6 : 0, size: 1, stretch: 0.4, swirl: 0.67, latitude: 46, color: gas.storm, strength: 0.85 } };
+    return { ...src, gasStorms: { count, great: count > 0 ? 1.6 : 0, greatLatitude: -22, greatLongitude: 0, size: 1, stretch: 0.4, swirl: 0.67, latitude: 46, color: gas.storm, strength: 0.85 } };
   },
   constrain: (p, rand) => {
     const g = (k: string) => p[k] as Record<string, Value>;
@@ -111,10 +111,12 @@ export const planetSpec: ObjectSpec = {
       fields: [
         { type: 'int', key: 'count', label: 'Nombre', min: 0, max: 16, default: 3, doc: 'Number of oval storms; the first one is the great storm' },
         { type: 'number', key: 'great', label: 'Grande tempête', min: 0, max: 3, step: 0.01, default: 1.3, doc: 'Size of the great storm (like Jupiter\'s Great Red Spot); 0 = no great storm' },
+        { type: 'number', key: 'greatLatitude', label: 'Latitude de la grande tempête (°)', min: -70, max: 70, step: 0.5, default: -22, doc: 'Latitude of the great storm: negative = southern hemisphere (Jupiter\'s Great Red Spot: -22)' },
+        { type: 'number', key: 'greatLongitude', label: 'Longitude de la grande tempête (°)', min: -180, max: 180, step: 1, default: 0, doc: 'Longitude of the great storm around the planet' },
         { type: 'number', key: 'size', label: 'Taille des autres', min: 0.2, max: 3, step: 0.01, default: 1, doc: 'Size of the other storms' },
         { type: 'number', key: 'stretch', label: 'Allongement', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'How elongated the ovals are along the bands' },
         { type: 'number', key: 'swirl', label: 'Tourbillon', min: 0, max: 1.5, step: 0.01, default: 0.7, doc: 'Strength of the swirl winding the bands around each storm' },
-        { type: 'number', key: 'latitude', label: 'Latitude max (°)', min: 5, max: 75, step: 1, default: 45, doc: 'Storms appear between this latitude north and south' },
+        { type: 'number', key: 'latitude', label: 'Latitude max (°)', min: 5, max: 75, step: 1, default: 45, doc: 'The other storms appear between this latitude north and south' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#c0583a', doc: 'Storm color (Great Red Spot #c0583a, white ovals #ece6da, dark storms #3a2a3a)' },
         { type: 'number', key: 'strength', label: 'Intensité de la couleur', min: 0, max: 1, step: 0.01, default: 0.85, doc: 'How strongly the storm color shows (0 = storms only visible by their swirl)' },
       ],
@@ -164,6 +166,28 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
+      key: 'moons', label: 'Lunes',
+      fields: [
+        { type: 'int', key: 'count', label: 'Nombre', min: 0, max: 4, default: 0, doc: 'Number of nearby moons shown with the planet (they help show its scale); 0 = none. Only when asked or clearly fitting' },
+        { type: 'number', key: 'size', label: 'Taille', min: 0.03, max: 0.6, step: 0.01, default: 0.27, doc: 'Diameter of the largest moon as a share of the planet diameter (Moon/Earth 0.27, Ganymede/Jupiter 0.04, Charon/Pluto 0.5)' },
+        { type: 'number', key: 'variety', label: 'Écart de taille', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'How much smaller the other moons are: 0 = all the same size, 1 = very different' },
+        { type: 'number', key: 'distance', label: 'Distance', min: 1.5, max: 12, step: 0.1, default: 3.5, doc: 'Orbit of the nearest moon, in planet radii (real moons are much farther, e.g. Moon 60: this is compressed for framing)', note: 'controls.moonDistanceNote' },
+        { type: 'number', key: 'inclination', label: 'Inclinaison des orbites (°)', min: 0, max: 45, step: 0.5, default: 6, doc: 'Spread of the orbits around the equatorial plane, in degrees' },
+        { type: 'number', key: 'angle', label: 'Position (°)', min: -180, max: 180, step: 1, default: 0, doc: 'Turns all moons around the planet (to bring one in view)' },
+        {
+          type: 'enum', key: 'style', label: 'Aspect', default: 'rocky',
+          doc: 'Look of the moons: rocky = grey cratered (Moon), icy = white with cracks (Europa), rust = reddish dust (Phobos), sulfur = yellow volcanic (Io), mixed = a different look for each',
+          options: [
+            { value: 'rocky', label: 'Roche grise' },
+            { value: 'icy', label: 'Glace' },
+            { value: 'rust', label: 'Poussière rouille' },
+            { value: 'sulfur', label: 'Soufre volcanique' },
+            { value: 'mixed', label: 'Variées' },
+          ],
+        },
+      ],
+    },
+    {
       key: 'orientation', label: 'Orientation',
       fields: [
         { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: 0, max: 90, step: 0.5, default: 18, doc: 'Axial tilt in degrees (also tilts the rings)' },
@@ -184,10 +208,13 @@ export interface PlanetParams {
   lava: { amount: number; color: string; intensity: number };
   cities: { amount: number; color: string; intensity: number; day: number; dayColor: string };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
-  gasStorms: { count: number; great: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
+  gasStorms: { count: number; great: number; greatLatitude: number; greatLongitude: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
   clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number };
   storms: { count: number; size: number; latitude: number };
   atmosphere: { enabled: boolean; color: string; density: number; thickness: number };
   rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number; count: number; separation: number; tiltSpread: number };
+  moons: { count: number; size: number; variety: number; distance: number; inclination: number; angle: number; style: MoonStyle };
   orientation: { tilt: number; spin: number };
 }
+
+export type MoonStyle = 'rocky' | 'icy' | 'rust' | 'sulfur' | 'mixed';

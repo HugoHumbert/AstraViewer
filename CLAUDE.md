@@ -7,7 +7,8 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 (références : Star Citizen, Mass Effect).
 
 - Types d'objets : planètes, étoiles, trous noirs, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
-- Les lunes sont des planètes ; les placer autour d'une planète relève des **vues** (pas de type « lune »).
+- Lunes : les **lunes proches** font partie de la planète (groupe `moons`, demandé par Hugo pour donner l'échelle) ;
+  une lune détaillée ou lointaine reste une planète placée dans une **vue** (pas de type « lune »).
 - Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
 - Les objets s'enregistrent et se nomment (bibliothèque).
 - **Vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie de l'écran ») :
@@ -84,7 +85,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   sinon les terres déplacées deviennent des sommets enneigés. Nuages par latitude (`clouds.equator`, `clouds.bands`),
   cyclones (`storms.*`, planètes telluriques seulement : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
   asymétriques (`ice.balance`). Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
-  rubrique `gasStorms` (nombre, grande tempête, taille, allongement, tourbillon, latitude, couleur, intensité). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
+  rubrique `gasStorms` (nombre, grande tempête et **sa position** `greatLatitude` / `greatLongitude`, taille, allongement,
+  tourbillon, latitude des autres, couleur, intensité ; vérifié sur la carte à plat : haut = nord). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
   la nuit** dans le matériau (`addRingShadow(..., cities)`, coordonnée `vCityUv` propre : `vMapUv` n'existe pas avant
   la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. De jour, emprise urbaine continue (`urbanArea`,
@@ -92,6 +94,16 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
+  **Lunes** (`shared/moons.ts`, logique pure testée) : `moonLayout` tire de la graine de la planète des lunes de tailles
+  décroissantes (la première = `moons.size` × diamètre), orbites espacées au-delà des anneaux, sur les côtés et
+  légèrement en arrière (jamais entre la caméra de face et la planète), `moons.angle` les fait tourner ensemble.
+  Chaque lune est une `PlanetObject` sans air ni eau (`moonParams` : roche, glace, rouille, soufre, ou variées),
+  enfant du groupe d'inclinaison, précalculée à une résolution selon sa taille et **pas recalculée si sa fiche ne
+  change pas** (`key`). Distances rapprochées pour le cadrage (note sous le curseur). L'éditeur recule la caméra
+  quand des lunes apparaissent (`frameMoons`). GLB : nœuds `lune_N` avec leurs textures.
+  **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
+  planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
+  Avant, l'atmosphère se dessinait toujours par-dessus.
 - `src/render/sky/` : ciel. Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond
   diffus porte la transmission de la poussière (elle masque les étoiles). Sur ordinateur, le fond diffus est

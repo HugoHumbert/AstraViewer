@@ -72,7 +72,7 @@ export class PlanetBaker {
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
-          'uStormSwirl', 'uStormLatitude', 'uStormStrength'].map((k) => [k, { value: null as unknown }]),
+          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -162,6 +162,7 @@ export class PlanetBaker {
     set('uStormStretch', p.gasStorms.stretch);
     set('uStormSwirl', p.gasStorms.swirl);
     set('uStormLatitude', THREE.MathUtils.degToRad(p.gasStorms.latitude));
+    set('uStormGreatPos', new THREE.Vector2(THREE.MathUtils.degToRad(p.gasStorms.greatLatitude), THREE.MathUtils.degToRad(p.gasStorms.greatLongitude)));
     set('uStormStrength', p.gasStorms.strength);
     set('uGas1', color(p.gas.color1));
     set('uGas2', color(p.gas.color2));

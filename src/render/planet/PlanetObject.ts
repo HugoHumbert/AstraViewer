@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
 import { PlanetBaker } from './bake.ts';
+import { moonLayout, moonPosition, type MoonPlacement } from '../../../shared/moons.ts';
 import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
 import { addRingShadow, createRingShadowUniforms } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
@@ -21,13 +22,18 @@ export class PlanetObject extends THREE.Group {
   private rings: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
   private ringTexture: THREE.CanvasTexture | null = null;
   private ringUniforms = createRingShadowUniforms();
+  /** Lunes : de petites planètes sur le plan de l'équateur ; `key` évite de les recalculer pour rien. */
+  private moonGroup = new THREE.Group();
+  private moons: { object: PlanetObject; key: string; placement: MoonPlacement }[] = [];
   params!: PlanetParams;
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  constructor(private renderer: THREE.WebGLRenderer) {
     super();
     this.baker = new PlanetBaker(renderer);
     this.add(this.tilt);
     this.tilt.add(this.spin);
+    this.moonGroup.name = 'lunes';
+    this.tilt.add(this.moonGroup);
 
     this.surface = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), new THREE.MeshStandardMaterial({ metalness: 0, fog: false }));
     // La planète projette son ombre sur les anneaux ; l'ombre des anneaux est calculée dans le shader.
@@ -65,6 +71,14 @@ export class PlanetObject extends THREE.Group {
       }),
     );
     this.atmosphere.renderOrder = 2;
+    // Caméra hors de la coque : face avant avec test de profondeur, pour qu'un objet placé devant
+    // (une lune, une autre planète) masque l'atmosphère. Caméra dans la coque : face arrière, sans test.
+    this.atmosphere.onBeforeRender = (_r, _s, camera) => {
+      const u = this.atmosphere.material.uniforms;
+      const outside = camera.position.distanceTo(u.uCenter.value) > u.uAtmRadius.value * 1.02;
+      this.atmosphere.material.side = outside ? THREE.FrontSide : THREE.BackSide;
+      this.atmosphere.material.depthTest = outside;
+    };
     this.add(this.atmosphere);
   }
 
@@ -96,7 +110,46 @@ export class PlanetObject extends THREE.Group {
 
     this.updateAtmosphere(p);
     this.updateRings(p);
+    this.updateMoons(p, width);
     this.tilt.rotation.z = THREE.MathUtils.degToRad(p.orientation.tilt);
+  }
+
+  private updateMoons(p: PlanetParams, width: number) {
+    const layout = moonLayout(p);
+    while (this.moons.length > layout.length) {
+      const m = this.moons.pop()!;
+      this.moonGroup.remove(m.object);
+      m.object.dispose();
+    }
+    layout.forEach((placement, i) => {
+      let entry = this.moons[i];
+      if (!entry) {
+        entry = { object: new PlanetObject(this.renderer), key: '', placement };
+        this.moonGroup.add(entry.object);
+        this.moons.push(entry);
+      }
+      entry.placement = placement;
+      // Résolution selon la taille de la lune par rapport à la planète (au moins 256 px).
+      const w = Math.min(width, Math.max(256, 2 ** Math.ceil(Math.log2(width * placement.radius * 2))));
+      const key = JSON.stringify(placement.params) + w;
+      if (key !== entry.key) {
+        entry.object.update(placement.params, w);
+        entry.key = key;
+      }
+      entry.object.name = `lune_${i + 1}`;
+      entry.object.scale.setScalar(placement.radius);
+      entry.object.position.set(...moonPosition(placement));
+    });
+  }
+
+  /** Lunes exportables, avec leur placement (repère de l'équateur, planète de rayon 1). */
+  get moonParts() {
+    return this.moons.map((m) => ({ object: m.object, placement: m.placement }));
+  }
+
+  /** Après un précalcul fait ailleurs (export), les lunes devront être recalculées. */
+  forgetMoonBakes() {
+    for (const m of this.moons) m.key = '';
   }
 
   private updateAtmosphere(p: PlanetParams) {
@@ -184,6 +237,7 @@ export class PlanetObject extends THREE.Group {
   tick(dt: number, sunDir: THREE.Vector3) {
     if (!this.params) return;
     const s = this.params.orientation.spin;
+    for (const m of this.moons) m.object.tick(dt, sunDir);
     this.spin.rotation.y += dt * s * 0.25;
     this.clouds.rotation.y += dt * s * 0.03;
     const u = this.atmosphere.material.uniforms;
@@ -212,6 +266,8 @@ export class PlanetObject extends THREE.Group {
   }
 
   dispose() {
+    for (const m of this.moons) m.object.dispose();
+    this.moons = [];
     this.baker.dispose();
     this.surface.geometry.dispose();
     this.surface.material.dispose();

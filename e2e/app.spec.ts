@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 declare global {
   interface Window {
@@ -34,7 +35,13 @@ function collectErrors(page: Page) {
   return errors;
 }
 
-async function open(page: Page) {
+/** Ouvre l'application. L'état de l'IA est simulé (disponible) : les tests ne dépendent pas d'Ollama. */
+async function open(page: Page, { mockLlm = true } = {}) {
+  if (mockLlm) {
+    await page.route('**/api/llm/status', (r) =>
+      r.fulfill({ json: { providers: [{ id: 'ollama', label: 'Ollama (local)', available: true, models: ['qwen3:8b'], defaultModel: 'qwen3:8b' }] } }),
+    );
+  }
   await page.goto('/');
   await page.waitForFunction(() => window.astra?.state);
   await page.waitForTimeout(800);
@@ -641,7 +648,7 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers les ré
   await page.route('**/api/llm/pull', (r) =>
     r.fulfill({ contentType: 'application/x-ndjson', body: ['{"status":"pulling","total":100,"completed":40}', '{"status":"success"}', ''].join('\n') }),
   );
-  await open(page);
+  await open(page, { mockLlm: false });
   const box = page.locator('#ai-setup');
   await expect(box).toBeVisible();
   await expect(page.locator('#prompt')).toBeHidden();
@@ -665,4 +672,24 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers les ré
   await expect(box).toContainText('ne répond pas');
   await box.getByRole('button', { name: 'Ouvrir les réglages' }).click();
   await expect(page.locator('.tab[data-tab="manual"]')).toBeVisible();
+});
+
+test('planète avec des lunes : visibles, cadrées, exportées dans le GLB', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.moons.count = 2;
+    window.astra.setParams(p);
+  });
+  await page.waitForTimeout(800);
+  // La caméra a reculé pour montrer les lunes.
+  expect(await page.evaluate(() => window.astra.viewer.camera.position.length())).toBeGreaterThan(6);
+  await page.click('#export-btn');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb-4k"]')]);
+  const bytes = await readFile((await dl.path())!);
+  const json = bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8');
+  expect(json).toContain('"lune_1"');
+  expect(json).toContain('"lune_2"');
+  expect(errors).toEqual([]);
 });

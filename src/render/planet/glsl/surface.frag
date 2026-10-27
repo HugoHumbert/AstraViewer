@@ -33,6 +33,7 @@ uniform vec3 uGas1, uGas2, uGas3;
 uniform int uStorms;
 uniform vec3 uStormColor;
 uniform float uStormGreat, uStormSize, uStormStretch, uStormSwirl, uStormLatitude, uStormStrength;
+uniform vec2 uStormGreatPos; // latitude, longitude de la grande tempête (radians)
 
 uniform float uCloudCoverage, uCloudScale, uCloudSwirl, uCloudOpacity;
 uniform vec3 uCloudColor;
@@ -187,6 +188,8 @@ vec3 gasGiant(vec3 dir) {
     float lon = r.x * 2.0 * PI;
     // Latitude dans la bande demandée, des deux côtés de l'équateur.
     float lat = (r.y * 2.0 - 1.0) * uStormLatitude;
+    // La grande tempête est placée par l'utilisateur.
+    if (i == 0) { lat = uStormGreatPos.x; lon = uStormGreatPos.y; }
     vec3 c = vec3(-cos(lon) * cos(lat), sin(lat), sin(lon) * cos(lat));
     // La première tempête est la « grande » (taille propre) ; les autres varient autour de la taille.
     float radius = (0.04 + 0.08 * r.z) * uStormSize;

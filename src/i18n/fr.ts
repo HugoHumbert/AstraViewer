@@ -93,6 +93,7 @@ export const fr = {
   'controls.general': 'Général',
   'controls.randomSeed': 'Graine aléatoire',
   'controls.tintNote': 'Blanc = couleurs physiques (selon la température). Plus la couleur choisie est vive, plus elle les remplace.',
+  'controls.moonDistanceNote': 'Rapprochées pour tenir dans le cadre : les vraies lunes sont bien plus loin (la Lune : 60 rayons terrestres).',
   'controls.fantasyNote': 'Fantaisie : de vrais anneaux restent dans un seul plan.',
   'controls.scaleNote': 'Taille réelle : ne change pas l’aperçu, sert à respecter les proportions entre objets dans les futures vues.',
 

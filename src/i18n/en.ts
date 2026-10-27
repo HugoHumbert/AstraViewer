@@ -94,6 +94,7 @@ export const en: Record<MessageKey, string> = {
   'controls.general': 'General',
   'controls.randomSeed': 'Random seed',
   'controls.tintNote': 'White = physical colors (from temperature). The more vivid the chosen color, the more it replaces them.',
+  'controls.moonDistanceNote': 'Brought closer to fit in the frame: real moons are much farther away (the Moon: 60 Earth radii).',
   'controls.fantasyNote': 'Fantasy: real rings stay in a single plane.',
   'controls.scaleNote': 'Real size: does not change the preview, keeps objects in proportion in future composed views.',
 
