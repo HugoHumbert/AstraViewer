@@ -206,3 +206,23 @@ describe('IA indisponible', () => {
     expect(sent.model).not.toBe('autre:70b');
   });
 });
+
+describe('contexte des prompts', () => {
+  it('envoie les derniers prompts, sans la liste des lunes, et garde les lunes de l’objet modifié', async () => {
+    const fn = fakeOllama({ name: 'Terra', params: { kind: 'terrestrial', rings: { enabled: true } } });
+    const params = defaults(specs.planet) as any;
+    params.moons = [{ name: 'Lune 1', size: 0.27, distance: 3, orbit: 25, spin: 0, params: defaults(specs.planet) }];
+    const res = await call('POST', '/api/llm/generate', {
+      type: 'planet', prompt: 'encore plus', provider: 'ollama', model: 'm',
+      current: { name: 'Terra', params }, history: ['ajoute des anneaux', 'plus larges'],
+    });
+    vi.unstubAllGlobals();
+    const body = JSON.parse(String(fn.mock.calls[0][1]?.body));
+    const user = body.messages[1].content as string;
+    expect(user).toContain('- ajoute des anneaux');
+    expect(user).toContain('- plus larges');
+    expect(user).not.toContain('Lune 1');
+    expect(res.body.params.moons).toHaveLength(1);
+    expect(res.body.params.moons[0].name).toBe('Lune 1');
+  });
+});

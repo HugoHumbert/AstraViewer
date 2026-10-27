@@ -7,8 +7,9 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 (références : Star Citizen, Mass Effect).
 
 - Types d'objets : planètes, étoiles, trous noirs, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
-- Lunes : les **lunes proches** font partie de la planète (groupe `moons`, demandé par Hugo pour donner l'échelle) ;
-  une lune détaillée ou lointaine reste une planète placée dans une **vue** (pas de type « lune »).
+- Lunes : les **lunes proches** font partie de la planète (demandé par Hugo pour donner l'échelle) : ajoutées une à une
+  (5 au plus), chacune est une planète complète qu'on ouvre dans l'éditeur. Une lune lointaine peut aussi être une
+  planète placée dans une **vue** (pas de type « lune »).
 - Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
 - Les objets s'enregistrent et se nomment (bibliothèque).
 - **Vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie de l'écran ») :
@@ -94,13 +95,21 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
-  **Lunes** (`shared/moons.ts`, logique pure testée) : `moonLayout` tire de la graine de la planète des lunes de tailles
-  décroissantes (la première = `moons.size` × diamètre), orbites espacées au-delà des anneaux, sur les côtés et
-  légèrement en arrière (jamais entre la caméra de face et la planète), `moons.angle` les fait tourner ensemble.
-  Chaque lune est une `PlanetObject` sans air ni eau (`moonParams` : roche, glace, rouille, soufre, ou variées),
-  enfant du groupe d'inclinaison, précalculée à une résolution selon sa taille et **pas recalculée si sa fiche ne
-  change pas** (`key`). Distances rapprochées pour le cadrage (note sous le curseur). L'éditeur recule la caméra
-  quand des lunes apparaissent (`frameMoons`). GLB : nœuds `lune_N` avec leurs textures.
+  **Lunes** (`shared/moons.ts`, logique pure testée) : `params.moons` est une **liste** (donnée `extra` de la
+  spécification, hors curseurs et hors schéma de l'IA) de `{ name, size, distance, orbit, spin, params }` ; `params` est
+  une fiche de planète validée par la même spécification (une lune n'a pas de lunes). `newMoon` : désert gris-beige
+  criblé de cratères, taille lunaire, au-delà des anneaux et des autres lunes, côtés alternés. `moonPlacement` :
+  orbite sur le plan de l'équateur (0° = à droite, 90° = derrière), jamais dans la planète. Ancien format (groupe de
+  curseurs, éphémère) converti par `migrateMoonGroup`. Rendu : une `PlanetObject` par lune, enfant du groupe
+  d'inclinaison, précalculée selon sa taille et **pas recalculée si sa fiche ne change pas** (`key`) ;
+  `pickMoon` (rayon/sphère, une lune cachée par la planète n'est pas prise). Interface : section « Lunes » des
+  réglages (`src/ui/moonsPanel.ts`, section `extra` de `ControlsPanel`, curseurs `rangeRow`) ; « Modifier » ou clic
+  sur la lune dans la vue → `openMoon` : boîte `choose` (enregistrer la planète / continuer / annuler), puis l'onglet
+  Planètes affiche la lune (bandeau `#moon-banner`, « ← Retour ») ; la planète attend dans `moonEdit` et reprend la
+  lune au retour (`closeMoon`). Enregistrer pendant l'édition d'une lune = retour puis enregistrement de la planète.
+  Quitter autrement (bibliothèque, nouveau, import) passe par `confirmDiscard`, qui compte la planète en attente.
+  L'IA ne voit pas les lunes : une retouche par prompt les garde (`generate` remet celles de la fiche actuelle).
+  Distances rapprochées pour le cadrage ; l'éditeur recule la caméra quand une lune apparaît. GLB : nœuds `lune_N`.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
   Avant, l'atmosphère se dessinait toujours par-dessus.
@@ -170,6 +179,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 
 - Un objet = une fiche de paramètres ; le rendu est recalculé par des shaders procéduraux. L'IA ne dessine pas : elle
   choisit des valeurs.
+- **Contexte des prompts** : chaque prompt est un appel indépendant ; on envoie la fiche actuelle et les
+  `HISTORY_LENGTH` (4) derniers prompts réussis de l'objet (`history`, aussi pour les vues), pour « encore plus »,
+  « l'inverse ». Formulation testée sur qwen3:8b : l'historique sert seulement à comprendre la nouvelle demande, avec un
+  exemple ; une consigne du type « réapplique » faisait refaire la première demande au lieu de la nouvelle.
 - Le premier prompt sur un objet vierge tire une graine aléatoire (`randomizeSeed`), sinon toutes les créations
   auraient la même géographie. Les modifications gardent la graine.
 - Un seul bouton « Modifier » : on part toujours d'un objet existant (celui par défaut au besoin). Entrée valide le

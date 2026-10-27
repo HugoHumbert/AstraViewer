@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { planetSpec, type PlanetParams } from '../../shared/planet.ts';
-import { moonLayout } from '../../shared/moons.ts';
+import { moonPlacement } from '../../shared/moons.ts';
 import type { Params } from '../../shared/spec.ts';
 import { PlanetObject } from '../render/planet/PlanetObject.ts';
 import { exportPlanetGlb, fileName } from '../export/planet.ts';
@@ -45,17 +45,30 @@ export class PlanetEditor implements Editor {
   }
 
   update(params: Params, draft: boolean) {
-    const before = this.params?.moons.count ?? 0;
+    const before = this.params?.moons.length ?? 0;
     this.params = params as unknown as PlanetParams;
     const q = this.ctx.quality();
     this.planet.update(this.params, draft ? q.planetDraft : q.planetPreview);
     this.ctx.viewer.setShadowExtent(this.planet.extent);
-    if (this.params.moons.count > before) this.frameMoons();
+    if (this.params.moons.length > before) this.frameMoons();
+  }
+
+  /** Lune sous un point de l'écran (coordonnées de la page), ou -1. */
+  moonAt(clientX: number, clientY: number): number {
+    if (!this.planet.visible || !this.params?.moons.length) return -1;
+    const rect = this.ctx.viewer.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.ctx.viewer.camera);
+    return this.planet.pickMoon(ray.ray);
   }
 
   /** Des lunes viennent d'apparaître : on recule la caméra, si besoin, pour qu'elles tiennent dans l'image. */
   private frameMoons() {
-    const far = moonLayout(this.params!).reduce((m, x) => Math.max(m, x.orbit + x.radius), 0);
+    const far = this.params!.moons.reduce((m, x) => {
+      const { radius, position } = moonPlacement(x);
+      return Math.max(m, Math.hypot(...position) + radius);
+    }, 0);
     const { camera, controls } = this.ctx.viewer;
     // Les lunes sont sur les côtés : c'est le champ horizontal qui compte (le plus étroit des deux).
     const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));

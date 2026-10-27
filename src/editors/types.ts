@@ -26,6 +26,8 @@ export interface PromptRequest {
   provider: string;
   model: string;
   current: { name: string; params: Params };
+  /** Derniers prompts sur cet objet, du plus ancien au plus récent. */
+  history?: string[];
 }
 
 export interface EditorContext {

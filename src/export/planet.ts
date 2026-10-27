@@ -132,18 +132,19 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
         : null,
       cityLights: p.kind === 'terrestrial' && p.cities.amount > 0 ? 'mesh lumieres_nuit : à n’afficher que sur la face de nuit' : null,
       unit: '1 unité = 1 rayon planétaire',
-      moons: p.moons.count > 0 ? 'nœuds lune_N : distances rapprochées pour le cadrage (pas à l’échelle réelle)' : null,
+      moons: p.moons.length > 0 ? 'nœuds lune_N : distances rapprochées pour le cadrage (pas à l’échelle réelle)' : null,
       radiusKm: p.radiusKm,
     },
   };
 
   // Lunes : chacune exportée comme une petite planète, à sa place et à sa taille.
-  const moons = planet.moonParts.map(({ object, placement }, i) => {
-    const w = Math.min(width, Math.max(512, 2 ** Math.ceil(Math.log2(width * placement.radius * 2))));
+  const moons = planet.moonParts.map(({ object, radius }, i) => {
+    const w = Math.min(width, Math.max(512, 2 ** Math.ceil(Math.log2(width * radius * 2))));
     const moon = buildPlanetExport(object, `${name}_lune_${i + 1}`, w);
     moon.root.name = `lune_${i + 1}`;
-    moon.root.scale.setScalar(placement.radius);
+    moon.root.scale.setScalar(radius);
     moon.root.position.copy(object.position);
+    moon.root.rotation.y = object.rotation.y;
     tilt.add(moon.root);
     return moon;
   });

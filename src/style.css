@@ -405,3 +405,17 @@ select {
 .ai-actions > .button, .ai-actions > button.primary { flex: 1; }
 .ai-manual { align-items: center; border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 0; }
 .ai-manual .hint { flex: 1; min-width: 12em; }
+
+/* Lunes d'une planète (réglages) et édition d'une lune. */
+details.moons .moon-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; margin: 6px 0; }
+.moon-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.moon-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.moon-add { width: 100%; margin: 6px 0; }
+#moon-banner { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: 6px 10px; max-width: calc(100% - 32px); }
+#moon-banner span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.choose { background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; max-width: min(460px, calc(100vw - 32px)); }
+dialog.choose::backdrop { background: rgb(0 0 0 / 0.55); }
+dialog.choose p { margin: 0 0 12px; line-height: 1.45; }
+.choose-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+#moon-banner[hidden] { display: none; }

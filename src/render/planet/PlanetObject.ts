@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
 import { PlanetBaker } from './bake.ts';
-import { moonLayout, moonPosition, type MoonPlacement } from '../../../shared/moons.ts';
+import { moonPlacement } from '../../../shared/moons.ts';
 import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
 import { addRingShadow, createRingShadowUniforms } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
@@ -24,7 +24,7 @@ export class PlanetObject extends THREE.Group {
   private ringUniforms = createRingShadowUniforms();
   /** Lunes : de petites planètes sur le plan de l'équateur ; `key` évite de les recalculer pour rien. */
   private moonGroup = new THREE.Group();
-  private moons: { object: PlanetObject; key: string; placement: MoonPlacement }[] = [];
+  private moons: { object: PlanetObject; key: string; radius: number }[] = [];
   params!: PlanetParams;
 
   constructor(private renderer: THREE.WebGLRenderer) {
@@ -115,36 +115,65 @@ export class PlanetObject extends THREE.Group {
   }
 
   private updateMoons(p: PlanetParams, width: number) {
-    const layout = moonLayout(p);
-    while (this.moons.length > layout.length) {
+    const moons = p.moons ?? [];
+    while (this.moons.length > moons.length) {
       const m = this.moons.pop()!;
       this.moonGroup.remove(m.object);
       m.object.dispose();
     }
-    layout.forEach((placement, i) => {
+    moons.forEach((moon, i) => {
+      const { radius, position } = moonPlacement(moon);
       let entry = this.moons[i];
       if (!entry) {
-        entry = { object: new PlanetObject(this.renderer), key: '', placement };
+        entry = { object: new PlanetObject(this.renderer), key: '', radius };
         this.moonGroup.add(entry.object);
         this.moons.push(entry);
       }
-      entry.placement = placement;
+      entry.radius = radius;
       // Résolution selon la taille de la lune par rapport à la planète (au moins 256 px).
-      const w = Math.min(width, Math.max(256, 2 ** Math.ceil(Math.log2(width * placement.radius * 2))));
-      const key = JSON.stringify(placement.params) + w;
+      const w = Math.min(width, Math.max(256, 2 ** Math.ceil(Math.log2(width * radius * 2))));
+      const key = JSON.stringify(moon.params) + w;
       if (key !== entry.key) {
-        entry.object.update(placement.params, w);
+        entry.object.update(moon.params, w);
         entry.key = key;
       }
       entry.object.name = `lune_${i + 1}`;
-      entry.object.scale.setScalar(placement.radius);
-      entry.object.position.set(...moonPosition(placement));
+      entry.object.scale.setScalar(radius);
+      entry.object.position.set(...position);
+      // Rotation propre : quelle face de la lune regarde la planète.
+      entry.object.rotation.y = THREE.MathUtils.degToRad(moon.spin);
     });
+  }
+
+  /**
+   * Lune sous un rayon (coordonnées du monde), ou -1. Une lune cachée par la planète
+   * (derrière elle) n'est pas sélectionnée.
+   */
+  pickMoon(ray: THREE.Ray): number {
+    const hit = (center: THREE.Vector3, r: number) => {
+      const oc = ray.origin.clone().sub(center);
+      const b = oc.dot(ray.direction);
+      const h = b * b - (oc.lengthSq() - r * r);
+      return h < 0 ? Infinity : -b - Math.sqrt(h);
+    };
+    const scale = this.getWorldScale(new THREE.Vector3()).x;
+    const planetHit = hit(this.getWorldPosition(new THREE.Vector3()), scale);
+    let best = -1;
+    let bestT = planetHit;
+    this.moons.forEach((m, i) => {
+      // Un peu plus large que la lune : plus facile à viser quand elle est petite à l'écran.
+      const t = hit(m.object.getWorldPosition(new THREE.Vector3()), m.radius * scale * 1.15);
+      if (t > 0 && t < bestT) {
+        best = i;
+        bestT = t;
+      }
+    });
+    return best;
   }
 
   /** Lunes exportables, avec leur placement (repère de l'équateur, planète de rayon 1). */
   get moonParts() {
-    return this.moons.map((m) => ({ object: m.object, placement: m.placement }));
+    return this.moons.map((m) => ({ object: m.object, radius: m.radius }));
   }
 
   /** Après un précalcul fait ailleurs (export), les lunes devront être recalculées. */

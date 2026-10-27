@@ -1,6 +1,6 @@
 import { VIEW_ELEMENT_TYPES, VIEW_LIMITS } from '../shared/view.ts';
 import type { ComposeRequest, ComposeResponse, ComposedElement } from '../shared/registry.ts';
-import { ollamaChat } from './llm.ts';
+import { historyText, ollamaChat } from './llm.ts';
 
 /** Objets de la bibliothèque proposés à l'IA, par type. */
 export type Catalog = Record<string, { id: string; name: string }[]>;
@@ -178,7 +178,7 @@ lightFrom: ${req.current.lightFrom}
 camera fov: ${req.current.fov}
 light: ${JSON.stringify(req.current.light ?? null)}`
     : 'There is no current shot: create a new one.';
-  return `User library:\n${lib || '(empty)'}\n\n${current}\n\nRequest: ${req.prompt}`;
+  return `User library:\n${lib || '(empty)'}\n\n${current}\n\n${req.current ? historyText(req.history) : ''}Request: ${req.prompt}`;
 }
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);

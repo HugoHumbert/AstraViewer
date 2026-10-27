@@ -1,5 +1,5 @@
 import { jsonSchema, sanitize, type ObjectSpec } from '../shared/spec.ts';
-import type { GenerateRequest, GenerateResponse, LlmStatus, PullProgress } from '../shared/registry.ts';
+import { HISTORY_LENGTH, type GenerateRequest, type GenerateResponse, type LlmStatus, type PullProgress } from '../shared/registry.ts';
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 const OLLAMA_DEFAULT_MODEL = process.env.OLLAMA_MODEL ?? 'qwen3:14b';
@@ -70,11 +70,32 @@ ${HINTS[spec.type] ?? ''}
 "name" is a short evocative name for the object, in the language of the user's request, unless the user gives one.`;
 }
 
-function userPrompt(req: GenerateRequest): string {
+/** Prompts précédents, pour comprendre « encore », « plus », « non, l'inverse » (vide sans historique). */
+export function historyText(history: unknown): string {
+  const items = (Array.isArray(history) ? history : [])
+    .filter((h): h is string => typeof h === 'string' && !!h.trim())
+    .slice(-HISTORY_LENGTH)
+    .map((h) => `- ${h.trim().slice(0, 500)}`);
+  return items.length
+    ? `Earlier requests on this object, oldest first (already applied: the current state includes them):\n${items.join('\n')}\n` +
+        'They only help to understand what the new request refers to (after "make the rings wider", "even more" means ' +
+        '"make the rings even wider"). Apply the new request itself, as a clearly visible change.\n\n'
+    : '';
+}
+
+/** Fiche envoyée à l'IA : sans la donnée hors curseurs (les lunes d'une planète), qu'elle ne modifie pas. */
+function visibleParams(spec: ObjectSpec, params: Record<string, unknown>) {
+  if (!spec.extra) return params;
+  const { [spec.extra.key]: _hidden, ...rest } = params;
+  return rest;
+}
+
+function userPrompt(spec: ObjectSpec, req: GenerateRequest): string {
   if (!req.current) return `Create: ${req.prompt}`;
   return `Current object "${req.current.name}":
-${JSON.stringify(req.current.params)}
+${JSON.stringify(visibleParams(spec, req.current.params))}
 
+${historyText(req.history)}
 Modify it according to this request. The request may describe a completely different planet: then change whatever is needed, including the kind.
 For small adjustments, keep every other parameter unchanged.
 ${req.nameIsPlaceholder ? 'The current name is a placeholder: give the object an evocative name matching the result, in the language of the request.' : 'Keep the name unless asked to rename it.'}
@@ -122,7 +143,7 @@ export async function ollamaChat(model: string, system: string, user: string, sc
 }
 
 function ollamaGenerate(spec: ObjectSpec, req: GenerateRequest): Promise<unknown> {
-  return ollamaChat(req.model, systemPrompt(spec), userPrompt(req), responseSchema(spec), req.current ? 0.3 : 0.8);
+  return ollamaChat(req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8);
 }
 
 /** Installation d'un modèle par Ollama : progression lue ligne par ligne. */
@@ -169,6 +190,8 @@ export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<
   if (req.provider !== 'ollama') throw new Error(`Fournisseur inconnu : ${req.provider}`);
   const raw = (await ollamaGenerate(spec, req)) as { name?: unknown; params?: unknown };
   const params = sanitize(spec, raw.params);
+  // La donnée hors curseurs (les lunes) n'est pas montrée à l'IA : on garde celle de l'objet modifié.
+  if (spec.extra && req.current) params[spec.extra.key] = sanitize(spec, req.current.params)[spec.extra.key];
   // Les modèles choisissent presque toujours les mêmes graines : on en tire une vraie pour un nouvel objet.
   if ((!req.current || req.randomizeSeed) && 'seed' in params) params.seed = Math.floor(Math.random() * 100000);
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : (req.current?.name ?? spec.label);

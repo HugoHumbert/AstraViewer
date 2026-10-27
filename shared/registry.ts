@@ -69,7 +69,12 @@ export interface GenerateRequest {
   randomizeSeed?: boolean;
   /** Le nom actuel est le nom par défaut : l'IA doit en inventer un. */
   nameIsPlaceholder?: boolean;
+  /** Derniers prompts sur cet objet, du plus ancien au plus récent (contexte : « encore plus », « non, l'inverse »). */
+  history?: string[];
 }
+
+/** Nombre de prompts précédents envoyés à l'IA avec une demande. */
+export const HISTORY_LENGTH = 4;
 
 export interface GenerateResponse {
   name: string;
@@ -81,6 +86,8 @@ export interface ComposeRequest {
   prompt: string;
   /** Le nom actuel de la vue est le nom par défaut : l'IA doit lui donner un titre. */
   nameIsPlaceholder?: boolean;
+  /** Derniers prompts sur cette vue, du plus ancien au plus récent. */
+  history?: string[];
   provider: string;
   model: string;
   current?: {

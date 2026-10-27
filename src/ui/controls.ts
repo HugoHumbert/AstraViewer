@@ -4,6 +4,40 @@ import { specLabel, t, type MessageKey } from '../i18n/index.ts';
 export type ChangeKind = 'input' | 'commit';
 
 /**
+ * Section supplémentaire du panneau, pour une donnée hors curseurs (les lunes d'une planète).
+ * `change` transmet la fiche modifiée ; `rerender` reconstruit le panneau (ajout, suppression).
+ */
+export type ExtraSection = (params: Params, change: (params: Params, kind: ChangeKind, rerender?: boolean) => void) => HTMLElement | null;
+
+/** Ligne curseur + champ numérique (même aspect que les réglages générés depuis la spécification). */
+export function rangeRow(
+  label: string,
+  doc: string,
+  f: { min: number; max: number; step: number },
+  value: number,
+  onChange: (v: number, kind: ChangeKind) => void,
+): HTMLLabelElement {
+  const row = document.createElement('label');
+  row.className = 'row row-number';
+  row.title = doc;
+  row.append(Object.assign(document.createElement('span'), { className: 'row-label', textContent: label }));
+  const range = Object.assign(document.createElement('input'), { type: 'range', min: String(f.min), max: String(f.max), step: String(f.step), value: String(value) });
+  const num = Object.assign(document.createElement('input'), { type: 'number', min: range.min, max: range.max, step: range.step, value: String(value) });
+  range.addEventListener('input', () => {
+    num.value = range.value;
+    onChange(Number(range.value), 'input');
+  });
+  range.addEventListener('change', () => onChange(Number(range.value), 'commit'));
+  num.addEventListener('change', () => {
+    const v = Math.min(f.max, Math.max(f.min, Number(num.value)));
+    num.value = range.value = String(v);
+    onChange(v, 'commit');
+  });
+  row.append(range, num);
+  return row;
+}
+
+/**
  * Panneau de réglages construit à partir de la spécification.
  * `input` pendant un glissement de curseur, `commit` quand la valeur est fixée.
  */
@@ -15,6 +49,7 @@ export class ControlsPanel {
   constructor(
     private spec: ObjectSpec,
     private onChange: (params: Params, kind: ChangeKind) => void,
+    private extra?: ExtraSection,
   ) {
     this.el.className = 'controls';
   }
@@ -36,6 +71,21 @@ export class ControlsPanel {
       if (g.visibleIf && !g.visibleIf(this.params)) continue;
       this.el.append(this.section(g.key, specLabel(`${this.spec.type}.${g.key}`, g.label), g.fields, g.key));
     }
+    const extra = this.extra?.(structuredClone(this.params), (params, kind, rerender) => {
+      this.params = structuredClone(params);
+      this.onChange(structuredClone(params), kind);
+      if (rerender) this.render();
+    });
+    if (extra) this.el.append(extra);
+  }
+
+  /** Sections repliées ou dépliées (mémorisées par identifiant), pour les sections supplémentaires. */
+  isOpen(id: string) {
+    return this.open.has(id);
+  }
+  setOpen(id: string, open: boolean) {
+    if (open) this.open.add(id);
+    else this.open.delete(id);
   }
 
   private section(id: string, label: string, fields: Field[], groupKey: string | null) {
@@ -82,28 +132,9 @@ export class ControlsPanel {
     const value = this.get(f, groupKey);
 
     if (f.type === 'number' || f.type === 'int') {
-      const range = document.createElement('input');
-      range.type = 'range';
-      range.min = String(f.min);
-      range.max = String(f.max);
-      range.step = f.type === 'int' ? '1' : String(f.step ?? (f.max - f.min) / 200);
-      range.value = String(value);
-      const num = document.createElement('input');
-      num.type = 'number';
-      num.min = range.min;
-      num.max = range.max;
-      num.step = range.step;
-      num.value = String(value);
-      range.addEventListener('input', () => {
-        num.value = range.value;
-        this.setValue(f, groupKey, Number(range.value), 'input');
-      });
-      range.addEventListener('change', () => this.setValue(f, groupKey, Number(range.value), 'commit'));
-      num.addEventListener('change', () => {
-        const v = Math.min(f.max, Math.max(f.min, Number(num.value)));
-        num.value = range.value = String(v);
-        this.setValue(f, groupKey, v, 'commit');
-      });
+      const step = f.type === 'int' ? 1 : (f.step ?? (f.max - f.min) / 200);
+      const ranged = rangeRow(name.textContent, f.doc, { min: f.min, max: f.max, step }, Number(value), (v, kind) => this.setValue(f, groupKey, v, kind));
+      ranged.className = row.className;
       if (f.key === 'seed') {
         const dice = document.createElement('button');
         dice.type = 'button';
@@ -113,11 +144,12 @@ export class ControlsPanel {
         dice.addEventListener('click', (e) => {
           e.preventDefault();
           const v = Math.floor(Math.random() * (f.max + 1));
-          num.value = range.value = String(v);
+          for (const input of ranged.querySelectorAll('input')) input.value = String(v);
           this.setValue(f, groupKey, v, 'commit');
         });
-        row.append(range, num, dice);
-      } else row.append(range, num);
+        ranged.append(dice);
+      }
+      return ranged;
     } else if (f.type === 'color') {
       const input = document.createElement('input');
       input.type = 'color';

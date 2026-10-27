@@ -674,17 +674,66 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers les ré
   await expect(page.locator('.tab[data-tab="manual"]')).toBeVisible();
 });
 
-test('planète avec des lunes : visibles, cadrées, exportées dans le GLB', async ({ page }) => {
+test('lunes : ajout une à une, ouverture par clic, retour à la planète, enregistrement, GLB', async ({ page }) => {
   const errors = collectErrors(page);
-  await open(page);
-  await page.evaluate(() => {
-    const p = structuredClone(window.astra.state.params);
-    p.moons.count = 2;
-    window.astra.setParams(p);
+  const saved: string[] = [];
+  await page.route(/\/api\/library\/planet(\/[^/]+)?$/, (route) => {
+    if (route.request().method() === 'PUT') {
+      saved.push(route.request().postDataJSON().name);
+      const body = route.request().postDataJSON();
+      return route.fulfill({ json: { id: 'x', type: 'planet', name: body.name, version: 5, params: body.params, createdAt: 'a', updatedAt: 'b' } });
+    }
+    return route.fulfill({ json: [] });
   });
-  await page.waitForTimeout(800);
+  await open(page);
+  await page.click('.tabs button[data-tab="manual"]');
+  const section = page.locator('details.moons');
+  await section.locator('summary').click();
+  await section.getByRole('button', { name: '+ Ajouter une lune' }).click();
+  await section.getByRole('button', { name: '+ Ajouter une lune' }).click();
+  await expect(section.locator('.moon-card')).toHaveCount(2);
+  await expect(section.locator('summary')).toHaveText('Lunes (2/5)');
+  await expect(section.locator('.moon-card').first().locator('input[type=range]')).toHaveCount(4);
   // La caméra a reculé pour montrer les lunes.
   expect(await page.evaluate(() => window.astra.viewer.camera.position.length())).toBeGreaterThan(6);
+  await page.waitForTimeout(600);
+
+  // Clic sur la première lune dans la vue : proposition d'enregistrer la planète (nouvelle, non enregistrée).
+  const at = await page.evaluate(() => {
+    const v = window.astra.viewer;
+    const w = window.astra.planet.moonParts[0].object.getWorldPosition(v.camera.position.clone()).project(v.camera);
+    const r = v.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((w.x + 1) / 2) * r.width, y: r.top + ((1 - w.y) / 2) * r.height };
+  });
+  await page.mouse.click(at.x, at.y);
+  const dialog = page.locator('dialog.choose');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Modifier sans enregistrer' }).click();
+  await expect(page.locator('#moon-banner')).toBeVisible();
+  await expect(page.locator('#name')).toHaveValue('Lune 1');
+  await expect(page.locator('details.moons')).toHaveCount(0); // pas de lune de lune
+
+  // On retouche la lune (une mer), puis retour : la planète la reprend, marquée modifiée.
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.ocean.level = 0.5;
+    window.astra.setParams(p);
+  });
+  await page.locator('#moon-banner button').click();
+  await expect(page.locator('#moon-banner')).toBeHidden();
+  const back = await page.evaluate(() => ({ name: window.astra.state.name, moon: window.astra.state.params.moons[0].params.ocean.level, n: window.astra.state.params.moons.length }));
+  expect(back).toEqual({ name: 'Nouvelle planète', moon: 0.5, n: 2 });
+
+  // « Enregistrer et modifier la lune » : la planète est enregistrée avant l'ouverture.
+  await page.locator('details.moons .moon-card').nth(1).getByRole('button', { name: 'Modifier' }).click();
+  await dialog.getByRole('button', { name: 'Enregistrer et modifier la lune' }).click();
+  await expect(page.locator('#moon-banner')).toBeVisible();
+  expect(saved).toEqual(['Nouvelle planète']);
+  // Enregistrer pendant l'édition de la lune : retour à la planète, qui est enregistrée avec sa lune.
+  await page.click('#save');
+  await expect(page.locator('#moon-banner')).toBeHidden();
+  await expect.poll(() => saved.length).toBe(2);
+
   await page.click('#export-btn');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb-4k"]')]);
   const bytes = await readFile((await dl.path())!);

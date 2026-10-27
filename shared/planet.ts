@@ -1,4 +1,5 @@
-import type { ObjectSpec, Params, Value } from './spec.ts';
+import { defaults, sanitize, type ObjectSpec, type Params, type Value } from './spec.ts';
+import { migrateMoonGroup, sanitizeMoons, type Moon } from './moons.ts';
 
 const isRocky = (p: Params) => p.kind === 'terrestrial';
 const isGas = (p: Params) => p.kind === 'gas';
@@ -20,7 +21,14 @@ export const planetSpec: ObjectSpec = {
     { type: 'number', key: 'radiusKm', label: 'Rayon (km)', min: 200, max: 150000, step: 100, default: 6371, doc: 'Physical radius in km (Earth 6371, Moon 1737, Jupiter 69911); used for scale in scenes', note: 'controls.scaleNote' },
   ],
   // Avant la version 5, les tempêtes gazeuses étaient deux champs du groupe « gas ».
-  migrate: (src) => {
+  migrate: (input) => {
+    let src = input;
+    // Lunes d'abord en groupe de curseurs (nombre, taille…) : converties en liste.
+    if (src.moons && typeof src.moons === 'object' && !Array.isArray(src.moons)) {
+      const base = defaults(planetSpec) as unknown as PlanetParams;
+      const planet = { seed: Number(src.seed) || 0, radiusKm: Number(src.radiusKm) || 6371 };
+      src = { ...src, moons: migrateMoonGroup(src.moons as Record<string, unknown>, planet, base) };
+    }
     const gas = src.gas as Record<string, unknown> | undefined;
     if (!gas || src.gasStorms || (gas.storms === undefined && gas.storm === undefined)) return src;
     const count = typeof gas.storms === 'number' ? gas.storms : 2;
@@ -166,28 +174,6 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'moons', label: 'Lunes',
-      fields: [
-        { type: 'int', key: 'count', label: 'Nombre', min: 0, max: 4, default: 0, doc: 'Number of nearby moons shown with the planet (they help show its scale); 0 = none. Only when asked or clearly fitting' },
-        { type: 'number', key: 'size', label: 'Taille', min: 0.03, max: 0.6, step: 0.01, default: 0.27, doc: 'Diameter of the largest moon as a share of the planet diameter (Moon/Earth 0.27, Ganymede/Jupiter 0.04, Charon/Pluto 0.5)' },
-        { type: 'number', key: 'variety', label: 'Écart de taille', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'How much smaller the other moons are: 0 = all the same size, 1 = very different' },
-        { type: 'number', key: 'distance', label: 'Distance', min: 1.5, max: 12, step: 0.1, default: 3.5, doc: 'Orbit of the nearest moon, in planet radii (real moons are much farther, e.g. Moon 60: this is compressed for framing)', note: 'controls.moonDistanceNote' },
-        { type: 'number', key: 'inclination', label: 'Inclinaison des orbites (°)', min: 0, max: 45, step: 0.5, default: 6, doc: 'Spread of the orbits around the equatorial plane, in degrees' },
-        { type: 'number', key: 'angle', label: 'Position (°)', min: -180, max: 180, step: 1, default: 0, doc: 'Turns all moons around the planet (to bring one in view)' },
-        {
-          type: 'enum', key: 'style', label: 'Aspect', default: 'rocky',
-          doc: 'Look of the moons: rocky = grey cratered (Moon), icy = white with cracks (Europa), rust = reddish dust (Phobos), sulfur = yellow volcanic (Io), mixed = a different look for each',
-          options: [
-            { value: 'rocky', label: 'Roche grise' },
-            { value: 'icy', label: 'Glace' },
-            { value: 'rust', label: 'Poussière rouille' },
-            { value: 'sulfur', label: 'Soufre volcanique' },
-            { value: 'mixed', label: 'Variées' },
-          ],
-        },
-      ],
-    },
-    {
       key: 'orientation', label: 'Orientation',
       fields: [
         { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: 0, max: 90, step: 0.5, default: 18, doc: 'Axial tilt in degrees (also tilts the rings)' },
@@ -213,8 +199,15 @@ export interface PlanetParams {
   storms: { count: number; size: number; latitude: number };
   atmosphere: { enabled: boolean; color: string; density: number; thickness: number };
   rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number; count: number; separation: number; tiltSpread: number };
-  moons: { count: number; size: number; variety: number; distance: number; inclination: number; angle: number; style: MoonStyle };
+  /** Lunes proches (au plus 5), chacune une planète complète : donnée hors curseurs (`extra`). */
+  moons: Moon[];
   orientation: { tilt: number; spin: number };
 }
 
-export type MoonStyle = 'rocky' | 'icy' | 'rust' | 'sulfur' | 'mixed';
+
+// Les lunes sont des planètes : leur validation passe par cette même spécification (définie après elle).
+planetSpec.extra = {
+  key: 'moons',
+  default: () => [],
+  sanitize: (v) => sanitizeMoons(v, (params) => sanitize(planetSpec, params) as unknown as PlanetParams),
+};

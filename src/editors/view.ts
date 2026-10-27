@@ -103,6 +103,7 @@ export class ViewEditor implements Editor {
       provider: req.provider,
       model: req.model,
       nameIsPlaceholder: req.current.name === this.texts.newName,
+      history: req.history,
       current: hasCurrent
         ? {
             name: req.current.name,

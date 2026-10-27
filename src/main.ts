@@ -1,12 +1,16 @@
 import { defaults, sanitize, type Params } from '../shared/spec.ts';
 import { randomize } from '../shared/randomize.ts';
 import { skyboxSpec, type SkyboxParams } from '../shared/skybox.ts';
-import type { LibraryEntry, LlmStatus } from '../shared/registry.ts';
+import { HISTORY_LENGTH, type LibraryEntry, type LlmStatus } from '../shared/registry.ts';
 import { api } from './api.ts';
 import { Viewer, readDeviceInfo, sanitizePixels, type LightSettings } from './render/viewer.ts';
 import { DISPLAY_PROFILES, QUALITY_LEVELS, exportProfile, gpuLabel, gpuNameRecognized, resolveLevel, type QualityLevel } from './render/quality.ts';
 import { benchmarkGpu } from './render/benchmark.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
+import { moonsSection } from './ui/moonsPanel.ts';
+import { choose } from './ui/dialog.ts';
+import { newMoon } from '../shared/moons.ts';
+import { planetSpec, type PlanetParams } from '../shared/planet.ts';
 import { download, fileName } from './export/planet.ts';
 import type { Editor } from './editors/types.ts';
 import { PlanetEditor } from './editors/planet.ts';
@@ -88,6 +92,17 @@ const states: Record<string, State> = Object.fromEntries(
 let editor: Editor = editors.planet;
 const state = () => states[editor.type];
 
+/**
+ * Édition d'une lune : l'onglet Planètes affiche la lune comme une planète ; la planète d'origine
+ * (et sa caméra) attend ici, et reprend la lune modifiée au retour.
+ */
+interface MoonEdit {
+  index: number;
+  parent: { id: string | null; name: string; params: Params; dirty: boolean; history: HistoryEntry[] };
+  camera: [number, number, number];
+}
+let moonEdit: MoonEdit | null = null;
+
 // ---------------------------------------------------------------- recalcul du rendu
 
 let bakeQueued: number | null = null;
@@ -124,7 +139,12 @@ const dirtyMark = $('#dirty');
 let draftTimer: number | undefined;
 
 const panels: Record<string, ControlsPanel> = {};
+const moonSection = moonsSection(() => panels.planet, {
+  create: (planet) => newMoon(planet, defaults(planetSpec) as unknown as PlanetParams, t('moon.defaultName', { n: planet.moons.length + 1 }), Math.floor(Math.random() * 100000)),
+  edit: (i) => openMoon(i),
+});
 for (const e of Object.values(editors)) {
+  const extra = e.type === 'planet' ? (params: Params, change: (p: Params, k: ChangeKind, r?: boolean) => void) => (moonEdit ? null : moonSection(params, change)) : undefined;
   panels[e.type] = new ControlsPanel(e.spec, (params, kind: ChangeKind) => {
     states[e.type].params = params;
     markDirty();
@@ -133,7 +153,7 @@ for (const e of Object.values(editors)) {
       scheduleBake(true);
       draftTimer = window.setTimeout(() => scheduleBake(false), 300);
     } else scheduleBake(false);
-  });
+  }, extra);
 }
 
 function markDirty(on = true) {
@@ -157,6 +177,7 @@ function setObject(id: string | null, name: string, params: Params, dirty: boole
 nameInput.addEventListener('input', () => {
   state().name = nameInput.value;
   markDirty();
+  if (moonEdit) renderMoonBanner();
 });
 
 for (const btn of document.querySelectorAll<HTMLButtonElement>('.tabs button')) {
@@ -188,7 +209,98 @@ async function busy<T>(text: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const confirmDiscard = () => !state().dirty || confirm(t('confirm.discard'));
+function confirmDiscard(type = editor.type) {
+  const parentDirty = type === 'planet' && !!moonEdit?.parent.dirty;
+  if ((states[type].dirty || parentDirty) && !confirm(t('confirm.discard'))) return false;
+  // On quitte l'objet affiché : l'édition de lune en cours est abandonnée.
+  if (type === 'planet' && moonEdit) {
+    moonEdit = null;
+    renderMoonBanner();
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------- lunes
+
+/** Ouvre une lune de la planète affichée dans l'éditeur ; propose d'abord d'enregistrer la planète. */
+async function openMoon(index: number) {
+  if (editor.type !== 'planet' || moonEdit) return;
+  const s = state();
+  const moon = (s.params as unknown as PlanetParams).moons[index];
+  if (!moon) return;
+  if (s.dirty || s.id === null) {
+    const choice = await choose(t('moon.saveFirst', { name: s.name }), [
+      { value: 'save', label: t('moon.saveAndEdit'), primary: true },
+      { value: 'edit', label: t('moon.editWithoutSaving') },
+      { value: 'cancel', label: t('moon.cancel') },
+    ]);
+    if (choice === null || choice === 'cancel') return;
+    if (choice === 'save' && !(await save())) return;
+  }
+  const cam = viewer.camera.position;
+  moonEdit = { index, parent: { id: s.id, name: s.name, params: structuredClone(s.params), dirty: s.dirty, history: s.history }, camera: [cam.x, cam.y, cam.z] };
+  s.history = [];
+  renderHistory();
+  setObject(null, moon.name, moon.params as unknown as Params, false);
+  // La lune est affichée comme une planète : on la regarde de près.
+  viewer.camera.position.setLength(4.2);
+  viewer.controls.update();
+  renderMoonBanner();
+}
+
+/** Revient à la planète, avec la lune telle qu'elle a été modifiée. */
+function closeMoon() {
+  if (!moonEdit) return;
+  const s = state();
+  const { parent, index, camera } = moonEdit;
+  const params = structuredClone(parent.params) as unknown as PlanetParams;
+  const moon = params.moons[index];
+  if (moon) {
+    moon.name = s.name.trim() || moon.name;
+    moon.params = structuredClone(s.params) as unknown as PlanetParams;
+  }
+  const changed = s.dirty;
+  moonEdit = null;
+  s.history = parent.history;
+  setObject(parent.id, parent.name, params as unknown as Params, parent.dirty || changed);
+  viewer.camera.position.set(...camera);
+  viewer.controls.update();
+  renderHistory();
+  renderMoonBanner();
+}
+
+function renderMoonBanner() {
+  const banner = $('#moon-banner');
+  banner.hidden = !(moonEdit && editor.type === 'planet');
+  if (banner.hidden || !moonEdit) return;
+  banner.replaceChildren(
+    Object.assign(document.createElement('span'), { textContent: t('moon.banner', { moon: state().name, planet: moonEdit.parent.name }) }),
+  );
+  const back = Object.assign(document.createElement('button'), { className: 'primary small', textContent: t('moon.back', { planet: moonEdit.parent.name }) });
+  back.addEventListener('click', closeMoon);
+  banner.append(back);
+}
+
+// Clic sur une lune dans la vue : elle s'ouvre dans l'éditeur (un glissement fait tourner la caméra).
+{
+  const canvas = viewer.renderer.domElement;
+  let down: { x: number; y: number; time: number } | null = null;
+  const moonUnder = (e: PointerEvent) => (editor.type === 'planet' && !moonEdit ? planetEditor.moonAt(e.clientX, e.clientY) : -1);
+  canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, time: performance.now() }));
+  canvas.addEventListener('pointerup', (e) => {
+    const click = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && performance.now() - down.time < 400;
+    down = null;
+    if (!click) return;
+    const i = moonUnder(e);
+    if (i >= 0) openMoon(i);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.buttons) return;
+    const over = moonUnder(e) >= 0;
+    canvas.style.cursor = over ? 'pointer' : '';
+    canvas.title = over ? t('moon.clickToEdit') : '';
+  });
+}
 
 // ---------------------------------------------------------------- changement de type d'objet
 
@@ -211,6 +323,7 @@ function showEditorUi() {
   $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
   buildExportMenu();
   renderHistory();
+  renderMoonBanner();
 }
 
 function switchEditor(type: string) {
@@ -291,7 +404,9 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-async function save() {
+/** Enregistre l'objet affiché ; renvoie vrai si c'est fait. */
+async function save(): Promise<boolean> {
+  if (editor.type === 'planet' && moonEdit) closeMoon();
   const s = state();
   const type = editor.type;
   const name = s.name.trim() || t('library.untitled');
@@ -305,8 +420,10 @@ async function save() {
     refreshLibrary();
     refreshCatalog();
     if (type === 'skybox') refreshBackgrounds();
+    return true;
   } catch (e) {
     toast(t('library.saveFailed', { error: (e as Error).message }), true);
+    return false;
   }
 }
 
@@ -318,7 +435,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('beforeunload', (e) => {
-  if (Object.values(states).some((s) => s.dirty)) e.preventDefault();
+  if (Object.values(states).some((s) => s.dirty) || moonEdit?.parent.dirty) e.preventDefault();
 });
 
 $('#new').addEventListener('click', () => {
@@ -482,19 +599,21 @@ async function runPrompt() {
   const model = rest.join(':');
   const type = editor.type;
   const s = state();
+  const history = s.history.filter((h) => !h.error).slice(-HISTORY_LENGTH).map((h) => h.prompt);
   const t0 = performance.now();
   try {
     const ed = editors[type];
     const res = await busy(t('panel.editing', { model }), () =>
       ed.prompt
-        ? ed.prompt({ prompt, provider, model, current: { name: s.name, params: s.params } }, (text) => ($('#busy-text').textContent = text))
+        ? ed.prompt({ prompt, provider, model, current: { name: s.name, params: s.params }, history }, (text) => ($('#busy-text').textContent = text))
         : api.generate({
             type,
             prompt,
             provider,
             model,
             current: { name: s.name, params: s.params },
-            randomizeSeed: s.id === null && !s.dirty,
+            history,
+            randomizeSeed: s.id === null && !s.dirty && !moonEdit,
             nameIsPlaceholder: s.name === ed.texts.newName,
           }),
     );
@@ -516,6 +635,11 @@ $('#edit').addEventListener('click', runPrompt);
 
 // Dé : nouvel objet tiré au hasard (valeurs plausibles), non enregistré.
 $('#randomize').addEventListener('click', () => {
+  if (editor.type === 'planet' && moonEdit) {
+    if (state().dirty && !confirm(t('confirm.discard'))) return;
+    setObject(null, state().name, randomize(editor.spec, Math.random), true);
+    return;
+  }
   if (editor.type === 'view' || !confirmDiscard()) return;
   // Nouvel objet (non enregistré) : il ne remplace pas l'objet de la bibliothèque d'où l'on vient.
   state().history = [];
@@ -638,7 +762,7 @@ function openSceneItem(i: number) {
   const item = sceneTarget(view, i);
   const type = typeOf(i, view);
   if (!item.sourceId || !originals.get(`${type}/${item.sourceId}`)) return;
-  if (states[type].dirty && !confirm(t('confirm.discard'))) return;
+  if (!confirmDiscard(type)) return;
   // La copie est confiée à l'onglet : elle sera reprise automatiquement si l'original y est enregistré.
   item.sourceHash = paramsHash(item.params);
   states.view.params = view as unknown as Params;
@@ -818,6 +942,9 @@ Object.assign(window, {
     editors,
     get state() { return state(); },
     get planet() { return planetEditor.planet; },
+    get moonEdit() { return moonEdit; },
+    openMoon,
+    closeMoon,
     setParams: (p: Params) => setObject(state().id, state().name, p, true),
     switchEditor,
     refreshCatalog,
