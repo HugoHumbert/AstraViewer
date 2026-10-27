@@ -453,4 +453,19 @@ dialog.choose { background: var(--panel); color: inherit; border: 1px solid var(
 dialog.choose::backdrop { background: rgb(0 0 0 / 0.55); }
 dialog.choose p { margin: 0 0 12px; line-height: 1.45; }
 .choose-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+/* Clés des IA hébergées */
+.model-row { display: flex; align-items: center; gap: 8px; }
+.model-row .model { flex: 1; min-width: 0; }
+#keys-btn[hidden] { display: none; }
+dialog.keys { width: min(520px, calc(100vw - 32px)); max-width: none; }
+dialog.keys h3 { margin: 0 0 6px; }
+dialog.keys > .hint { margin-bottom: 12px; }
+.key-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; display: grid; gap: 8px; }
+.key-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.key-state { font-size: 12px; color: var(--muted); }
+.key-state.on { color: var(--accent-2); }
+.key-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.key-row input { flex: 1 1 160px; min-width: 0; }
+.key-message:empty { display: none; }
+.key-card a { font-size: 12px; color: var(--accent); }
 #moon-banner[hidden] { display: none; }

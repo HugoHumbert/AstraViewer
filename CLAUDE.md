@@ -44,8 +44,13 @@ npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, 
 
 IA : Ollama local (`OLLAMA_URL`, défaut http://localhost:11434 ; `OLLAMA_MODEL`, défaut `qwen3:14b` ; `qwen3.6` existe
 aussi, meilleur mais plus lent). **IA hébergées, payantes** : Claude (`server/claude.ts`, kit `@anthropic-ai/sdk`) et
-ChatGPT (`server/openai.ts`, kit `openai`, API Responses), disponibles dès que `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`
-est dans `.env` (chargé par `server/env.ts`, importé en premier ; modèle `.env.example`). Hugo n'a pas encore de clé :
+ChatGPT (`server/openai.ts`, kit `openai`, API Responses), disponibles dès qu'une clé est connue : **saisie dans
+l'interface** (bouton « Clés… » à côté du modèle, `src/ui/keysDialog.ts` ; `PUT /api/settings/keys/:provider` la
+vérifie par la liste des modèles, gratuite, puis la garde dans `.astra/keys.json`, non versionné ; l'interface n'en
+reçoit que les 4 derniers caractères) ou `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` dans `.env` (prioritaire, non
+modifiable depuis l'interface ; chargé par `server/env.ts`, importé en premier ; modèle `.env.example`).
+`server/aiKeys.ts` est le seul à lire les clés ; les tests pointent `ASTRA_KEYS_FILE` vers un dossier temporaire.
+Routes des clés refusées en démo. Hugo n'a pas encore de clé :
 testés seulement avec des réponses simulées (`tests/providers.test.ts`, qui vérifie aussi la forme des requêtes).
 Modèles : `ANTHROPIC_MODELS` (défaut `claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5`), `OPENAI_MODELS`
 (défaut `gpt-5.5,gpt-5-mini`), le premier par défaut. `llmChat(provider, …)` aiguille (génération et vues).

@@ -9,6 +9,9 @@ import { composeView, type Catalog } from './compose.ts';
 import { VIEW_ELEMENT_TYPES } from '../shared/view.ts';
 import { LOCAL_USER, type LibraryStore } from './store.ts';
 import { AiQueue } from './queue.ts';
+import { HOSTED_PROVIDERS, keyInfo, setKey, type HostedProvider } from './aiKeys.ts';
+import { claudeCheckKey } from './claude.ts';
+import { openaiCheckKey } from './openai.ts';
 import type { DemoInvites, Invite } from './demo.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -142,6 +145,35 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
 
   // Installation du modèle recommandé (et de lui seul : pas de téléchargement arbitraire).
   // Réponse en NDJSON : une ligne de progression par étape, une ligne `error` en cas d'échec.
+  // ---------------------------------------------------------------- clés des IA hébergées
+  // Saisies dans l'interface, gardées sur le serveur ; on ne renvoie que leur fin. Pas en démo :
+  // les invités n'ont pas à toucher aux clés de l'hôte.
+  const checkKey: Record<HostedProvider, (key: string) => Promise<void>> = { claude: claudeCheckKey, openai: openaiCheckKey };
+  function hostedProvider(req: express.Request): HostedProvider {
+    if (demo) throw fail(403, 'forbidden', 'Clés non modifiables en démo');
+    const p = req.params.provider as HostedProvider;
+    if (!HOSTED_PROVIDERS.includes(p)) throw Object.assign(new Error(`Fournisseur inconnu : ${p}`), { status: 404 });
+    if (keyInfo(p).source === 'env') throw fail(409, 'keyFromEnv', 'Clé fixée dans .env');
+    return p;
+  }
+  app.get('/api/settings/keys', (_req, res) => {
+    if (demo) throw fail(403, 'forbidden', 'Clés non visibles en démo');
+    res.json(Object.fromEntries(HOSTED_PROVIDERS.map((p) => [p, keyInfo(p)])));
+  });
+  app.put('/api/settings/keys/:provider', async (req, res) => {
+    const p = hostedProvider(req);
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (!/^[!-~]{20,300}$/.test(key)) throw fail(400, 'keyInvalid', 'Clé mal formée');
+    await checkKey[p](key);
+    setKey(p, key);
+    res.json(keyInfo(p));
+  });
+  app.delete('/api/settings/keys/:provider', (req, res) => {
+    const p = hostedProvider(req);
+    setKey(p, null);
+    res.json(keyInfo(p));
+  });
+
   app.post('/api/llm/pull', async (_req, res) => {
     if (demo) throw fail(403, 'forbidden', 'Installation impossible en démo');
     res.setHeader('content-type', 'application/x-ndjson');

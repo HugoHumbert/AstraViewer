@@ -21,6 +21,7 @@ import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
 import { AiSetup, type InstallState } from './ui/aiSetup.ts';
+import { openKeysDialog } from './ui/keysDialog.ts';
 import { ScenePanel, SAVABLE, type SceneRow } from './ui/scenePanel.ts';
 import { linkStatus, linkTo, paramsHash, type SourceLink } from '../shared/link.ts';
 import type { ViewParams } from '../shared/view.ts';
@@ -529,7 +530,9 @@ const aiSetup = new AiSetup($('#ai-setup'), {
   retry: () => refreshLlm(),
   install: () => installModel(),
   openManual: () => $<HTMLButtonElement>('.tabs button[data-tab="manual"]').click(),
+  openKeys: () => openKeysDialog(refreshLlm),
 });
+$('#keys-btn').addEventListener('click', () => openKeysDialog(refreshLlm));
 
 function renderAiSetup() {
   $('#ai-setup').hidden = llmAvailable;
@@ -948,6 +951,8 @@ async function refreshSession() {
 
 /** Badge de l'invité : prompts restants aujourd'hui (détail et date d'expiration au survol). */
 function renderDemoBadge() {
+  // Les invités n'ont pas à toucher aux clés de l'hôte.
+  $('#keys-btn').hidden = session.demo;
   const badge = $('#demo-badge');
   const g = session.guest;
   badge.hidden = !g;

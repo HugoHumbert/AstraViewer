@@ -1,19 +1,32 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { LlmStatus } from '../shared/registry.ts';
 import { hostedSchema } from './hostedSchema.ts';
+import { getKey } from './aiKeys.ts';
 import { providerError } from './providerError.ts';
 
 /**
  * Claude (Anthropic) : sortie JSON imposée par le schéma (`output_config.format`). La clé
- * `ANTHROPIC_API_KEY` reste sur le serveur. Modèles proposés : `ANTHROPIC_MODELS` (séparés par
- * des virgules), le premier étant celui par défaut.
+ * (`ANTHROPIC_API_KEY` ou saisie dans l'interface, voir `aiKeys.ts`) reste sur le serveur.
+ * Modèles proposés : `ANTHROPIC_MODELS` (séparés par des virgules), le premier étant celui par défaut.
  */
 export const CLAUDE_MODELS = (process.env.ANTHROPIC_MODELS ?? 'claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);
 
-const key = () => process.env.ANTHROPIC_API_KEY?.trim() || null;
+const key = () => getKey('claude');
+
+/**
+ * Vérifie une clé avant de l'enregistrer : la liste des modèles est gratuite et demande une clé valide.
+ */
+export async function claudeCheckKey(apiKey: string): Promise<void> {
+  try {
+    await new Anthropic({ apiKey, maxRetries: 1 }).models.list();
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw providerError('providerAuth', 'Claude', e);
+    throw providerError('providerFailed', 'Claude', e);
+  }
+}
 
 export function claudeStatus(): LlmStatus['providers'][number] {
   const available = !!key();
@@ -29,7 +42,7 @@ export function claudeStatus(): LlmStatus['providers'][number] {
 
 export async function claudeChat(model: string, system: string, user: string, schema: object): Promise<unknown> {
   const apiKey = key();
-  if (!apiKey) throw Object.assign(new Error('ANTHROPIC_API_KEY absente'), { status: 503, code: 'noKey' });
+  if (!apiKey) throw Object.assign(new Error('Clé Claude absente'), { status: 503, code: 'noKey' });
   // Client créé à chaque appel : il prend le `fetch` du moment (les tests le simulent).
   const client = new Anthropic({ apiKey, maxRetries: 1 });
   let res: Anthropic.Beta.BetaMessage;

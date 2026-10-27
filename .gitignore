@@ -7,3 +7,5 @@ playwright-report
 library/*
 # Invitations et compteurs du mode démo (jetons)
 demo/
+# Clés des IA saisies dans l'interface
+.astra/

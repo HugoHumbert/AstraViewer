@@ -702,6 +702,7 @@ test('démo avec invitation : prompts restants, quota atteint expliqué, pas d�
   await open(page);
   const badge = page.locator('#demo-badge');
   await expect(badge).toHaveText('Démo · prompts : 1');
+  await expect(page.locator('#keys-btn')).toBeHidden();
   await expect(badge).toHaveAttribute('title', /Alice/);
   await page.fill('#prompt', 'une planète rouge');
   await page.click('#edit');
@@ -753,6 +754,48 @@ test('Claude et ChatGPT dans le sélecteur de modèle, prompt envoyé au bon fou
   await page.fill('#prompt', 'encore plus doré');
   await page.click('#edit');
   await expect(page.locator('#history li.err')).toContainText('Clé d’API refusée (Claude : invalid x-api-key)');
+});
+
+test('clés d’IA : saisie dans l’interface, erreur expliquée, modèles mis à jour', async ({ page }) => {
+  let claude = { source: null as string | null, hint: null as string | null };
+  let statusCalls = 0;
+  await page.route('**/api/llm/status', (r) => {
+    statusCalls++;
+    const providers: object[] = [{ id: 'ollama', label: 'Ollama (local)', available: true, models: ['qwen3:8b'], defaultModel: 'qwen3:8b' }];
+    if (claude.source) providers.push({ id: 'claude', label: 'Claude (Anthropic)', available: true, models: ['claude-opus-5-5'], defaultModel: 'claude-opus-5-5' });
+    return r.fulfill({ json: { providers } });
+  });
+  await page.route('**/api/settings/keys', (r) => r.fulfill({ json: { claude, openai: { source: 'env', hint: '…ABCD' } } }));
+  const sentKeys: string[] = [];
+  await page.route('**/api/settings/keys/claude', (r) => {
+    const key = r.request().postDataJSON().key as string;
+    sentKeys.push(key);
+    if (!key.endsWith('WXYZ')) return r.fulfill({ status: 502, json: { error: 'Claude : invalid x-api-key', code: 'providerAuth' } });
+    claude = { source: 'app', hint: '…WXYZ' };
+    return r.fulfill({ json: claude });
+  });
+  await open(page, { mockLlm: false });
+  await page.click('#keys-btn');
+  const dialog = page.locator('dialog.keys');
+  await expect(dialog).toBeVisible();
+  const card = dialog.locator('.key-card[data-provider="claude"]');
+  await expect(card.locator('.key-state')).toHaveText('Aucune clé');
+  // La clé fixée dans .env n'a pas de champ de saisie.
+  await expect(dialog.locator('.key-card[data-provider="openai"] .key-state')).toHaveText('Clé fixée dans le fichier .env (…ABCD)');
+  await expect(dialog.locator('.key-card[data-provider="openai"] input')).toHaveCount(0);
+
+  const input = card.locator('input[type=password]');
+  await input.fill('sk-ant-mauvaise-cle-0000');
+  await card.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(card.locator('.key-message')).toContainText('Clé d’API refusée');
+  await input.fill('sk-ant-bonne-cle-1234-WXYZ');
+  await input.press('Enter');
+  await expect(card.locator('.key-state')).toHaveText('Clé enregistrée (…WXYZ)');
+  expect(sentKeys).toHaveLength(2);
+  await dialog.getByRole('button', { name: 'Fermer' }).click();
+  // La liste des modèles propose maintenant Claude.
+  await expect.poll(async () => page.$$eval('#model optgroup', (gs) => gs.map((g) => (g as HTMLOptGroupElement).label))).toContain('Claude (Anthropic) · payant');
+  expect(statusCalls).toBeGreaterThan(1);
 });
 
 test('lunes : ajout une à une, ouverture par clic, retour à la planète, enregistrement, GLB', async ({ page }) => {

@@ -2,7 +2,7 @@ import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse
 import { t, type MessageKey } from './i18n/index.ts';
 
 /** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
-const ERROR_CODES = ['quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused'];
+const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused'];
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -16,6 +16,13 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     throw Object.assign(new Error(message), { status: res.status, code: data.code });
   }
   return data as T;
+}
+
+export type HostedProvider = 'claude' | 'openai';
+/** Clé d'une IA hébergée vue par l'interface : d'où elle vient et sa fin, jamais la clé elle-même. */
+export interface KeyInfo {
+  source: 'env' | 'app' | null;
+  hint: string | null;
 }
 
 /** Installation du modèle recommandé ; la progression arrive en NDJSON (une ligne par étape). */
@@ -42,6 +49,9 @@ async function pull(onProgress: (p: PullProgress) => void): Promise<void> {
 export const api = {
   pull,
   session: () => call<SessionInfo>('GET', '/api/session'),
+  keys: () => call<Record<HostedProvider, KeyInfo>>('GET', '/api/settings/keys'),
+  saveKey: (provider: HostedProvider, key: string) => call<KeyInfo>('PUT', `/api/settings/keys/${provider}`, { key }),
+  removeKey: (provider: HostedProvider) => call<KeyInfo>('DELETE', `/api/settings/keys/${provider}`),
   llmStatus: () => call<LlmStatus>('GET', '/api/llm/status'),
   generate: (req: GenerateRequest) => call<GenerateResponse>('POST', '/api/llm/generate', req),
   compose: (req: ComposeRequest) => call<ComposeResponse>('POST', '/api/llm/compose', req),

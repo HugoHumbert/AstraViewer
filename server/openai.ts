@@ -1,19 +1,32 @@
 import OpenAI from 'openai';
 import type { LlmStatus } from '../shared/registry.ts';
 import { hostedSchema } from './hostedSchema.ts';
+import { getKey } from './aiKeys.ts';
 import { providerError } from './providerError.ts';
 
 /**
- * ChatGPT (OpenAI) : API Responses, sortie JSON stricte (`text.format`). La clé `OPENAI_API_KEY`
- * reste sur le serveur. Modèles proposés : `OPENAI_MODELS` (séparés par des virgules), le premier
- * étant celui par défaut.
+ * ChatGPT (OpenAI) : API Responses, sortie JSON stricte (`text.format`). La clé (`OPENAI_API_KEY`
+ * ou saisie dans l'interface, voir `aiKeys.ts`) reste sur le serveur.
+ * Modèles proposés : `OPENAI_MODELS` (séparés par des virgules), le premier étant celui par défaut.
  */
 export const OPENAI_MODELS = (process.env.OPENAI_MODELS ?? 'gpt-5.5,gpt-5-mini')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);
 
-const key = () => process.env.OPENAI_API_KEY?.trim() || null;
+const key = () => getKey('openai');
+
+/**
+ * Vérifie une clé avant de l'enregistrer : la liste des modèles est gratuite et demande une clé valide.
+ */
+export async function openaiCheckKey(apiKey: string): Promise<void> {
+  try {
+    await new OpenAI({ apiKey, maxRetries: 1 }).models.list();
+  } catch (e) {
+    if (e instanceof OpenAI.AuthenticationError || e instanceof OpenAI.PermissionDeniedError) throw providerError('providerAuth', 'OpenAI', e);
+    throw providerError('providerFailed', 'OpenAI', e);
+  }
+}
 
 export function openaiStatus(): LlmStatus['providers'][number] {
   const available = !!key();
@@ -29,7 +42,7 @@ export function openaiStatus(): LlmStatus['providers'][number] {
 
 export async function openaiChat(model: string, system: string, user: string, schema: object): Promise<unknown> {
   const apiKey = key();
-  if (!apiKey) throw Object.assign(new Error('OPENAI_API_KEY absente'), { status: 503, code: 'noKey' });
+  if (!apiKey) throw Object.assign(new Error('Clé OpenAI absente'), { status: 503, code: 'noKey' });
   // Client créé à chaque appel : il prend le `fetch` du moment (les tests le simulent).
   const client = new OpenAI({ apiKey, maxRetries: 1 });
   let res: OpenAI.Responses.Response;

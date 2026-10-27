@@ -7,6 +7,7 @@ export interface AiSetupActions {
   retry(): void;
   install(): void;
   openManual(): void;
+  openKeys(): void;
 }
 
 /** État de l'installation du modèle : progression de 0 à 1, ou erreur. */
@@ -63,7 +64,10 @@ export class AiSetup {
       button(row(), t('ai.retry'), () => this.actions.retry());
     }
     // Sans IA locale, une clé Claude ou ChatGPT suffit (pas en démo : c'est l'IA de l'hôte).
-    if (!demo) p(t('ai.hosted'), 'hint');
+    if (!demo) {
+      p(t('ai.hosted'), 'hint');
+      button(row(), t('ai.addKey'), () => this.actions.openKeys());
+    }
     const manual = row();
     manual.classList.add('ai-manual');
     manual.append(Object.assign(document.createElement('span'), { className: 'hint', textContent: t('ai.manual') }));

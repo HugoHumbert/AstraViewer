@@ -7,6 +7,8 @@ import { createApp } from '../server/app.ts';
 import { FileStore } from '../server/store.ts';
 import { DemoInvites } from '../server/demo.ts';
 import { hostedSchema } from '../server/hostedSchema.ts';
+import { forgetKeys } from '../server/aiKeys.ts';
+import { existsSync, readFileSync } from 'node:fs';
 import { jsonSchema } from '../shared/spec.ts';
 import { planetSpec } from '../shared/planet.ts';
 
@@ -84,6 +86,8 @@ describe('Claude et ChatGPT (réponses simulées)', () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'astra-providers-'));
+    // Jamais le vrai fichier de clés de la machine.
+    process.env.ASTRA_KEYS_FILE = join(dir, 'keys.json');
     server = createApp(new FileStore(join(dir, 'library'))).listen(0);
     const invites = new DemoInvites(join(dir, 'demo'));
     guest = `astra_demo=${invites.create({ name: 'Invité' }).token}`;
@@ -97,9 +101,11 @@ describe('Claude et ChatGPT (réponses simulées)', () => {
     demoServer.close();
     await rm(dir, { recursive: true, force: true });
   });
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    await rm(join(dir, 'keys.json'), { force: true });
+    forgetKeys();
   });
 
   it('sans clé : listés mais indisponibles ; avec clé : leurs modèles', async () => {
@@ -186,6 +192,42 @@ describe('Claude et ChatGPT (réponses simulées)', () => {
     expect(sent[0].body.output_config.format.schema.properties.elements.type).toBe('array');
   });
 
+  it('clé saisie dans l’interface : vérifiée, gardée sur le serveur, seule sa fin est renvoyée', async () => {
+    stubFetch();
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    const key = 'sk-ant-api03-abcdefghijklmnop-WXYZ';
+    expect((await call(base, 'GET', '/api/settings/keys')).body).toEqual({ claude: { source: null, hint: null }, openai: { source: null, hint: null } });
+
+    // Clé refusée par le fournisseur : rien n'est enregistré.
+    reply = () => json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 401);
+    expect(await call(base, 'PUT', '/api/settings/keys/claude', { key })).toMatchObject({ status: 502, body: { code: 'providerAuth' } });
+    expect(existsSync(join(dir, 'keys.json'))).toBe(false);
+    expect((await call(base, 'PUT', '/api/settings/keys/claude', { key: 'trop court' })).body.code).toBe('keyInvalid');
+
+    // Clé acceptée : vérifiée par la liste des modèles (gratuite), puis utilisée pour les prompts.
+    reply = (url) => (url.includes('/v1/models') ? json({ data: [], has_more: false, first_id: null, last_id: null }) : claudeMessage([{ type: 'text', text: JSON.stringify(planet) }]));
+    const saved = await call(base, 'PUT', '/api/settings/keys/claude', { key });
+    expect(saved).toEqual({ status: 200, body: { source: 'app', hint: '…WXYZ' } });
+    expect(sent.at(-1)!.url).toMatch(/\/v1\/models/);
+    expect(JSON.parse(readFileSync(join(dir, 'keys.json'), 'utf8')).claude).toBe(key);
+    const listed = await call(base, 'GET', '/api/settings/keys');
+    expect(JSON.stringify(listed.body)).not.toContain('abcdef');
+    expect((await call(base, 'GET', '/api/llm/status')).body.providers[1].available).toBe(true);
+    expect((await generate('claude', 'claude-opus-5-5')).status).toBe(200);
+    expect(sent.at(-1)!.headers.get('authorization')).toBe(`Bearer ${key}`);
+
+    // Une clé du .env l'emporte et ne se modifie pas depuis l'interface.
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-from-env-0123456789-ENVK');
+    expect((await call(base, 'GET', '/api/settings/keys')).body.claude).toEqual({ source: 'env', hint: '…ENVK' });
+    expect((await call(base, 'DELETE', '/api/settings/keys/claude')).body.code).toBe('keyFromEnv');
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+
+    expect((await call(base, 'DELETE', '/api/settings/keys/claude')).body).toEqual({ source: null, hint: null });
+    expect((await call(base, 'GET', '/api/llm/status')).body.providers[1].available).toBe(false);
+    expect((await call(base, 'PUT', '/api/settings/keys/mistral', { key })).status).toBe(404);
+  });
+
   it('en démo : jamais les IA payantes de l’hôte', async () => {
     stubFetch();
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
@@ -194,5 +236,8 @@ describe('Claude et ChatGPT (réponses simulées)', () => {
     expect(st.map((p: any) => p.id)).toEqual(['ollama']);
     expect((await generate('claude', 'claude-opus-5-5', demoBase, guest)).status).toBe(200);
     expect(sent).toEqual([]); // passé par Ollama
+    // Ni lecture ni modification des clés par un invité.
+    expect((await call(demoBase, 'GET', '/api/settings/keys', undefined, guest)).status).toBe(403);
+    expect((await call(demoBase, 'PUT', '/api/settings/keys/claude', { key: 'sk-ant-api03-abcdefghijklmnop-WXYZ' }, guest)).status).toBe(403);
   });
 });
