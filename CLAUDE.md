@@ -85,7 +85,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   de la cible de hauteur, `gSea` dans `surface.frag`) ; l'altitude reste comptée depuis le plus haut des deux niveaux,
   sinon les terres déplacées deviennent des sommets enneigés. Nuages par latitude (`clouds.equator`, `clouds.bands`),
   cyclones (`storms.*`, planètes telluriques seulement : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
-  asymétriques (`ice.balance`). Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
+  asymétriques (`ice.balance`). ; chaque calotte (de 0 à 2 avec le déséquilibre) est mesurée depuis son pôle sur toute la sphère : au-delà de 1 elle déborde sur l'autre hémisphère (autrefois plafonnée par hémisphère : coupure droite à l'équateur, signalée par Hugo) Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
   rubrique `gasStorms` (nombre, grande tempête et **sa position** `greatLatitude` / `greatLongitude`, taille, allongement,
   tourbillon, latitude des autres, couleur, intensité ; vérifié sur la carte à plat : haut = nord). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement

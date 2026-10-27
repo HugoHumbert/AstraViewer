@@ -75,11 +75,15 @@ float lavaMask(vec3 dir, float h) {
 /** Part de glace polaire au point (0 à 1). */
 float iceAmount(vec3 dir) {
   if (uCaps <= 0.0) return 0.0;
-  // Taille propre à chaque calotte : le déséquilibre agrandit l'une et réduit l'autre.
-  float cap = clamp(uCaps * (1.0 + uCapsBalance * sign(dir.y)), 0.0, 1.0);
-  float edge = 1.0 - cap;
-  float lat = abs(dir.y) + fbm(dir * 6.0 + uSeed, 5) * 0.07;
-  return cap >= 0.999 ? 1.0 : cap <= 0.0 ? 0.0 : smoothstep(edge - 0.015, edge + 0.015, lat);
+  // Taille propre à chaque calotte : le déséquilibre agrandit l'une et réduit l'autre (0 à 2).
+  // Chacune est mesurée depuis son pôle sur toute la sphère : une calotte de plus de 1 déborde
+  // sur l'autre hémisphère, avec un bord irrégulier (et non une coupure nette à l'équateur).
+  float capN = max(uCaps * (1.0 + uCapsBalance), 0.0);
+  float capS = max(uCaps * (1.0 - uCapsBalance), 0.0);
+  float n = fbm(dir * 6.0 + uSeed, 5) * 0.07;
+  float north = capN > 0.0 ? smoothstep(1.0 - capN - 0.015, 1.0 - capN + 0.015, dir.y + n) : 0.0;
+  float south = capS > 0.0 ? smoothstep(1.0 - capS - 0.015, 1.0 - capS + 0.015, -dir.y + n) : 0.0;
+  return max(north, south);
 }
 
 /**

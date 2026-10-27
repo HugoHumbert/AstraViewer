@@ -776,3 +776,31 @@ test('dé : pas d’avertissement entre deux tirages, seulement après une retou
   expect(dialogs).toBe(1);
   expect(await seed()).toBe(kept);
 });
+
+test('calotte de plus de 100 % : pas de coupure nette à l’équateur', async ({ page }) => {
+  await open(page);
+  const rows = await page.evaluate(async () => {
+    const p = structuredClone(window.astra.state.params);
+    Object.assign(p.ice, { caps: 0.74, balance: -0.59, color: '#ffffff' });
+    Object.assign(p.clouds, { coverage: 0 });
+    window.astra.setParams(p);
+    await new Promise((r) => setTimeout(r, 1200));
+    const c = window.astra.planet.baker.toCanvas('map');
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    // Part de glace (pixels presque blancs) sur une ligne de la carte, à une latitude donnée.
+    const white = (lat: number) => {
+      const y = Math.round(((90 - lat) / 180) * (c.height - 1));
+      let n = 0;
+      for (let x = 0; x < c.width; x++) {
+        const k = (y * c.width + x) * 4;
+        if (d[k] > 200 && d[k + 1] > 200 && d[k + 2] > 200) n++;
+      }
+      return n / c.width;
+    };
+    return { south: white(-1), north: white(1), beyond: white(5) };
+  });
+  // Avant : tout l'hémisphère sud blanc et presque rien juste au nord (coupure droite).
+  // La calotte sud (0,74 × 1,59 > 1) doit déborder au-delà de l'équateur, sans saut.
+  expect(Math.abs(rows.south - rows.north)).toBeLessThan(0.1);
+  expect(rows.beyond).toBeGreaterThan(0.5);
+});
