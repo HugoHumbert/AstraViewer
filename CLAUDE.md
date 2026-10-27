@@ -83,7 +83,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Rayleigh/Mie (lancer de rayons), anneaux et ombre analytique des anneaux (`ringShadow.ts`).
   Répartition des terres (`terrain.north`, `terrain.equator`) : décalage **du niveau de la mer** par latitude (canal B
   de la cible de hauteur, `gSea` dans `surface.frag`) ; l'altitude reste comptée depuis le plus haut des deux niveaux,
-  sinon les terres déplacées deviennent des sommets enneigés. Nuages par latitude (`clouds.equator`, `clouds.bands`),
+  sinon les terres déplacées deviennent des sommets enneigés. Sans océan (seuil -10), l'altitude se compte depuis
+  `LOWEST_SEA` (-0,46, le niveau d'un océan de 1 %) : sinon tout le sol passait en roche et neige (signalé par Hugo). Nuages par latitude (`clouds.equator`, `clouds.bands`),
   cyclones (`storms.*`, planètes telluriques seulement : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
   asymétriques (`ice.balance`). ; chaque calotte (de 0 à 2 avec le déséquilibre) est mesurée depuis son pôle sur toute la sphère : au-delà de 1 elle déborde sur l'autre hémisphère (autrefois plafonnée par hémisphère : coupure droite à l'équateur, signalée par Hugo) Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
   rubrique `gasStorms` (nombre, grande tempête et **sa position** `greatLatitude` / `greatLongitude`, taille, allongement,

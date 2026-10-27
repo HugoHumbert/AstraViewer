@@ -804,3 +804,25 @@ test('calotte de plus de 100 % : pas de coupure nette à l’équateur', async (
   expect(Math.abs(rows.south - rows.north)).toBeLessThan(0.1);
   expect(rows.beyond).toBeGreaterThan(0.5);
 });
+
+test('sans océan, le sol garde ses couleurs (comme avec un tout petit océan)', async ({ page }) => {
+  await open(page);
+  const mean = (level: number) =>
+    page.evaluate(async (level) => {
+      const p = structuredClone(window.astra.state.params);
+      p.ocean.level = level;
+      p.clouds.coverage = 0;
+      p.ice.caps = 0;
+      window.astra.setParams(p);
+      await new Promise((r) => setTimeout(r, 1200));
+      const c = window.astra.planet.baker.toCanvas('map');
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      const m = [0, 0, 0];
+      for (let k = 0; k < d.length; k += 4) for (let j = 0; j < 3; j++) m[j] += d[k + j];
+      return m.map((v) => v / (d.length / 4));
+    }, level);
+  const dry = await mean(0);
+  const tiny = await mean(0.02);
+  // Avant : à 0, tout le sol passait en roche et neige (gris clair).
+  for (let j = 0; j < 3; j++) expect(Math.abs(dry[j] - tiny[j])).toBeLessThan(12);
+});

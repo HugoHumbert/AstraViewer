@@ -55,7 +55,13 @@ float gCrater;
 
 // Altitude relative des terres : comptée depuis le plus haut des deux niveaux, pour qu'une terre
 // qui émerge grâce à la répartition commence en plaine, et qu'une côte déplacée reste basse.
-float landT(float h) { return clamp((h - max(uSea, gSea)) / max(0.08, 0.62 - uSea), 0.0, 1.0); }
+// Sans océan, le seuil vaut -10 : l'altitude se compte alors depuis le plus bas niveau de mer
+// possible (celui d'un océan de 1 %, -0,46), sinon tout le sol serait « en altitude » (roche, neige).
+const float LOWEST_SEA = -0.46;
+float landT(float h) {
+  float sea = max(uSea, LOWEST_SEA);
+  return clamp((h - max(sea, gSea)) / max(0.08, 0.62 - sea), 0.0, 1.0);
+}
 
 float lavaMask(vec3 dir, float h) {
   if (uLava <= 0.0) return 0.0;
