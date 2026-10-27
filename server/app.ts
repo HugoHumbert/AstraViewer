@@ -3,11 +3,13 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitize } from '../shared/spec.ts';
-import { specs, type ComposeRequest, type GenerateRequest, type LibraryEntry, type LibraryItem } from '../shared/registry.ts';
+import { specs, type ComposeRequest, type GenerateRequest, type LibraryEntry, type LibraryItem, type SessionInfo } from '../shared/registry.ts';
 import { generate, llmStatus, ollamaPull, RECOMMENDED_MODEL } from './llm.ts';
 import { composeView, type Catalog } from './compose.ts';
 import { VIEW_ELEMENT_TYPES } from '../shared/view.ts';
 import { LOCAL_USER, type LibraryStore } from './store.ts';
+import { AiQueue } from './queue.ts';
+import type { DemoInvites, Invite } from './demo.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -18,6 +20,26 @@ function checkType(type: string) {
 function checkId(id: string) {
   if (!ID.test(id)) throw Object.assign(new Error(`Identifiant invalide : ${id}`), { status: 400 });
 }
+const fail = (status: number, code: string, message: string) => Object.assign(new Error(message), { status, code });
+
+/** Longueur maximale d'un prompt (au-delà, ce n'est plus une demande mais un document). */
+export const MAX_PROMPT = 2000;
+function checkPrompt(prompt: unknown) {
+  if (typeof prompt !== 'string' || !prompt.trim()) throw Object.assign(new Error('Prompt vide'), { status: 400 });
+  if (prompt.length > MAX_PROMPT) throw fail(400, 'promptTooLong', `Prompt trop long (${MAX_PROMPT} caractères au plus)`);
+}
+
+export const DEMO_COOKIE = 'astra_demo';
+/** Objets enregistrés par un invité, tous types confondus. */
+export const DEMO_MAX_OBJECTS = 200;
+
+function cookie(req: express.Request, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return undefined;
+}
 
 export interface AppOptions {
   /**
@@ -25,21 +47,99 @@ export interface AppOptions {
    * Avec les comptes, ce sera la session authentifiée (et une erreur 401 si absente).
    */
   userOf?: (req: express.Request) => string;
+  /**
+   * Mode démo : l'application est ouverte à des invités (lien `/join/<jeton>`), chacun avec sa
+   * bibliothèque et un quota d'appels à l'IA. Sans invitation valide, l'API répond 401.
+   */
+  demo?: DemoInvites;
+  /** File d'attente des appels à l'IA (une demande à la fois par défaut). */
+  queue?: AiQueue;
 }
 
 export function createApp(store: LibraryStore, options: AppOptions = {}) {
-  const userOf = options.userOf ?? (() => LOCAL_USER);
+  const { demo } = options;
+  const queue = options.queue ?? new AiQueue();
   const app = express();
-  app.use(express.json({ limit: '20mb' }));
+  // En démo, une fiche et sa vignette suffisent : pas de quoi remplir le disque de l'hôte.
+  app.use(express.json({ limit: demo ? '2mb' : '20mb' }));
+
+  // ---------------------------------------------------------------- mode démo
+  const guests = new WeakMap<express.Request, Invite>();
+  const guestOf = (req: express.Request) => guests.get(req);
+  const userOf = demo ? (req: express.Request) => guestOf(req)!.id : (options.userOf ?? (() => LOCAL_USER));
+
+  if (demo) {
+    // Derrière le tunnel (cloudflared, en local), `req.secure` suit l'en-tête X-Forwarded-Proto.
+    app.set('trust proxy', 'loopback');
+
+    // Lien d'invitation : le jeton devient un cookie de session, puis retour à l'application.
+    app.get('/join/:token', (req, res) => {
+      const { status, invite } = demo.check(req.params.token);
+      if (!invite) return res.redirect(`/?invite=${status}`);
+      res.cookie(DEMO_COOKIE, req.params.token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: req.secure,
+        path: '/',
+        expires: new Date(invite.expiresAt),
+      });
+      res.redirect('/');
+    });
+
+    app.use('/api', (req, _res, next) => {
+      const { invite } = demo.check(cookie(req, DEMO_COOKIE));
+      if (invite) guests.set(req, invite);
+      else if (req.path !== '/session') throw fail(401, 'invite', 'Invitation requise');
+      next();
+    });
+  }
+
+  app.get('/api/session', (req, res) => {
+    const invite = guestOf(req);
+    const info: SessionInfo = { demo: !!demo };
+    if (demo && invite) info.guest = { name: invite.name, expiresAt: invite.expiresAt, prompts: demo.quota(invite) };
+    res.json(info);
+  });
+
+  /** Appel à l'IA : quota de l'invité (rendu si l'appel échoue), puis file d'attente. */
+  async function withAi<T>(req: express.Request, fn: () => Promise<T>): Promise<T> {
+    const invite = guestOf(req);
+    if (demo && invite && !demo.consume(invite)) {
+      throw fail(429, 'quota', "Quota d'appels à l'IA atteint pour aujourd'hui");
+    }
+    try {
+      return await queue.run(fn);
+    } catch (e) {
+      if (demo && invite) demo.refund(invite);
+      throw e;
+    }
+  }
+
+  /** En démo, un seul modèle : celui choisi par le serveur (les invités ne lancent pas les plus lents). */
+  async function demoModel(): Promise<string> {
+    const ollama = (await llmStatus()).providers.find((p) => p.id === 'ollama');
+    if (!ollama?.defaultModel) throw fail(503, 'aiOffline', "L'IA de la démo est indisponible");
+    return ollama.defaultModel;
+  }
 
   // Les erreurs des routes async remontent au gestionnaire d'erreurs (Express 5).
   app.get('/api/llm/status', async (_req, res) => {
-    res.json(await llmStatus());
+    const status = await llmStatus();
+    if (demo) {
+      for (const p of status.providers) {
+        if (p.defaultModel) p.models = [p.defaultModel];
+        // Pas d'installation de modèle par un invité.
+        delete p.install;
+        delete p.error;
+      }
+    }
+    res.json(status);
   });
 
   // Installation du modèle recommandé (et de lui seul : pas de téléchargement arbitraire).
   // Réponse en NDJSON : une ligne de progression par étape, une ligne `error` en cas d'échec.
   app.post('/api/llm/pull', async (_req, res) => {
+    if (demo) throw fail(403, 'forbidden', 'Installation impossible en démo');
     res.setHeader('content-type', 'application/x-ndjson');
     try {
       for await (const p of ollamaPull(RECOMMENDED_MODEL.model)) {
@@ -55,13 +155,15 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   app.post('/api/llm/generate', async (req, res) => {
     const body = req.body as GenerateRequest;
     checkType(body.type);
-    if (!body.prompt?.trim()) throw Object.assign(new Error('Prompt vide'), { status: 400 });
-    res.json(await generate(specs[body.type], body));
+    checkPrompt(body.prompt);
+    if (demo) body.model = await demoModel();
+    res.json(await withAi(req, () => generate(specs[body.type], body)));
   });
 
   app.post('/api/llm/compose', async (req, res) => {
     const body = req.body as ComposeRequest;
-    if (!body.prompt?.trim()) throw Object.assign(new Error('Prompt vide'), { status: 400 });
+    checkPrompt(body.prompt);
+    if (demo) body.model = await demoModel();
     const user = userOf(req);
     // Catalogue de la bibliothèque de l'utilisateur (50 objets récents par type au plus).
     const catalog: Catalog = {};
@@ -74,7 +176,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       const item = await store.get(user, type, id);
       return item ? { name: item.name, params: sanitize(specs[type], item.params), updatedAt: item.updatedAt } : null;
     };
-    res.json(await composeView(body, catalog, load));
+    res.json(await withAi(req, () => composeView(body, catalog, load)));
   });
 
   app.get('/api/library/:type', async (req, res) => {
@@ -118,6 +220,11 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     const user = userOf(req);
     const { name, params, thumbnail } = req.body as { name: string; params: unknown; thumbnail?: string };
     const prev = await store.get(user, type, id);
+    if (demo && !prev) {
+      let count = 0;
+      for (const t of Object.keys(specs)) count += (await store.list(user, t)).length;
+      if (count >= DEMO_MAX_OBJECTS) throw fail(403, 'libraryFull', `Bibliothèque pleine (${DEMO_MAX_OBJECTS} objets)`);
+    }
     const now = new Date().toISOString();
     const item: LibraryItem = {
       id,
@@ -148,9 +255,10 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(join(dist, 'index.html')));
   }
 
-  app.use((err: Error & { status?: number }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((err: Error & { status?: number; code?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if ((err.status ?? 500) >= 500) console.error(err.message);
-    res.status(err.status ?? 500).json({ error: err.message });
+    // `code` : cause connue, que l'interface traduit (quota, file pleine, invitation…).
+    res.status(err.status ?? 500).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
   });
 
   return app;

@@ -38,6 +38,8 @@ npm run dev        # interface http://localhost:5173 + API http://localhost:5174
 npm test           # tests unitaires (Vitest, tests/)
 npm run test:e2e   # tests de bout en bout (Playwright, e2e/) dans Edge avec le GPU ; lance le serveur si besoin
 npm run check      # TypeScript + unitaires + bout en bout
+npm run demo       # démo pour invités : compile, serveur http://localhost:5175, tunnel cloudflared (docs/demo.md)
+npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, demo:link -- <id>, demo:revoke -- <id>
 ```
 
 IA : Ollama local (`OLLAMA_URL`, défaut http://localhost:11434 ; `OLLAMA_MODEL`, défaut `qwen3:14b` ; `qwen3.6` existe
@@ -57,7 +59,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   - `planet.ts`, `star.ts`, `blackhole.ts`, `asteroids.ts`, `skybox.ts`, `view.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
     Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle. `ObjectSpec.extra` porte une donnée
     structurée hors curseurs (la composition `scene` d'une vue), validée par `sanitize`. `registry.ts` : registre et types d'API.
-- `server/` : Express. `app.ts` (`createApp(store, { userOf })`, testable), `store.ts` (`LibraryStore` cloisonné par
+- `server/` : Express. `app.ts` (`createApp(store, { userOf, demo, queue })`, testable), `store.ts` (`LibraryStore` cloisonné par
   utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false`).
 - `src/ui/` : composants d'interface hors éditeurs (autocomplétion `@`, panneau « Dans la scène », encart « IA indisponible »).
@@ -264,11 +266,32 @@ Pas encore de comptes, mais le stockage est déjà derrière `LibraryStore` avec
 - Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter
   par le serveur.
 
+## Mode démo (invités sur le PC d'Hugo)
+
+Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (guide : `docs/demo.md`).
+- `server/demo.ts` (`DemoInvites`) : invitations dans `demo/invites.json` (écrit par `scripts/demo.ts`, relu à chaud
+  par le serveur d'après date et taille du fichier), compteurs dans `demo/usage.json` (écrit par le serveur seul).
+  Seule l'empreinte SHA-256 du jeton est gardée. Invité = utilisateur `g-xxxxxxxx` de `LibraryStore`.
+- `createApp(store, { demo })` : `/join/<jeton>` pose le cookie HttpOnly `astra_demo` (SameSite Lax, Secure derrière
+  le tunnel grâce à `trust proxy` loopback) puis redirige ; sinon `/?invite=expired|revoked|unknown`. Toute l'API
+  sauf `/api/session` répond 401 (`code: 'invite'`) sans invitation valide. Modèle imposé (le défaut du serveur),
+  pas d'installation (`/api/llm/pull` 403), quota d'appels à l'IA par jour (429 `quota`, rendu si l'appel échoue),
+  200 objets et 2 Mo par requête au plus.
+- `server/queue.ts` (`AiQueue`, aussi hors démo) : un appel à l'IA à la fois, 8 en attente au plus (503 `busy`).
+  Prompts de 2000 caractères au plus (`MAX_PROMPT`, partout).
+- Les erreurs du serveur portent un `code` que `src/api.ts` traduit (`error.<code>`).
+- Client : `/api/session` au démarrage ; démo sans invité → écran `#demo-gate` et **rien d'autre n'est chargé** ;
+  invité → badge `#demo-badge` (prompts restants, rafraîchi après chaque prompt) ; encart IA sans installation.
+- `server/tunnel.ts` lance `cloudflared tunnel --url` (tunnel rapide, adresse dans `demo/url.txt`, utilisée par
+  `demo:invite`). `demo/` n'est pas versionné ; bibliothèques des invités dans `library/users/<id>/`.
+- Ne pas confondre avec le futur service en ligne : ici, pas de comptes, l'hôte gère les invités en ligne de commande.
+
 ## Feuille de route
 
 1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~ · ~~Trous noirs~~
 2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
 3. ~~Vues composées par prompt~~ ; plus tard : réglages manuels des éléments d'une vue
+   · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)
 4. Claude comme fournisseur d'IA ; script d'import Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)
 6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)

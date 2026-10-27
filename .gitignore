@@ -5,3 +5,5 @@ test-results
 playwright-report
 # Objets enregistrés : propres à chaque utilisateur
 library/*
+# Invitations et compteurs du mode démo (jetons)
+demo/

@@ -1,8 +1,36 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp, ROOT } from './app.ts';
+import { DemoInvites } from './demo.ts';
 import { FileStore } from './store.ts';
+import { startTunnel } from './tunnel.ts';
 
 const LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
-const PORT = Number(process.env.PORT ?? 5174);
+const DEMO_DIR = process.env.ASTRA_DEMO_DIR ?? join(ROOT, 'demo');
+const demo = process.argv.includes('--demo');
+// La démo a son propre port : l'application locale (npm run dev) reste utilisable à côté.
+const PORT = Number(process.env.PORT ?? (demo ? 5175 : 5174));
 
-createApp(new FileStore(LIBRARY)).listen(PORT, () => console.log(`API AstraViewer sur http://localhost:${PORT} (bibliothèque : ${LIBRARY})`));
+if (!demo) {
+  createApp(new FileStore(LIBRARY)).listen(PORT, () => console.log(`API AstraViewer sur http://localhost:${PORT} (bibliothèque : ${LIBRARY})`));
+} else {
+  if (!existsSync(join(ROOT, 'dist', 'index.html'))) {
+    console.error("Interface non compilée : lancer `npm run demo` (qui compile d'abord).");
+    process.exit(1);
+  }
+  const invites = new DemoInvites(DEMO_DIR);
+  createApp(new FileStore(LIBRARY), { demo: invites }).listen(PORT, () => {
+    console.log(`Démo AstraViewer sur http://localhost:${PORT} (invités : ${invites.list().filter((i) => !i.revoked).length})`);
+    if (process.argv.includes('--no-tunnel')) return;
+    startTunnel(
+      PORT,
+      (url) => {
+        mkdirSync(DEMO_DIR, { recursive: true });
+        writeFileSync(join(DEMO_DIR, 'url.txt'), url);
+        console.log(`\nAdresse publique : ${url}`);
+        console.log('Inviter quelqu\'un : npm run demo:invite -- "Prénom"   (liste : npm run demo:list)\n');
+      },
+      () => console.log('\ncloudflared absent : la démo n\'est visible que sur ce réseau. Installation : winget install --id Cloudflare.cloudflared (voir docs/demo.md)\n'),
+    );
+  });
+}

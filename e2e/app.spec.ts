@@ -674,6 +674,51 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers les ré
   await expect(page.locator('.tab[data-tab="manual"]')).toBeVisible();
 });
 
+test('démo sans invitation : écran d’accueil, rien d’autre n’est chargé', async ({ page }) => {
+  await page.route('**/api/session', (r) => r.fulfill({ json: { demo: true } }));
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/') && !req.url().endsWith('/api/session')) calls.push(req.url());
+  });
+  await page.goto('/?invite=expired');
+  const gate = page.locator('#demo-gate');
+  await expect(gate).toBeVisible();
+  await expect(gate).toContainText('Votre invitation a expiré');
+  // Le motif est retiré de l'adresse (un rechargement montre l'accueil général).
+  await expect(page).toHaveURL(/\/$/);
+  await page.waitForTimeout(500);
+  expect(calls).toEqual([]);
+});
+
+test('démo avec invitation : prompts restants, quota atteint expliqué, pas d’installation', async ({ page }) => {
+  let used = 59;
+  await page.route('**/api/session', (r) =>
+    r.fulfill({ json: { demo: true, guest: { name: 'Alice', expiresAt: '2026-11-03T12:00:00Z', prompts: { used, limit: 60 } } } }),
+  );
+  await page.route('**/api/llm/generate', (r) => {
+    used = 60;
+    return r.fulfill({ status: 429, json: { error: 'Quota', code: 'quota' } });
+  });
+  await open(page);
+  const badge = page.locator('#demo-badge');
+  await expect(badge).toHaveText('Démo · prompts : 1');
+  await expect(badge).toHaveAttribute('title', /Alice/);
+  await page.fill('#prompt', 'une planète rouge');
+  await page.click('#edit');
+  await expect(page.locator('#history li.err')).toContainText('tous vos prompts pour aujourd’hui');
+  await expect(badge).toHaveText('Démo · prompts : 0');
+  await expect(badge).toHaveClass(/empty/);
+
+  // IA de l'hôte arrêtée : pas de bouton d'installation, juste l'explication.
+  await page.route('**/api/llm/status', (r) =>
+    r.fulfill({ json: { providers: [{ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, reason: 'offline' }] } }),
+  );
+  await page.reload();
+  const box = page.locator('#ai-setup');
+  await expect(box).toContainText('IA de cette démo est momentanément indisponible');
+  await expect(box.getByRole('link', { name: 'Télécharger Ollama' })).toHaveCount(0);
+});
+
 test('lunes : ajout une à une, ouverture par clic, retour à la planète, enregistrement, GLB', async ({ page }) => {
   const errors = collectErrors(page);
   const saved: string[] = [];

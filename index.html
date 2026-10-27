@@ -30,6 +30,7 @@
           <button id="export-btn" data-i18n="header.export"></button>
           <div class="menu-items" id="export-menu" hidden></div>
         </div>
+        <span id="demo-badge" hidden></span>
         <select id="quality" data-i18n-aria="quality.label"></select>
         <select id="language" data-i18n-aria="header.language" data-i18n-title="header.language"></select>
       </div>
@@ -55,6 +56,11 @@
         <button id="randomize" class="stage-btn" data-i18n-title="random.title" data-i18n-aria="random.title">🎲 <span data-i18n="random.label"></span></button>
         <div class="fly-hint" data-i18n="stage.flyHint"></div>
         <div id="drop-hint" hidden><span data-i18n="stage.drop"></span></div>
+        <div id="demo-gate" hidden>
+          <div class="brand">Astra<span>Viewer</span></div>
+          <h2 data-i18n="demo.gateTitle"></h2>
+          <p id="demo-gate-text"></p>
+        </div>
         <div id="gpu-lost" hidden>
           <p data-i18n="gpu.lost"></p>
           <button id="gpu-reload" class="primary" data-i18n="gpu.reload"></button>

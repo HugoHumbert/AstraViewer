@@ -1,7 +1,7 @@
 import { defaults, sanitize, type Params } from '../shared/spec.ts';
 import { randomize } from '../shared/randomize.ts';
 import { skyboxSpec, type SkyboxParams } from '../shared/skybox.ts';
-import { HISTORY_LENGTH, type LibraryEntry, type LlmStatus } from '../shared/registry.ts';
+import { HISTORY_LENGTH, type LibraryEntry, type LlmStatus, type SessionInfo } from '../shared/registry.ts';
 import { api } from './api.ts';
 import { Viewer, readDeviceInfo, sanitizePixels, type LightSettings } from './render/viewer.ts';
 import { DISPLAY_PROFILES, QUALITY_LEVELS, exportProfile, gpuLabel, gpuNameRecognized, resolveLevel, type QualityLevel } from './render/quality.ts';
@@ -534,7 +534,7 @@ const aiSetup = new AiSetup($('#ai-setup'), {
 function renderAiSetup() {
   $('#ai-setup').hidden = llmAvailable;
   $('.tab[data-tab="prompt"]').classList.toggle('no-ai', !llmAvailable);
-  if (!llmAvailable) aiSetup.render(lastLlm.providers.find((p) => p.id === 'ollama'), installState);
+  if (!llmAvailable) aiSetup.render(lastLlm.providers.find((p) => p.id === 'ollama'), installState, session.demo);
 }
 
 async function installModel() {
@@ -633,6 +633,7 @@ async function runPrompt() {
     s.history.push({ prompt, result: (e as Error).message, error: true });
     if (type === editor.type) renderHistory();
   }
+  if (session.demo) refreshSession();
 }
 
 $('#edit').addEventListener('click', runPrompt);
@@ -931,17 +932,62 @@ function applyQuality(choice: QualityLevel | 'auto') {
 qualitySelect.addEventListener('change', () => applyQuality(qualitySelect.value as QualityLevel | 'auto'));
 onLocaleChange(fillQualitySelect);
 
+// ---------------------------------------------------------------- démo sur invitation
+
+let session: SessionInfo = { demo: false };
+
+async function refreshSession() {
+  try {
+    session = await api.session();
+  } catch {
+    // Serveur injoignable : l'encart de l'IA le signale déjà.
+  }
+  renderDemoBadge();
+}
+
+/** Badge de l'invité : prompts restants aujourd'hui (détail et date d'expiration au survol). */
+function renderDemoBadge() {
+  const badge = $('#demo-badge');
+  const g = session.guest;
+  badge.hidden = !g;
+  if (!g) return;
+  const left = Math.max(0, g.prompts.limit - g.prompts.used);
+  badge.textContent = t('demo.badge', { left });
+  badge.title = t('demo.badgeTitle', {
+    name: g.name,
+    left,
+    limit: g.prompts.limit,
+    date: new Date(g.expiresAt).toLocaleString(getLocale(), { dateStyle: 'long', timeStyle: 'short' }),
+  });
+  badge.classList.toggle('empty', left === 0);
+}
+onLocaleChange(renderDemoBadge);
+
+/** Démo sans invitation valide : écran d'accueil à la place de l'application. */
+function showDemoGate() {
+  const reason = new URLSearchParams(location.search).get('invite');
+  const key = reason === 'expired' || reason === 'revoked' || reason === 'unknown' ? reason : 'none';
+  $('#demo-gate-text').textContent = t(`demo.gate.${key}`);
+  $('#demo-gate').hidden = false;
+}
+
 // ---------------------------------------------------------------- démarrage
 
 fillQualitySelect();
 
 applyStaticTexts();
-showEditorUi();
-editor.activate();
-setObject(null, state().name, state().params, false);
-refreshLibrary();
-refreshLlm();
-refreshBackgrounds().then(() => applyBackground(storage.get(BACKGROUND_KEY) ?? ''));
+await refreshSession();
+if (session.demo && !session.guest) showDemoGate();
+// Le motif du refus d'une invitation (`?invite=expired`) ne sert qu'une fois.
+if (location.search.includes('invite=')) history.replaceState(null, '', location.pathname);
+if (!session.demo || session.guest) {
+  showEditorUi();
+  editor.activate();
+  setObject(null, state().name, state().params, false);
+  refreshLibrary();
+  refreshLlm();
+  refreshBackgrounds().then(() => applyBackground(storage.get(BACKGROUND_KEY) ?? ''));
+}
 
 // Accès pour le débogage et les tests depuis la console.
 Object.assign(window, {

@@ -50,6 +50,13 @@ export interface LlmStatus {
   }[];
 }
 
+/** Session : mode démo (invités) ou utilisation locale. */
+export interface SessionInfo {
+  demo: boolean;
+  /** Invité connecté (mode démo seulement). */
+  guest?: { name: string; expiresAt: string; prompts: { used: number; limit: number } };
+}
+
 /** Progression de l'installation d'un modèle (une ligne JSON par étape). */
 export interface PullProgress {
   status: string;

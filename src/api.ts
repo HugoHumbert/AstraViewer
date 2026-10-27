@@ -1,4 +1,8 @@
-import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse, LibraryEntry, LibraryItem, LlmStatus, PullProgress } from '../shared/registry.ts';
+import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse, LibraryEntry, LibraryItem, LlmStatus, PullProgress, SessionInfo } from '../shared/registry.ts';
+import { t, type MessageKey } from './i18n/index.ts';
+
+/** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
+const ERROR_CODES = ['quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden'];
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -6,8 +10,11 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     headers: body ? { 'content-type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error((data as { error?: string }).error ?? `Erreur ${res.status}`), { status: res.status });
+  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (!res.ok) {
+    const message = data.code && ERROR_CODES.includes(data.code) ? t(`error.${data.code}` as MessageKey) : (data.error ?? `Erreur ${res.status}`);
+    throw Object.assign(new Error(message), { status: res.status, code: data.code });
+  }
   return data as T;
 }
 
@@ -34,6 +41,7 @@ async function pull(onProgress: (p: PullProgress) => void): Promise<void> {
 
 export const api = {
   pull,
+  session: () => call<SessionInfo>('GET', '/api/session'),
   llmStatus: () => call<LlmStatus>('GET', '/api/llm/status'),
   generate: (req: GenerateRequest) => call<GenerateResponse>('POST', '/api/llm/generate', req),
   compose: (req: ComposeRequest) => call<ComposeResponse>('POST', '/api/llm/compose', req),

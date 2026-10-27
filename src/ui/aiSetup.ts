@@ -22,7 +22,8 @@ export const OLLAMA_DOWNLOAD = 'https://ollama.com/download';
 export class AiSetup {
   constructor(private el: HTMLElement, private actions: AiSetupActions) {}
 
-  render(ollama: Provider | undefined, install: InstallState) {
+  /** `demo` : l'IA est celle de l'hôte de la démo ; l'invité ne peut rien installer. */
+  render(ollama: Provider | undefined, install: InstallState, demo = false) {
     this.el.replaceChildren();
     const p = (text: string, className = '') => this.el.appendChild(Object.assign(document.createElement('p'), { textContent: text, className }));
     const row = () => this.el.appendChild(Object.assign(document.createElement('div'), { className: 'ai-actions' }));
@@ -33,7 +34,10 @@ export class AiSetup {
     };
 
     this.el.append(Object.assign(document.createElement('h3'), { textContent: t('ai.title') }));
-    if (ollama?.reason === 'noModel' && ollama.install) {
+    if (demo) {
+      p(t('ai.demoOffline'));
+      button(row(), t('ai.retry'), () => this.actions.retry());
+    } else if (ollama?.reason === 'noModel' && ollama.install) {
       const { model, sizeGb } = ollama.install;
       p(t('ai.noModel'));
       if (install && 'progress' in install) {

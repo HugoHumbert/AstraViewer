@@ -13,6 +13,11 @@ npm run dev
 - Interface : http://localhost:5173 (depuis un téléphone sur le même réseau : http://<ip-du-pc>:5173)
 - API : http://localhost:5174 (bibliothèque et appels à l'IA)
 
+## Démo pour des invités
+
+`npm run demo` ouvre l'application à des invités depuis ce PC (lien personnel, quota de prompts, tunnel
+Cloudflare). Voir [docs/demo.md](docs/demo.md).
+
 ## Tests
 
 ```

@@ -53,13 +53,17 @@ button.icon { padding: 2px 8px; }
 .modes { display: flex; gap: 4px; }
 .modes button { background: none; border-color: transparent; }
 .modes button.active { background: var(--panel-2); border-color: var(--line); color: var(--accent-2); }
-.doc { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* Écran moyen : les boutons passent à la ligne plutôt que de sortir de l'écran. */
+.doc { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 #name {
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius);
   padding: 5px 8px;
-  width: 220px;
+  /* Le nom cède la place aux boutons sur un écran moyen. */
+  flex: 1 1 140px;
+  width: auto;
+  max-width: 220px;
   font-weight: 600;
 }
 #name:hover, #name:focus { border-color: var(--line); outline: none; background: var(--bg); }
@@ -200,6 +204,35 @@ button.icon { padding: 2px 8px; }
   z-index: 5;
 }
 #gpu-lost[hidden] { display: none; }
+/* Démo sur invitation : écran d'accueil sans invitation valide (recouvre toute la page). */
+#demo-gate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg);
+  z-index: 50;
+}
+#demo-gate[hidden] { display: none; }
+#demo-gate .brand { font-size: 26px; }
+#demo-gate h2 { margin: 8px 0 0; font-weight: 500; }
+#demo-gate p { max-width: 460px; margin: 0; color: var(--muted); line-height: 1.5; }
+#demo-badge {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--accent-2);
+  white-space: nowrap;
+  cursor: default;
+}
+#demo-badge[hidden] { display: none; }
+#demo-badge.empty { color: var(--danger); border-color: var(--danger); }
 #gpu-lost p { max-width: 460px; margin: 0; }
 #drop-hint {
   position: absolute;
@@ -216,6 +249,8 @@ button.icon { padding: 2px 8px; }
 }
 #drop-hint[hidden] { display: none; }
 #language, #quality { padding: 5px 6px; }
+/* Le libellé « Qualité auto (Qualité haute) » est long : la liste montre le détail. */
+#quality { max-width: 150px; text-overflow: ellipsis; }
 #busy {
   position: absolute;
   inset: 0;
