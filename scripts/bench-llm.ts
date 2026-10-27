@@ -2,6 +2,7 @@ import { specs } from '../shared/registry.ts';
 import { defaults } from '../shared/spec.ts';
 
 // Banc d'essai des modèles d'IA : npm run bench:llm -- qwen3:8b qwen3:14b (serveur lancé avec npm run dev).
+// IA hébergées (payantes) : préfixer par le fournisseur, npm run bench:llm -- claude/claude-haiku-5-5 openai/gpt-5-mini.
 // Chaque cas a un critère vérifiable ; joué deux fois par modèle.
 const API = process.env.ASTRA_API ?? 'http://localhost:5174';
 const models = process.argv.slice(2);
@@ -52,11 +53,12 @@ const cases = [
   }),
 ];
 
-async function run(model: string, c: (typeof cases)[number]) {
+async function run(name: string, c: (typeof cases)[number]) {
+  const [provider, model] = /^(claude|openai)\//.test(name) ? name.split('/') : ['ollama', name];
   const t0 = Date.now();
   const body = c.kind === 'gen'
-    ? { type: (c as any).type, prompt: c.prompt, provider: 'ollama', model, current: (c as any).current ? { name: 'Objet', params: (c as any).current } : undefined }
-    : { prompt: c.prompt, provider: 'ollama', model, current: c.current };
+    ? { type: (c as any).type, prompt: c.prompt, provider, model, current: (c as any).current ? { name: 'Objet', params: (c as any).current } : undefined }
+    : { prompt: c.prompt, provider, model, current: c.current };
   const res = await fetch(`${API}/api/llm/${c.kind === 'gen' ? 'generate' : 'compose'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json();
   const secs = (Date.now() - t0) / 1000;

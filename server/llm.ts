@@ -1,4 +1,6 @@
 import { jsonSchema, sanitize, type ObjectSpec } from '../shared/spec.ts';
+import { claudeChat, claudeStatus } from './claude.ts';
+import { openaiChat, openaiStatus } from './openai.ts';
 import { HISTORY_LENGTH, type GenerateRequest, type GenerateResponse, type LlmStatus, type PullProgress } from '../shared/registry.ts';
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
@@ -142,8 +144,21 @@ export async function ollamaChat(model: string, system: string, user: string, sc
   return JSON.parse(data.message.content);
 }
 
-function ollamaGenerate(spec: ObjectSpec, req: GenerateRequest): Promise<unknown> {
-  return ollamaChat(req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8);
+/**
+ * Appel au fournisseur choisi, sortie JSON imposée par le schéma. La température ne sert qu'à
+ * Ollama : les modèles hébergés récents la refusent (ils règlent eux-mêmes leur créativité).
+ */
+export function llmChat(provider: string, model: string, system: string, user: string, schema: object, temperature: number): Promise<unknown> {
+  switch (provider) {
+    case 'ollama':
+      return ollamaChat(model, system, user, schema, temperature);
+    case 'claude':
+      return claudeChat(model, system, user, schema);
+    case 'openai':
+      return openaiChat(model, system, user, schema);
+    default:
+      throw Object.assign(new Error(`Fournisseur inconnu : ${provider}`), { status: 400 });
+  }
 }
 
 /** Installation d'un modèle par Ollama : progression lue ligne par ligne. */
@@ -183,12 +198,16 @@ export async function llmStatus(): Promise<LlmStatus> {
   } catch (e) {
     providers.push({ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, error: (e as Error).message, reason: 'offline' });
   }
+  // IA hébergées : disponibles dès qu'une clé est configurée (aucun appel réseau, rien n'est facturé).
+  providers.push(claudeStatus(), openaiStatus());
   return { providers };
 }
 
 export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<GenerateResponse> {
-  if (req.provider !== 'ollama') throw new Error(`Fournisseur inconnu : ${req.provider}`);
-  const raw = (await ollamaGenerate(spec, req)) as { name?: unknown; params?: unknown };
+  const raw = (await llmChat(req.provider, req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8)) as {
+    name?: unknown;
+    params?: unknown;
+  };
   const params = sanitize(spec, raw.params);
   // La donnée hors curseurs (les lunes) n'est pas montrée à l'IA : on garde celle de l'objet modifié.
   if (spec.extra && req.current) params[spec.extra.key] = sanitize(spec, req.current.params)[spec.extra.key];

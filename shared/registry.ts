@@ -43,8 +43,8 @@ export interface LlmStatus {
     models: string[];
     defaultModel: string | null;
     error?: string;
-    /** Cause de l'indisponibilité : fournisseur injoignable, ou joignable mais sans modèle. */
-    reason?: 'offline' | 'noModel';
+    /** Cause de l'indisponibilité : injoignable, joignable mais sans modèle, ou pas de clé d'API (IA hébergée). */
+    reason?: 'offline' | 'noModel' | 'noKey';
     /** Modèle que l'application propose d'installer (Ollama sans modèle). */
     install?: { model: string; sizeGb: number };
   }[];

@@ -115,7 +115,10 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     }
   }
 
-  /** En démo, un seul modèle : celui choisi par le serveur (les invités ne lancent pas les plus lents). */
+  /**
+   * En démo, un seul modèle : l'Ollama de l'hôte, avec son modèle par défaut (les invités ne lancent
+   * pas les plus lents, et ne dépensent pas les crédits Claude ou OpenAI de l'hôte).
+   */
   async function demoModel(): Promise<string> {
     const ollama = (await llmStatus()).providers.find((p) => p.id === 'ollama');
     if (!ollama?.defaultModel) throw fail(503, 'aiOffline', "L'IA de la démo est indisponible");
@@ -126,6 +129,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   app.get('/api/llm/status', async (_req, res) => {
     const status = await llmStatus();
     if (demo) {
+      status.providers = status.providers.filter((p) => p.id === 'ollama');
       for (const p of status.providers) {
         if (p.defaultModel) p.models = [p.defaultModel];
         // Pas d'installation de modèle par un invité.
@@ -156,14 +160,14 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     const body = req.body as GenerateRequest;
     checkType(body.type);
     checkPrompt(body.prompt);
-    if (demo) body.model = await demoModel();
+    if (demo) Object.assign(body, { provider: 'ollama', model: await demoModel() });
     res.json(await withAi(req, () => generate(specs[body.type], body)));
   });
 
   app.post('/api/llm/compose', async (req, res) => {
     const body = req.body as ComposeRequest;
     checkPrompt(body.prompt);
-    if (demo) body.model = await demoModel();
+    if (demo) Object.assign(body, { provider: 'ollama', model: await demoModel() });
     const user = userOf(req);
     // Catalogue de la bibliothèque de l'utilisateur (50 objets récents par type au plus).
     const catalog: Catalog = {};

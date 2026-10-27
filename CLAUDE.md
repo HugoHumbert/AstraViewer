@@ -43,8 +43,20 @@ npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, 
 ```
 
 IA : Ollama local (`OLLAMA_URL`, défaut http://localhost:11434 ; `OLLAMA_MODEL`, défaut `qwen3:14b` ; `qwen3.6` existe
-aussi, meilleur mais plus lent). Pas encore de clé API Anthropic ; prévoir Claude comme second fournisseur.
-Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (`scripts/bench-llm.ts`, 17 cas vérifiables × 2). Résultats
+aussi, meilleur mais plus lent). **IA hébergées, payantes** : Claude (`server/claude.ts`, kit `@anthropic-ai/sdk`) et
+ChatGPT (`server/openai.ts`, kit `openai`, API Responses), disponibles dès que `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`
+est dans `.env` (chargé par `server/env.ts`, importé en premier ; modèle `.env.example`). Hugo n'a pas encore de clé :
+testés seulement avec des réponses simulées (`tests/providers.test.ts`, qui vérifie aussi la forme des requêtes).
+Modèles : `ANTHROPIC_MODELS` (défaut `claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5`), `OPENAI_MODELS`
+(défaut `gpt-5.5,gpt-5-mini`), le premier par défaut. `llmChat(provider, …)` aiguille (génération et vues).
+Sortie structurée : `hostedSchema` retire les bornes (refusées par ces API) en les écrivant dans la description,
+et rend chaque objet strict ; `sanitize` borne au retour. Pas de température (refusée par les modèles récents).
+Claude : `output_config.effort` = `medium`, repli serveur en cas de refus (`fallbacks: 'default'`, bêta
+`server-side-fallback-2026-07-01`) ; le kit 1.x envoie la clé en `Authorization: Bearer`. Erreurs traduites :
+`noKey`, `providerAuth`, `providerRateLimit`, `providerFailed`, `refused`. Le statut ne fait aucun appel payant et
+ne renvoie jamais de clé. **En démo, jamais d'IA payante** (statut filtré, fournisseur forcé à Ollama).
+Sélecteur de modèle : groupes « · payant ».
+Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>`) (`scripts/bench-llm.ts`, 17 cas vérifiables × 2). Résultats
 du 2026-10-27 sur RTX 5080 : qwen3:8b 34/34 en 4,0 s, qwen3:14b 34/34 en 5,9 s, gemma3:4b 29/34, qwen3:4b 26/34 (3 s ;
 échouent sur les retouches nuancées et les vues). **qwen3:8b est le modèle recommandé** (`RECOMMENDED_MODEL`, 5,2 Go) ;
 le modèle par défaut reste `OLLAMA_MODEL` s'il est installé, sinon le recommandé, sinon le premier trouvé.
@@ -292,6 +304,7 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
 2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
 3. ~~Vues composées par prompt~~ ; plus tard : réglages manuels des éléments d'une vue
    · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)
-4. Claude comme fournisseur d'IA ; script d'import Blender fidèle (matériaux, atmosphère)
+4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; exécutable unique ; script d'import
+   Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)
 6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)

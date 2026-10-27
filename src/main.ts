@@ -566,7 +566,8 @@ async function refreshLlm() {
   for (const p of llm.providers) {
     if (!p.available) continue;
     const group = document.createElement('optgroup');
-    group.label = p.label;
+    // Les IA hébergées sont facturées à chaque prompt par leur fournisseur.
+    group.label = p.id === 'ollama' ? p.label : `${p.label} · ${t('panel.paid')}`;
     for (const m of p.models) {
       const value = `${p.id}:${m}`;
       group.append(new Option(m, value, false, saved ? saved === value : m === p.defaultModel));

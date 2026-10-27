@@ -1,6 +1,6 @@
 import { VIEW_ELEMENT_TYPES, VIEW_LIMITS } from '../shared/view.ts';
 import type { ComposeRequest, ComposeResponse, ComposedElement } from '../shared/registry.ts';
-import { historyText, ollamaChat } from './llm.ts';
+import { historyText, llmChat } from './llm.ts';
 
 /** Objets de la bibliothèque proposés à l'IA, par type. */
 export type Catalog = Record<string, { id: string; name: string }[]>;
@@ -193,7 +193,7 @@ export async function composeView(
   catalog: Catalog,
   load: (type: string, id: string) => Promise<{ name: string; params: Record<string, unknown>; updatedAt: string } | null>,
 ): Promise<ComposeResponse> {
-  const raw = (await ollamaChat(req.model, SYSTEM, userMessage(req, catalog), SCHEMA, req.current ? 0.3 : 0.7)) as Record<string, any>;
+  const raw = (await llmChat(req.provider, req.model, SYSTEM, userMessage(req, catalog), SCHEMA, req.current ? 0.3 : 0.7)) as Record<string, any>;
   const known = (type: string, id: string) => catalog[type]?.some((i) => i.id === id);
 
   const resolve = async (type: string, s: Record<string, unknown>, keepIndex: number | boolean) => {

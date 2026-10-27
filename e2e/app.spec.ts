@@ -719,6 +719,42 @@ test('démo avec invitation : prompts restants, quota atteint expliqué, pas d�
   await expect(box.getByRole('link', { name: 'Télécharger Ollama' })).toHaveCount(0);
 });
 
+test('Claude et ChatGPT dans le sélecteur de modèle, prompt envoyé au bon fournisseur', async ({ page }) => {
+  await page.route('**/api/llm/status', (r) =>
+    r.fulfill({
+      json: {
+        providers: [
+          { id: 'ollama', label: 'Ollama (local)', available: true, models: ['qwen3:8b'], defaultModel: 'qwen3:8b' },
+          { id: 'claude', label: 'Claude (Anthropic)', available: true, models: ['claude-opus-5-5', 'claude-haiku-5-5'], defaultModel: 'claude-opus-5-5' },
+          { id: 'openai', label: 'ChatGPT (OpenAI)', available: false, models: [], defaultModel: null, reason: 'noKey' },
+        ],
+      },
+    }),
+  );
+  const bodies: any[] = [];
+  let fail = false;
+  await page.route('**/api/llm/generate', (r) => {
+    const body = r.request().postDataJSON();
+    bodies.push(body);
+    if (fail) return r.fulfill({ status: 502, json: { error: 'Claude : invalid x-api-key', code: 'providerAuth' } });
+    return r.fulfill({ json: { name: 'Héliodore', params: body.current.params } });
+  });
+  await open(page, { mockLlm: false });
+  const groups = await page.$$eval('#model optgroup', (gs) => gs.map((g) => (g as HTMLOptGroupElement).label));
+  // ChatGPT sans clé n'est pas proposé ; Claude est signalé payant.
+  expect(groups).toEqual(['Ollama (local)', 'Claude (Anthropic) · payant']);
+  await page.selectOption('#model', 'claude:claude-haiku-5-5');
+  await page.fill('#prompt', 'une planète dorée');
+  await page.click('#edit');
+  await expect(page.locator('#history li').first()).toContainText('Héliodore');
+  expect(bodies[0]).toMatchObject({ provider: 'claude', model: 'claude-haiku-5-5' });
+
+  fail = true;
+  await page.fill('#prompt', 'encore plus doré');
+  await page.click('#edit');
+  await expect(page.locator('#history li.err')).toContainText('Clé d’API refusée (Claude : invalid x-api-key)');
+});
+
 test('lunes : ajout une à une, ouverture par clic, retour à la planète, enregistrement, GLB', async ({ page }) => {
   const errors = collectErrors(page);
   const saved: string[] = [];

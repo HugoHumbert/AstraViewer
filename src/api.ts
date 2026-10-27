@@ -2,7 +2,7 @@ import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse
 import { t, type MessageKey } from './i18n/index.ts';
 
 /** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
-const ERROR_CODES = ['quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden'];
+const ERROR_CODES = ['quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused'];
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -12,7 +12,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
   if (!res.ok) {
-    const message = data.code && ERROR_CODES.includes(data.code) ? t(`error.${data.code}` as MessageKey) : (data.error ?? `Erreur ${res.status}`);
+    const message = data.code && ERROR_CODES.includes(data.code) ? t(`error.${data.code}` as MessageKey, { detail: data.error ?? '' }) : (data.error ?? `Erreur ${res.status}`);
     throw Object.assign(new Error(message), { status: res.status, code: data.code });
   }
   return data as T;

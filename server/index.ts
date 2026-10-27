@@ -1,3 +1,5 @@
+// En premier : les autres modules lisent leurs réglages (`process.env`) dès leur chargement.
+import './env.ts';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp, ROOT } from './app.ts';
