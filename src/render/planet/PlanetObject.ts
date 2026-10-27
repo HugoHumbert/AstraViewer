@@ -122,7 +122,7 @@ export class PlanetObject extends THREE.Group {
       m.object.dispose();
     }
     moons.forEach((moon, i) => {
-      const { radius, position } = moonPlacement(moon);
+      const { radius, position } = moonPlacement(moon, p.radiusKm);
       let entry = this.moons[i];
       if (!entry) {
         entry = { object: new PlanetObject(this.renderer), key: '', radius };
@@ -132,7 +132,8 @@ export class PlanetObject extends THREE.Group {
       entry.radius = radius;
       // Résolution selon la taille de la lune par rapport à la planète (au moins 256 px).
       const w = Math.min(width, Math.max(256, 2 ** Math.ceil(Math.log2(width * radius * 2))));
-      const key = JSON.stringify(moon.params) + w;
+      // Le rayon (en km) ne change pas les textures : il n'entre pas dans la clé.
+      const key = JSON.stringify({ ...moon.params, radiusKm: 0 }) + w;
       if (key !== entry.key) {
         entry.object.update(moon.params, w);
         entry.key = key;

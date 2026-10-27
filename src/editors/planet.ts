@@ -66,7 +66,7 @@ export class PlanetEditor implements Editor {
   /** Des lunes viennent d'apparaître : on recule la caméra, si besoin, pour qu'elles tiennent dans l'image. */
   private frameMoons() {
     const far = this.params!.moons.reduce((m, x) => {
-      const { radius, position } = moonPlacement(x);
+      const { radius, position } = moonPlacement(x, this.params!.radiusKm);
       return Math.max(m, Math.hypot(...position) + radius);
     }, 0);
     const { camera, controls } = this.ctx.viewer;

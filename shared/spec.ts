@@ -31,7 +31,7 @@ export interface ObjectSpec {
    * Donnée structurée hors curseurs (ex. la composition d'une vue) : rangée sous `key`,
    * validée par `sanitize`, ignorée par les contrôles et le schéma générique.
    */
-  extra?: { key: string; default: () => unknown; sanitize: (v: unknown) => unknown };
+  extra?: { key: string; default: () => unknown; sanitize: (v: unknown, src: Record<string, unknown>) => unknown };
   /** Conversion d'une fiche d'une version antérieure (avant validation). */
   migrate?: (input: Record<string, unknown>) => Record<string, unknown>;
   /** Contraintes entre champs à faire respecter après un tirage aléatoire. */
@@ -84,7 +84,7 @@ export function sanitize(spec: ObjectSpec, input: unknown): Params {
     const gs = (src[g.key] && typeof src[g.key] === 'object' ? src[g.key] : {}) as Record<string, unknown>;
     p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, coerce(f, gs[f.key])]));
   }
-  if (spec.extra) p[spec.extra.key] = spec.extra.sanitize(src[spec.extra.key]) as Value;
+  if (spec.extra) p[spec.extra.key] = spec.extra.sanitize(src[spec.extra.key], src) as Value;
   return p;
 }
 

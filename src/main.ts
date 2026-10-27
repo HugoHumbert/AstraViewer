@@ -84,6 +84,8 @@ interface State {
   name: string;
   params: Params;
   dirty: boolean;
+  /** Tout juste tiré au hasard (dé), sans retouche depuis : un nouveau tirage ne demande pas confirmation. */
+  rolled?: boolean;
   history: HistoryEntry[];
 }
 const states: Record<string, State> = Object.fromEntries(
@@ -158,6 +160,8 @@ for (const e of Object.values(editors)) {
 
 function markDirty(on = true) {
   state().dirty = on;
+  // Toute modification (curseur, prompt, nom, chargement) fait de l'objet tiré un objet à soi.
+  state().rolled = false;
   dirtyMark.classList.toggle('on', on);
 }
 
@@ -635,16 +639,20 @@ $('#edit').addEventListener('click', runPrompt);
 
 // Dé : nouvel objet tiré au hasard (valeurs plausibles), non enregistré.
 $('#randomize').addEventListener('click', () => {
+  // Un objet tout juste tiré et pas retouché peut être remplacé sans confirmation.
+  const rolled = !!state().rolled;
   if (editor.type === 'planet' && moonEdit) {
-    if (state().dirty && !confirm(t('confirm.discard'))) return;
+    if (state().dirty && !rolled && !confirm(t('confirm.discard'))) return;
     setObject(null, state().name, randomize(editor.spec, Math.random), true);
+    state().rolled = true;
     return;
   }
-  if (editor.type === 'view' || !confirmDiscard()) return;
+  if (editor.type === 'view' || (!rolled && !confirmDiscard())) return;
   // Nouvel objet (non enregistré) : il ne remplace pas l'objet de la bibliothèque d'où l'on vient.
   state().history = [];
   renderHistory();
   setObject(null, editor.texts.newName, randomize(editor.spec, Math.random), true);
+  state().rolled = true;
 });
 
 // ---------------------------------------------------------------- scène d'une vue

@@ -694,6 +694,15 @@ test('lunes : ajout une à une, ouverture par clic, retour à la planète, enreg
   await expect(section.locator('.moon-card')).toHaveCount(2);
   await expect(section.locator('summary')).toHaveText('Lunes (2/5)');
   await expect(section.locator('.moon-card').first().locator('input[type=range]')).toHaveCount(4);
+  // Le rayon de la planète change la taille de la lune à côté d'elle.
+  const ratio = () => page.evaluate(() => window.astra.planet.moonParts[0].radius);
+  const before = await ratio();
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.radiusKm *= 2;
+    window.astra.setParams(p);
+  });
+  await expect.poll(ratio).toBeCloseTo(before / 2, 3);
   // La caméra a reculé pour montrer les lunes.
   expect(await page.evaluate(() => window.astra.viewer.camera.position.length())).toBeGreaterThan(6);
   await page.waitForTimeout(600);
@@ -741,4 +750,29 @@ test('lunes : ajout une à une, ouverture par clic, retour à la planète, enreg
   expect(json).toContain('"lune_1"');
   expect(json).toContain('"lune_2"');
   expect(errors).toEqual([]);
+});
+
+test('dé : pas d’avertissement entre deux tirages, seulement après une retouche', async ({ page }) => {
+  let dialogs = 0;
+  page.on('dialog', (d) => {
+    dialogs++;
+    d.dismiss();
+  });
+  await open(page);
+  const seed = () => page.evaluate(() => window.astra.state.params.seed);
+  await page.click('#randomize');
+  const first = await seed();
+  await page.click('#randomize');
+  await page.click('#randomize');
+  expect(dialogs).toBe(0);
+  expect(await seed()).not.toBe(first);
+  // Une retouche (curseur) : le tirage suivant demande confirmation (refusée ici : rien ne change).
+  await page.click('.tabs button[data-tab="manual"]');
+  const range = page.locator('.controls details').first().locator('input[type=range]').nth(1);
+  await range.fill('20000');
+  await range.dispatchEvent('change');
+  const kept = await seed();
+  await page.click('#randomize');
+  expect(dialogs).toBe(1);
+  expect(await seed()).toBe(kept);
 });

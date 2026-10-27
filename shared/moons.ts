@@ -2,12 +2,11 @@ import type { PlanetParams } from './planet.ts';
 
 /**
  * Une lune d'une planète : une planète complète (`params`) et sa place autour d'elle.
- * Distances et tailles en rayons de la planète (planète = 1).
+ * Sa taille vient des vrais rayons (`params.radiusKm` / rayon de la planète) : agrandir la
+ * planète rapetisse ses lunes à l'écran. Distances en rayons de la planète (planète = 1).
  */
 export interface Moon {
   name: string;
-  /** Diamètre de la lune / diamètre de la planète (la Lune pour la Terre : 0,27). */
-  size: number;
   /** Distance au centre de la planète, en rayons de la planète (rapprochée pour le cadrage). */
   distance: number;
   /** Position sur l'orbite, en degrés (0 = à droite de la planète vue de face, 90 = derrière). */
@@ -21,7 +20,6 @@ export const MAX_MOONS = 5;
 
 /** Curseurs d'une lune (libellés traduits par `moon.field.<clé>`). */
 export const MOON_FIELDS = [
-  { key: 'size', min: 0.02, max: 0.6, step: 0.01 },
   { key: 'distance', min: 1.3, max: 15, step: 0.05 },
   { key: 'orbit', min: -180, max: 180, step: 1 },
   { key: 'spin', min: -180, max: 180, step: 1 },
@@ -49,7 +47,7 @@ export function moonParams(base: PlanetParams, style: MoonStyle, seed: number, r
   const p = structuredClone(base);
   p.kind = 'terrestrial';
   p.seed = seed;
-  p.radiusKm = Math.max(200, Math.round(radiusKm / 100) * 100);
+  p.radiusKm = Math.max(200, Math.round(radiusKm / 10) * 10);
   p.ocean.level = 0;
   p.clouds.coverage = 0;
   p.atmosphere.enabled = false;
@@ -89,6 +87,14 @@ export function moonParams(base: PlanetParams, style: MoonStyle, seed: number, r
   return p;
 }
 
+/** Rapport des rayons lune / planète (au plus 1 : une lune n'est pas plus grosse que sa planète à l'écran). */
+export function moonRatio(moon: Moon, planetRadiusKm: number): number {
+  return Math.min(1, moon.params.radiusKm / Math.max(1, planetRadiusKm));
+}
+
+/** Rayon d'une lune en km pour un rapport de diamètres donné (arrondi à 10 km). */
+const radiusFor = (planetRadiusKm: number, ratio: number) => Math.max(200, Math.round((planetRadiusKm * ratio) / 10) * 10);
+
 /** Bord extérieur des anneaux (ou de la planète), en rayons de la planète. */
 const ringEdge = (p: PlanetParams) => (p.rings.enabled ? Math.max(p.rings.outer, p.rings.inner + 0.05) : 1);
 
@@ -101,22 +107,26 @@ const ORBITS = [25, 155, 50, 130, 5];
  */
 export function newMoon(planet: PlanetParams, base: PlanetParams, name: string, seed: number): Moon {
   const existing = planet.moons;
-  const size = existing.length ? Math.max(0.06, existing[existing.length - 1].size * 0.7) : 0.27;
-  const outer = existing.reduce((m, x) => Math.max(m, x.distance + x.size / 2), ringEdge(planet));
-  const distance = Math.min(15, existing.length ? outer * 1.25 + size / 2 + 0.2 : Math.max(3, outer + size / 2 + 0.6));
+  const R = planet.radiusKm;
+  // La première a la proportion de la Lune pour la Terre (0,27) ; les suivantes sont plus petites.
+  const ratio = existing.length ? Math.max(0.03, moonRatio(existing[existing.length - 1], R) * 0.7) : 0.27;
+  const outer = existing.reduce((m, x) => Math.max(m, x.distance + moonRatio(x, R)), ringEdge(planet));
+  const distance = Math.min(15, existing.length ? outer * 1.25 + ratio + 0.2 : Math.max(3, outer + ratio + 0.6));
   return {
     name,
-    size,
     distance: +distance.toFixed(2),
     orbit: ORBITS[existing.length % ORBITS.length],
     spin: 0,
-    params: moonParams(base, 'barren', seed, planet.radiusKm * size),
+    params: moonParams(base, 'barren', seed, radiusFor(R, ratio)),
   };
 }
 
-/** Rayon et position d'une lune dans le repère de l'équateur de la planète (y = axe de rotation). */
-export function moonPlacement(m: Moon): { radius: number; position: [number, number, number] } {
-  const radius = m.size / 2;
+/**
+ * Rayon (planète = 1) et position d'une lune dans le repère de l'équateur de la planète
+ * (y = axe de rotation).
+ */
+export function moonPlacement(m: Moon, planetRadiusKm: number): { radius: number; position: [number, number, number] } {
+  const radius = moonRatio(m, planetRadiusKm);
   // Jamais dans la planète, quelle que soit la distance demandée.
   const d = Math.max(m.distance, 1 + radius + 0.02);
   const a = (m.orbit * Math.PI) / 180;
@@ -130,17 +140,18 @@ const num = (v: unknown, lo: number, hi: number, fallback: number) =>
  * Validation de la liste des lunes. Les paramètres de chaque lune sont validés par la
  * spécification des planètes (`sanitizePlanet`) ; une lune n'a pas de lunes.
  */
-export function sanitizeMoons(input: unknown, sanitizePlanet: (v: unknown) => PlanetParams): Moon[] {
+export function sanitizeMoons(input: unknown, sanitizePlanet: (v: unknown) => PlanetParams, planetRadiusKm = 6371): Moon[] {
   if (!Array.isArray(input)) return [];
   const field = (k: (typeof MOON_FIELDS)[number]['key']) => MOON_FIELDS.find((f) => f.key === k)!;
   return input.slice(0, MAX_MOONS).map((raw, i) => {
     const m = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const src = (m.params && typeof m.params === 'object' ? m.params : {}) as Record<string, unknown>;
-    const params = sanitizePlanet({ ...src, moons: [] });
+    // Ancien champ « size » (rapport des diamètres) : converti en rayon de la lune.
+    const fromSize = typeof m.size === 'number' && Number.isFinite(m.size) ? { radiusKm: radiusFor(planetRadiusKm, m.size) } : {};
+    const params = sanitizePlanet({ ...src, ...fromSize, moons: [] });
     const f = (k: (typeof MOON_FIELDS)[number]['key'], d: number) => num(m[k], field(k).min, field(k).max, d);
     return {
       name: typeof m.name === 'string' && m.name.trim() ? m.name.trim().slice(0, 80) : `${i + 1}`,
-      size: f('size', 0.27),
       distance: f('distance', 3),
       orbit: f('orbit', 25),
       spin: f('spin', 0),
@@ -162,15 +173,14 @@ export function migrateMoonGroup(old: Record<string, unknown>, planet: { seed: n
   let distance = Number(old.distance) || 3.5;
   for (let i = 0; i < count; i++) {
     const s = i === 0 ? size : size * (1 - (Number(old.variety) || 0.5) * (0.35 + 0.5 * rand()));
-    if (i > 0) distance = Math.max(distance * (1.2 + 0.2 * rand()), out[i - 1].distance + out[i - 1].size / 2 + s / 2 + 0.2);
+    if (i > 0) distance = Math.max(distance * (1.2 + 0.2 * rand()), out[i - 1].distance + moonRatio(out[i - 1], planet.radiusKm) + s + 0.2);
     const style = old.style === 'mixed' || !styles.includes(old.style as MoonStyle) ? styles[Math.floor(rand() * 4)] : (old.style as MoonStyle);
     out.push({
       name: `${i + 1}`,
-      size: +s.toFixed(3),
       distance: +Math.min(15, distance).toFixed(2),
       orbit: ORBITS[i],
       spin: 0,
-      params: moonParams(base, style, Math.floor(rand() * 100000), planet.radiusKm * s),
+      params: moonParams(base, style, Math.floor(rand() * 100000), radiusFor(planet.radiusKm, s)),
     });
   }
   return out;

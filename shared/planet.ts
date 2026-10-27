@@ -209,5 +209,6 @@ export interface PlanetParams {
 planetSpec.extra = {
   key: 'moons',
   default: () => [],
-  sanitize: (v) => sanitizeMoons(v, (params) => sanitize(planetSpec, params) as unknown as PlanetParams),
+  sanitize: (v, src) =>
+    sanitizeMoons(v, (params) => sanitize(planetSpec, params) as unknown as PlanetParams, typeof src.radiusKm === 'number' ? src.radiusKm : 6371),
 };

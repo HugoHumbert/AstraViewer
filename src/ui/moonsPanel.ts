@@ -49,6 +49,13 @@ export function moonsSection(panel: () => ControlsPanel, actions: MoonsActions) 
         change(params, 'commit', true);
       });
       card.append(head);
+      // Rayon réel de la lune : sa taille à l'écran en découle (rapport à celui de la planète).
+      card.append(
+        rangeRow(t('moon.field.radius'), t('moon.doc.radius'), { min: 200, max: Math.max(200, p.radiusKm), step: 10 }, moon.params.radiusKm, (v, kind) => {
+          moon.params.radiusKm = v;
+          change(params, kind);
+        }),
+      );
       for (const f of MOON_FIELDS) {
         card.append(
           rangeRow(t(`moon.field.${f.key}` as MessageKey), t(`moon.doc.${f.key}` as MessageKey), f, moon[f.key], (v, kind) => {

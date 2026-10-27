@@ -96,8 +96,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
   **Lunes** (`shared/moons.ts`, logique pure testée) : `params.moons` est une **liste** (donnée `extra` de la
-  spécification, hors curseurs et hors schéma de l'IA) de `{ name, size, distance, orbit, spin, params }` ; `params` est
-  une fiche de planète validée par la même spécification (une lune n'a pas de lunes). `newMoon` : désert gris-beige
+  spécification, hors curseurs et hors schéma de l'IA) de `{ name, distance, orbit, spin, params }` ; `params` est
+  une fiche de planète validée par la même spécification (une lune n'a pas de lunes). **Taille à l'écran = vrais
+  rayons** (`moonRatio` = rayon de la lune / rayon de la planète, au plus 1) : agrandir la planète rapetisse ses
+  lunes (demande d'Hugo) ; le curseur « Rayon (km) » d'une lune est le `radiusKm` de sa fiche, hors clé de cache des
+  textures. Ancien champ `size` (rapport des diamètres = rapport des rayons) converti. `newMoon` : désert gris-beige
   criblé de cratères, taille lunaire, au-delà des anneaux et des autres lunes, côtés alternés. `moonPlacement` :
   orbite sur le plan de l'équateur (0° = à droite, 90° = derrière), jamais dans la planète. Ancien format (groupe de
   curseurs, éphémère) converti par `migrateMoonGroup`. Rendu : une `PlanetObject` par lune, enfant du groupe
@@ -240,7 +243,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `ObjectSpec.migrate` convertit une fiche ancienne avant validation (planète < v5 : tempêtes gazeuses) ;
   `ObjectSpec.constrain` fait respecter les contraintes entre champs après un tirage aléatoire.
 - Le dé crée un **nouvel** objet (id nul, nom par défaut) après confirmation : il ne doit jamais écraser l'objet
-  de la bibliothèque d'où l'on vient.
+  de la bibliothèque d'où l'on vient. Pas de confirmation entre deux tirages (`State.rolled`, remis à faux par
+  `markDirty` à toute retouche : curseur, prompt, nom, chargement).
 - `-x ** 2` est une erreur de syntaxe JavaScript que TypeScript 7 ne signale pas : écrire `-(x ** 2)`.
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 
