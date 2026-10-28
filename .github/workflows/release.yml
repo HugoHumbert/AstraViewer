@@ -29,9 +29,21 @@ jobs:
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, mais package.json dit $v"; exit 1; }
       - run: npx tsc --noEmit
       - run: npm test
-      - name: Installeur et publication
+      # Version créée d'abord en brouillon, complétée par electron-builder, puis publiée : sinon ses envois
+      # simultanés tentaient chacun de la créer (erreur 422), et une version à moitié envoyée était visible.
+      # Jeton limité au dépôt public AstraViewer-releases (Contents : lecture et écriture) ; le jeton
+      # automatique de ce dépôt-ci ne peut pas écrire dans un autre dépôt.
+      - name: Brouillon de la version
+        run: gh release create "$GITHUB_REF_NAME" --repo HugoHumbert/AstraViewer-releases --draft --title "${GITHUB_REF_NAME#v}" --notes "AstraViewer ${GITHUB_REF_NAME#v}"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      - name: Installeur et envoi
         run: npm run release
         env:
-          # Jeton limité au dépôt public AstraViewer-releases (Contents : lecture et écriture) ; le
-          # jeton automatique de ce dépôt-ci ne peut pas écrire dans un autre dépôt.
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      - name: Publication
+        run: gh release edit "$GITHUB_REF_NAME" --repo HugoHumbert/AstraViewer-releases --draft=false --latest
+        shell: bash
+        env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}

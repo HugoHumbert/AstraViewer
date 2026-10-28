@@ -333,7 +333,9 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   `latest.yml` lu par les mises à jour ; aucun jeton dans l'application). Secret `RELEASES_TOKEN` du dépôt privé : jeton
   « fine-grained » limité à ce dépôt public, Contents en lecture et écriture.
 - Publication : `.github/workflows/release.yml` sur un tag `v*` (machine Windows de GitHub : `npm ci`, tag = version
-  de `package.json`, TypeScript, unitaires, `npm run release` avec `GITHUB_TOKEN`). Version : `npm version minor`
+  de `package.json`, TypeScript, unitaires, `npm run release` avec `RELEASES_TOKEN` ; ce dépôt-ci n'est que lu). La version est
+  créée en **brouillon** avant electron-builder et publiée après : ses envois simultanés tentaient chacun de la créer
+  (422 « Published releases must have a valid tag », v0.1.0 restée sans installeur ni `latest.yml`). Version : `npm version minor`
   puis `git push --follow-tags`.
 - **Piège** : le terminal de VS Code (lui-même Electron) définit `ELECTRON_RUN_AS_NODE=1` ; Electron démarre alors
   comme Node. `build-app.ts run` et le test le retirent.

@@ -104,7 +104,8 @@ if (mode === 'prepare') {
       },
       // Versions publiées dans un dépôt public à part : le code reste privé, mais chacun peut télécharger
       // l'installeur et l'application installée peut vérifier ses mises à jour sans jeton.
-      publish: { provider: 'github', owner: 'HugoHumbert', repo: 'AstraViewer-releases', releaseType: 'release' },
+      // Brouillon créé puis publié par le workflow de publication (voir .github/workflows/release.yml).
+      publish: { provider: 'github', owner: 'HugoHumbert', repo: 'AstraViewer-releases', releaseType: 'draft' },
     },
   });
   console.log(`\nrelease/ : AstraViewer ${pkg.version} (Electron ${electronVersion})`);
