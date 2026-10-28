@@ -299,10 +299,17 @@ CommonJS (`import.meta.url` / `dirname` remplacés) → application exécutable 
 fichiers de `dist/` + icône + `manifest.json` en assets) → copie de node.exe, `rcedit` (icône, nom) **avant**
 `postject` (bloc `NODE_SEA_BLOB`) → champ Subsystem de l'en-tête PE mis à 2 (pas de console). ≈ 98 Mo.
 `server/desktop.ts` : données dans `Documents/AstraViewer` (`ASTRA_HOME` ; fixe `ASTRA_LIBRARY`, `ASTRA_KEYS_FILE`,
-`ASTRA_ENV_FILE` avant de charger le serveur), interface extraite une fois par version dans
-`%LOCALAPPDATA%/AstraViewer/app-<version>` (`ASTRA_DIST`), journal `astraviewer.log` au même endroit, une seule instance
-(ports 5180-5189, une instance qui répond à `/api/session` → on rouvre la page et on s'arrête), écoute sur 127.0.0.1
-seulement, `ASTRA_NO_BROWSER` pour les essais. Icône de notification (`server/tray.ts`) : script PowerShell
+`ASTRA_ENV_FILE` avant de charger le serveur), interface extraite **une fois par contenu** dans
+`%LOCALAPPDATA%/AstraViewer/app-<version>-<empreinte>` (`ASTRA_DIST` ; empreinte des fichiers embarqués calculée par
+`build-exe`, `__ASTRA_CONTENT__` ; les anciens dossiers sont supprimés au démarrage). Avant, par version seulement :
+une recompilation servait encore l'interface du premier lancement (ancien favicon, pas de réglage du dossier :
+signalé par Hugo). Journal `astraviewer.log` au même endroit (à la suite, repris au-delà de 1 Mo). Une seule
+instance (ports 5180-5189) : `GET /__astra/desktop` donne la compilation ; même compilation → on rouvre la page et on
+s'arrête ; autre compilation → `POST /__astra/desktop/quit` (en-tête `x-astra-desktop` exigé, contre les pages
+d'autres sites) puis on prend le relais ; version d'avant ces routes → on rouvre sa page (à quitter à la main).
+Écoute sur 127.0.0.1 seulement, `ASTRA_NO_BROWSER` pour les essais, `ASTRA_EXE` pour construire ailleurs que
+`release/` (le fichier est verrouillé tant que l'exécutable tourne). Essai complet isolé : `ASTRA_HOME`,
+`LOCALAPPDATA` et `PORT` vers des dossiers et un port d'essai. Icône de notification (`server/tray.ts`) : script PowerShell
 (WinForms `NotifyIcon`, encodé en UTF-16 base64) qui écrit `ready` / `open` / `quit` et se ferme si le serveur
 disparaît ; textes `tray.*` de toutes les langues dans le script, qui prend la **langue d'affichage** de Windows
 (`CurrentUICulture`, celle que suit le navigateur ; le format régional peut différer), anglais à défaut. **PowerShell prend les apostrophes typographiques (’) pour des

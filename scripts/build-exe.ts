@@ -7,8 +7,9 @@
  * 4. icône et nom (rcedit), sous-système « fenêtré » : pas de console noire au lancement.
  */
 import { execFileSync, execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { build } from 'esbuild';
 import { inject } from 'postject';
 import { rcedit } from 'rcedit';
@@ -16,13 +17,25 @@ import { rcedit } from 'rcedit';
 const ROOT = join(import.meta.dirname, '..');
 const OUT = join(ROOT, 'build', 'exe');
 const RELEASE = join(ROOT, 'release');
-const EXE = join(RELEASE, 'AstraViewer.exe');
+// `ASTRA_EXE` : construire ailleurs (essais pendant que l'exécutable habituel tourne).
+const EXE = process.env.ASTRA_EXE ?? join(RELEASE, 'AstraViewer.exe');
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
 
 if (process.platform !== 'win32') throw new Error('Construction prévue pour Windows (exécutable .exe)');
 
 console.log('1/5 Interface');
 execSync('npx vite build', { cwd: ROOT, stdio: 'inherit' });
+
+// Fichiers embarqués et leur empreinte : l'exécutable réextrait son interface dès qu'elle change,
+// même à numéro de version égal (avant, une recompilation gardait l'interface du premier lancement).
+const files = (dir: string): string[] =>
+  readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
+const assets: Record<string, string> = {};
+for (const f of files(join(ROOT, 'dist'))) assets[relative(ROOT, f).replaceAll('\\', '/')] = f;
+assets['icon.ico'] = join(ROOT, 'build', 'icon.ico');
+const hash = createHash('sha256');
+for (const rel of Object.keys(assets).sort()) hash.update(rel).update(readFileSync(assets[rel]));
+const contentId = hash.digest('hex').slice(0, 12);
 
 console.log('2/5 Serveur');
 rmSync(OUT, { recursive: true, force: true });
@@ -35,17 +48,12 @@ await build({
   format: 'cjs',
   target: 'node24',
   // Une application SEA est un script CommonJS : `import.meta` n'y existe pas.
-  define: { 'import.meta.url': '__astraUrl', 'import.meta.dirname': '__dirname', __ASTRA_VERSION__: JSON.stringify(version) },
+  define: { 'import.meta.url': '__astraUrl', 'import.meta.dirname': '__dirname', __ASTRA_VERSION__: JSON.stringify(version), __ASTRA_CONTENT__: JSON.stringify(contentId) },
   banner: { js: "const __astraUrl = require('node:url').pathToFileURL(__filename).href;" },
   logLevel: 'warning',
 });
 
 console.log('3/5 Fichiers embarqués');
-const files = (dir: string): string[] =>
-  readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
-const assets: Record<string, string> = {};
-for (const f of files(join(ROOT, 'dist'))) assets[relative(ROOT, f).replaceAll('\\', '/')] = f;
-assets['icon.ico'] = join(ROOT, 'build', 'icon.ico');
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(Object.keys(assets)));
 assets['manifest.json'] = join(OUT, 'manifest.json');
 writeFileSync(
@@ -55,7 +63,7 @@ writeFileSync(
 execFileSync(process.execPath, ['--experimental-sea-config', join(OUT, 'sea-config.json')], { stdio: 'inherit' });
 
 console.log('4/5 Exécutable');
-mkdirSync(RELEASE, { recursive: true });
+mkdirSync(dirname(EXE), { recursive: true });
 rmSync(EXE, { force: true });
 copyFileSync(process.execPath, EXE);
 // Icône et nom d'abord (rcedit réécrit les ressources), puis le bloc de l'application.
@@ -75,4 +83,4 @@ if (exe.readUInt32LE(pe) !== 0x4550) throw new Error('En-tête PE introuvable');
 exe.writeUInt16LE(2, pe + 24 + 68);
 writeFileSync(EXE, exe);
 
-console.log(`\n${relative(ROOT, EXE)} : ${(statSync(EXE).size / 1e6).toFixed(0)} Mo (version ${version})`);
+console.log(`\n${relative(ROOT, EXE)} : ${(statSync(EXE).size / 1e6).toFixed(0)} Mo (version ${version}, contenu ${contentId})`);
