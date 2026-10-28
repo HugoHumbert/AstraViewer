@@ -380,7 +380,7 @@ async function refreshLibrary() {
       if (states[type].id === entry.id) states[type].id = null;
       refreshLibrary();
       refreshCatalog();
-      if (type === 'skybox') refreshBackgrounds();
+      libraryChanged(type, entry.id, null);
     });
     li.append(img, name, del);
     li.addEventListener('click', async () => {
@@ -430,7 +430,7 @@ async function save(): Promise<boolean> {
     toast(t('library.saved', { name }));
     refreshLibrary();
     refreshCatalog();
-    if (type === 'skybox') refreshBackgrounds();
+    libraryChanged(type, id, s.params);
     return true;
   } catch (e) {
     toast(t('library.saveFailed', { error: (e as Error).message }), true);
@@ -489,6 +489,26 @@ async function applyBackground(id: string) {
   }
 }
 backgroundSelect.addEventListener('change', () => applyBackground(backgroundSelect.value));
+
+/**
+ * Un objet de la bibliothèque vient d'être enregistré (`params`) ou supprimé (`null`) : on le répercute
+ * partout où il sert. Le fond des autres onglets est une copie lue au moment du choix : sans cela, il restait
+ * l'ancienne version de la skybox. Les vues, elles, reprennent leurs copies à l'affichage (`syncScene`).
+ */
+function libraryChanged(type: string, id: string, params: Params | null) {
+  if (type !== 'skybox') return;
+  refreshBackgrounds();
+  if (id !== (storage.get(BACKGROUND_KEY) ?? '')) return;
+  if (!params) {
+    applyBackground('');
+    return;
+  }
+  backgroundParams = structuredClone(params) as unknown as SkyboxParams;
+  if (editor.usesBackground) {
+    viewer.sky.update(backgroundParams, display.skyPanorama);
+    editor.backgroundChanged?.();
+  }
+}
 
 // ---------------------------------------------------------------- export
 
@@ -765,7 +785,9 @@ async function syncScene() {
     updated.push(it.name);
   });
   if (updated.length) {
-    setObject(states.view.id, states.view.name, next as unknown as Params, true);
+    // Reprise automatique, pas une retouche : la vue garde son état « enregistrée » (rechargée, elle
+    // reprendrait de même les originaux).
+    setObject(states.view.id, states.view.name, next as unknown as Params, states.view.dirty);
     toast(t('scene.updated', { names: updated.join(', ') }));
   } else renderScene();
 }
@@ -781,6 +803,7 @@ async function saveSceneItems(indices: number[]) {
       const saved = await api.save(type, id, { name: item.name, params: item.params });
       Object.assign(item, linkTo(saved.id, saved.updatedAt, saved.params));
       originals.set(`${type}/${saved.id}`, { params: saved.params, updatedAt: saved.updatedAt });
+      libraryChanged(type, saved.id, saved.params as Params);
     }
     setObject(states.view.id, states.view.name, next as unknown as Params, true);
     toast(t('scene.saved', { n: indices.length }));

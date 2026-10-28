@@ -250,7 +250,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
   exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.
-  Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue.
+  Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue. C'est une copie lue au choix : enregistrer
+  ou supprimer une skybox passe par `libraryChanged` (`main.ts`), qui met le fond à jour aussitôt (avant, il
+  gardait l'ancienne version, signalé par Hugo). Les vues reprennent leurs copies à l'affichage (`syncScene`) sans
+  devenir « non enregistrées » (reprise automatique, pas une retouche).
 - Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
 - Shaders : dans des branches ou boucles divergentes, lire les textures avec `textureLod(..., 0.0)` (dérivées implicites
   indéfinies → valeurs aléatoires selon le pilote). `half` est un mot réservé en GLSL.

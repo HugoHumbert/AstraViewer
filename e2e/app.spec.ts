@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { linkTo } from '../shared/link';
 
 declare global {
   interface Window {
@@ -643,6 +644,80 @@ test('vues : panneau « Dans la scène », enregistrement des objets modifiés, 
   await rows.nth(2).getByRole('button', { name: /Enregistrer/ }).click();
   await expect(rows.nth(2)).toHaveAttribute('data-status', 'linked');
   expect(Object.keys(lib).some((k) => k.startsWith('blackhole/'))).toBe(true);
+});
+
+test('skybox enregistrée : le fond des autres onglets et les vues reprennent la nouvelle version', async ({ page }) => {
+  // Bibliothèque simulée en mémoire : le test ne touche pas aux objets enregistrés.
+  const lib: Record<string, { id: string; type: string; name: string; version: number; params: any; createdAt: string; updatedAt: string }> = {};
+  let clock = 1;
+  await page.route(/\/api\/library\/(planet|star|blackhole|asteroids|skybox)(\/[^/]+)?$/, async (route) => {
+    const url = new URL(route.request().url());
+    const [, , , type, id] = url.pathname.split('/');
+    if (!id) return route.fulfill({ json: Object.values(lib).filter((e) => e.type === type).map((e) => ({ ...e, thumb: null })) });
+    const key = `${type}/${id}`;
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      lib[key] = { id, type, name: body.name, version: 1, params: body.params, createdAt: 'x', updatedAt: `t${clock++}` };
+      return route.fulfill({ json: lib[key] });
+    }
+    if (route.request().method() === 'DELETE') {
+      delete lib[key];
+      return route.fulfill({ json: { ok: true } });
+    }
+    return lib[key] ? route.fulfill({ json: lib[key] }) : route.fulfill({ status: 404, json: { error: 'Objet introuvable' } });
+  });
+  await open(page);
+  const skyDensity = () => page.evaluate(() => (window.astra.viewer.sky as any).params.stars.density);
+  const saveSky = async (density: number) => {
+    await page.evaluate((density) => {
+      const p = structuredClone(window.astra.state.params);
+      p.stars.density = density;
+      window.astra.setParams(p);
+      window.astra.state.id = 'ciel-1';
+      window.astra.state.name = 'Ciel';
+    }, density);
+    await page.click('#save');
+    await expect.poll(() => lib['skybox/ciel-1']?.params.stars.density).toBe(density);
+  };
+
+  // Une skybox enregistrée, choisie comme fond des planètes.
+  await page.click('.modes button[data-type="skybox"]');
+  await saveSky(0.6);
+  await page.click('.modes button[data-type="planet"]');
+  await expect(page.locator('#background option[value="ciel-1"]')).toHaveCount(1);
+  await page.selectOption('#background', 'ciel-1');
+  await expect.poll(skyDensity).toBe(0.6);
+
+  // Une vue qui l'utilise comme fond, enregistrée.
+  await page.click('.modes button[data-type="view"]');
+  const sky = lib['skybox/ciel-1'];
+  await page.evaluate(({ params, link }) => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.skybox = { name: 'Ciel', params, ...link };
+    window.astra.setParams(p);
+    window.astra.state.id = 'vue-1';
+    window.astra.state.dirty = false;
+  }, { params: sky.params, link: linkTo(sky.id, sky.updatedAt, sky.params) });
+
+  // Retouche de la skybox puis enregistrement : le fond des planètes change aussitôt…
+  await page.click('.modes button[data-type="skybox"]');
+  await saveSky(0.9);
+  await page.click('.modes button[data-type="planet"]');
+  await expect.poll(skyDensity).toBe(0.9);
+  // … et la vue la reprend, sans passer pour « non enregistrée » si elle ne l'était pas.
+  await page.click('.modes button[data-type="view"]');
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.skybox.params.stars.density)).toBe(0.9);
+  await expect.poll(skyDensity).toBe(0.9);
+  expect(await page.evaluate(() => window.astra.state.dirty)).toBe(false);
+
+  // Skybox supprimée : retour au fond par défaut.
+  await page.click('.modes button[data-type="skybox"]');
+  page.once('dialog', (d) => d.accept());
+  await page.hover('#library-list li[data-id="ciel-1"]'); // le bouton n'apparaît qu'au survol
+  await page.locator('#library-list li[data-id="ciel-1"] .del').click();
+  await page.click('.modes button[data-type="planet"]');
+  await expect(page.locator('#background')).toHaveValue('');
+  await expect.poll(skyDensity).toBe(0.3);
 });
 
 test('sans IA : encart explicatif, installation du modèle, bascule vers les réglages', async ({ page }) => {
