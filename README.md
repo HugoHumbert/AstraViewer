@@ -20,7 +20,7 @@ npm run dev
   (près de l'horloge) montre qu'elle tourne : clic = ouvrir, clic droit → Quitter ;
 - les créations sont rangées dans `Documents\AstraViewer` (bibliothèque, clés d'IA, `.env` facultatif) ;
 - relancer l'exécutable rouvre simplement la page ; le serveur n'est joignable que depuis cet ordinateur ;
-- journal : `%LOCALAPPDATA%\AstraViewerstraviewer.log`.
+- journal : `%LOCALAPPDATA%\AstraViewer\astraviewer.log`.
 
 L'exécutable n'est pas signé : au premier lancement, Windows (SmartScreen) affiche « Windows a protégé
 votre ordinateur » ; « Informations complémentaires » puis « Exécuter quand même ».
