@@ -10,6 +10,7 @@ import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { moonsSection } from './ui/moonsPanel.ts';
 import { choose } from './ui/dialog.ts';
 import { LibraryFolderPanel } from './ui/libraryFolder.ts';
+import { applyTheme, savedTheme, SettingsMenu } from './ui/settings.ts';
 import { newMoon } from '../shared/moons.ts';
 import { planetSpec, type PlanetParams } from '../shared/planet.ts';
 import { download, fileName } from './export/planet.ts';
@@ -31,6 +32,9 @@ import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Lo
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const mobile = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+
+// Thème avant tout affichage (pas d'éclair de l'autre thème au chargement).
+applyTheme(savedTheme());
 
 const storage = {
   get(key: string): string | null {
@@ -1004,6 +1008,11 @@ function showDemoGate() {
   $('#demo-gate-text').textContent = t(`demo.gate.${key}`);
   $('#demo-gate').hidden = false;
 }
+
+// ---------------------------------------------------------------- paramètres
+
+const settingsMenu = new SettingsMenu($<HTMLButtonElement>('#settings-btn'), $('#settings-menu'), $('#theme'), $('#updates'));
+onLocaleChange(() => settingsMenu.render());
 
 // ---------------------------------------------------------------- dossier de la bibliothèque
 

@@ -5,9 +5,11 @@
  * - le serveur (bibliothèque, IA) tourne dans l'application, joignable depuis cet ordinateur seulement ;
  * - données de l'utilisateur dans `Documents/AstraViewer` (bibliothèque déplaçable depuis l'interface, clés, `.env`) ;
  * - une seule instance : relancer l'application ramène sa fenêtre ;
- * - mises à jour depuis les versions publiées sur GitHub, installées à la fermeture.
+ * - mises à jour depuis les versions publiées sur GitHub, installées à la fermeture ou sur demande ;
+ * - pont avec la page (`preload.ts`) : thème de la fenêtre, mises à jour.
  */
-import { app, BrowserWindow, dialog, Menu, Notification, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell } from 'electron';
+import type { Theme, UpdateState } from '../shared/desktop.ts';
 import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
@@ -61,7 +63,7 @@ function createWindow(url: string) {
     backgroundColor: '#05070d',
     title: 'AstraViewer',
     icon: join(app.getAppPath(), 'icon.ico'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: join(app.getAppPath(), 'preload.cjs') },
   });
   const external = (target: string) => !target.startsWith(url);
   win.webContents.setWindowOpenHandler(({ url: target }) => {
@@ -101,19 +103,70 @@ function createWindow(url: string) {
   win.loadURL(url);
 }
 
-/** Mises à jour : téléchargées en arrière-plan, installées à la fermeture. */
-async function checkUpdates() {
-  if (!app.isPackaged || process.env.ASTRA_NO_UPDATE) return;
+// ---------------------------------------------------------------- mises à jour
+
+/**
+ * Mises à jour depuis les versions GitHub : recherche au démarrage et sur demande (Paramètres),
+ * téléchargement en arrière-plan, installation à la fermeture ou tout de suite (« Redémarrer et
+ * installer »). L'état est envoyé à la page à chaque changement.
+ */
+let update: UpdateState = { status: 'idle' };
+type Updater = import('electron-updater').AppUpdater;
+let updater: Updater | null = null;
+// Première ligne seulement : une erreur contient toute la réponse de GitHub (en-têtes compris).
+const firstLine = (m: unknown) => String(m instanceof Error ? m.message : m).split('\n')[0];
+
+/** Échec de la recherche. 404 : aucune version publiée sur GitHub (pas encore de version plus récente). */
+function updateFailed(e: unknown) {
+  const error = firstLine(e);
+  setUpdate(/^(HttpError: )?404\b/.test(error.trim()) ? { status: 'none' } : { status: 'error', error });
+}
+
+function setUpdate(next: UpdateState) {
+  update = next;
+  win?.webContents.send('update:state', update);
+}
+
+async function getUpdater(): Promise<Updater | null> {
+  // Hors application installée (`npm run app`, essais) : pas de mise à jour.
+  if (!app.isPackaged || process.env.ASTRA_NO_UPDATE) return null;
+  if (updater) return updater;
   const { autoUpdater } = (await import('electron-updater')).default;
-  // Première ligne seulement : une erreur contient toute la réponse de GitHub (en-têtes compris).
-  const first = (m: unknown) => String(m instanceof Error ? m.message : m).split('\n')[0];
-  autoUpdater.logger = { info: (m) => console.log(first(m)), warn: (m) => console.log(first(m)), error: (m) => console.error(first(m)), debug: () => {} };
+  const log = (m: unknown) => console.log(firstLine(m));
+  autoUpdater.logger = { info: log, warn: log, error: (m) => console.error(firstLine(m)), debug: () => {} };
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => setUpdate({ status: 'checking' }));
+  autoUpdater.on('update-not-available', () => setUpdate({ status: 'none' }));
+  autoUpdater.on('update-available', (info) => setUpdate({ status: 'downloading', version: info.version, percent: 0 }));
+  autoUpdater.on('download-progress', (p) => setUpdate({ ...update, status: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('error', (e) => updateFailed(e));
   autoUpdater.on('update-downloaded', (info) => {
+    setUpdate({ status: 'ready', version: info.version });
     new Notification({ title: 'AstraViewer', body: texts()['app.updateReady'].replace('{version}', info.version) }).show();
   });
-  autoUpdater.checkForUpdates().catch((e: Error) => console.error(`Mise à jour impossible à vérifier : ${e.message}`));
+  return (updater = autoUpdater);
 }
+
+async function checkUpdates(): Promise<UpdateState> {
+  const u = await getUpdater();
+  if (!u) return (update = { status: 'unavailable' });
+  if (update.status === 'checking' || update.status === 'downloading' || update.status === 'ready') return update;
+  setUpdate({ status: 'checking' });
+  await u.checkForUpdates().catch(updateFailed);
+  return update;
+}
+
+ipcMain.handle('app:version', () => app.getVersion());
+// Thème de l'interface : aussi celui du cadre de la fenêtre et des boîtes de dialogue.
+ipcMain.handle('app:theme', (_e, theme: Theme) => {
+  if (theme === 'dark' || theme === 'light' || theme === 'system') nativeTheme.themeSource = theme;
+});
+ipcMain.handle('update:state', async () => ((await getUpdater()) ? update : { status: 'unavailable' }));
+ipcMain.handle('update:check', () => checkUpdates());
+ipcMain.handle('update:install', async () => {
+  // Ferme la fenêtre (avec la question si des modifications ne sont pas enregistrées), puis installe.
+  if (update.status === 'ready') (await getUpdater())?.quitAndInstall();
+});
 
 async function main() {
   if (app.isPackaged) redirectLogs();
@@ -165,7 +218,7 @@ async function main() {
     server.close();
     app.quit();
   });
-  checkUpdates();
+  checkUpdates().catch((e: Error) => console.error(`Mise à jour impossible à vérifier : ${e.message}`));
 }
 
 main().catch((e) => {

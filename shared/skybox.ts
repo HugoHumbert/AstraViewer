@@ -12,7 +12,7 @@ export const skyboxSpec: ObjectSpec = {
     {
       key: 'stars', label: 'Étoiles',
       fields: [
-        { type: 'number', key: 'density', label: 'Densité', min: 0, max: 1, step: 0.01, default: 0.15, doc: 'Number of stars; 0.1-0.2 typical, 0.5 rich, 1 = very crowded (galactic core)' },
+        { type: 'number', key: 'density', label: 'Densité', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Number of stars; 0.2-0.35 typical, 0.5 rich, 1 = very crowded (galactic core)' },
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Overall star brightness' },
         { type: 'number', key: 'size', label: 'Taille', min: 0.5, max: 3, step: 0.01, default: 1, doc: 'Apparent size of stars (1 = pin-sharp)' },
         { type: 'number', key: 'colors', label: 'Variété de couleurs', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Color variety from red-orange to blue-white stars; 0 = all white' },

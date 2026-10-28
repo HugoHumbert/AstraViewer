@@ -135,6 +135,7 @@ test('la langue suit le système et peut être changée', async ({ browser }) =>
   await expect(page.locator('#name')).toHaveValue('New planet');
   await page.click('.tabs button[data-tab="manual"]');
   await expect(page.locator('.controls summary').nth(1)).toHaveText('Terrain');
+  await page.click('#settings-btn'); // langue et qualité sont dans le menu Paramètres
   await page.selectOption('#language', 'fr');
   await expect(page.locator('#save')).toHaveText('Enregistrer');
   await expect(page.locator('#name')).toHaveValue('Nouvelle planète');
@@ -275,6 +276,7 @@ test('qualité : détectée automatiquement, forçable, mémorisée, sans change
   await expect(page.locator('#quality option').first()).toContainText('RTX');
   await expect(page.locator('#quality option').nth(1)).toContainText('auto');
 
+  await page.click('#settings-btn');
   await page.selectOption('#quality', 'low');
   await page.waitForTimeout(300);
   const low = await page.evaluate(() => window.astra.quality());
@@ -292,6 +294,7 @@ test('qualité : détectée automatiquement, forçable, mémorisée, sans change
   await page.reload();
   await page.waitForFunction(() => window.astra?.state);
   expect(await page.evaluate(() => window.astra.quality().choice)).toBe('low');
+  await page.click('#settings-btn');
   await page.selectOption('#quality', 'auto');
   expect(errors).toEqual([]);
 });
@@ -1001,4 +1004,45 @@ test('dossier des créations : affiché sous la bibliothèque, changé avec ou s
   await expect(panel.locator('.lf-path')).toHaveText(String.raw`…\AstraViewer\library`);
   expect(puts[1]).toEqual({ path: null, move: false });
   await page.screenshot({ path: 'test-results/library-folder.png' });
+});
+
+test('paramètres : langue, qualité et thème dans un menu ; thème clair mémorisé', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  const menu = page.locator('#settings-menu');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('#language')).toBeHidden();
+  await page.click('#settings-btn');
+  await expect(menu).toBeVisible();
+  await expect(page.locator('#settings-btn')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#language')).toBeVisible();
+  await expect(page.locator('#quality')).toBeVisible();
+  await expect(page.locator('#theme button')).toHaveText(['Sombre', 'Clair', 'Système']);
+  // Mises à jour : seulement dans l'application de bureau.
+  await expect(page.locator('#updates')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
+
+  await page.click('#theme button[data-theme="light"]');
+  await expect(menu).toBeVisible(); // un clic dans le menu ne le ferme pas
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+  const bg = () => page.evaluate(() => getComputedStyle(document.querySelector('.topbar')!).backgroundColor);
+  expect(await bg()).toBe('rgb(255, 255, 255)');
+  await page.screenshot({ path: 'test-results/theme-light.png' });
+
+  // Échap ferme le menu ; le thème est gardé au rechargement.
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await page.reload();
+  await page.waitForFunction(() => window.astra?.state);
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+
+  // Système : suit le réglage du système.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.click('#settings-btn');
+  await page.click('#theme button[data-theme="system"]');
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+  await page.click('#theme button[data-theme="dark"]');
+  expect(errors).toEqual([]);
 });

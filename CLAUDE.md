@@ -145,7 +145,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
   Avant, l'atmosphère se dessinait toujours par-dessus.
-- `src/render/sky/` : ciel. Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
+- `src/render/sky/` : ciel (densité d'étoiles par défaut 0,3 : 0,15 paraissait vide à Hugo). Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond
   diffus porte la transmission de la poussière (elle masque les étoiles). Sur ordinateur, le fond diffus est
   calculé **en direct** à la résolution de l'écran (`setLiveDiffuse`) ; le panorama précalculé (lu en bicubique)
@@ -307,7 +307,13 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   `%APPDATA%/AstraViewer/logs/astraviewer.log`. Choix du dossier : `dialog.showOpenDialog` passé à `LibraryFolder`
   (`FolderPicker` ; la boîte PowerShell ne sert plus qu'à `npm run dev`). Mises à jour : `electron-updater` depuis
   les versions GitHub, téléchargées en arrière-plan, installées à la fermeture (notification `app.updateReady`) ;
-  `ASTRA_NO_UPDATE` pour les essais. Dans un navigateur Electron, le nom de la carte graphique n'est jamais masqué.
+  `ASTRA_NO_UPDATE` pour les essais ; une erreur 404 (aucune version publiée) compte comme « à jour ». Dans un
+  navigateur Electron, le nom de la carte graphique n'est jamais masqué. `ASTRA_USER_DATA` : données d'Electron à part
+  (les tests ; sinon le verrou d'instance de l'application installée les arrêtait). Fermer avec des modifications
+  non enregistrées : Electron annulait la fermeture **en silence** (`beforeunload`) ; `will-prevent-unload` pose la
+  question (langue de l'interface) puis `destroy`.
+- Pont page ↔ application : `desktop/preload.ts` (bac à sable, `contextBridge`) expose `window.astraDesktop`
+  (`shared/desktop.ts` : version, thème → `nativeTheme.themeSource`, état des mises à jour, rechercher, installer).
 - `scripts/build-app.ts` : vite build → esbuild regroupe `desktop/main.ts` et le serveur dans `build/app/main.cjs`
   (`electron` externe) + `dist/` + icône + `package.json` minimal → electron-builder avec `projectDir: build/app`
   (sinon tout `node_modules` du dépôt partait dans l'application : 55 Mo au lieu de 5). Modes : `prepare`, `run`
@@ -330,6 +336,15 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
 - Versions retenues (au moins deux semaines d'âge) : Electron 43.7.10 (Node 24.21, Chromium 150), electron-builder
   26.17.0, electron-updater 6.8.10. Non signé : avertissement SmartScreen à l'installation. Pas encore Mac ni Linux.
 - Icône : `scripts/make-icon.ts` → `build/icon.ico` (versionné), dessin lu dans `public/icon.svg`, aussi favicon.
+
+## Menu « Paramètres » et thème
+
+Roue dentée de l'en-tête (`#settings-btn`, `src/ui/settings.ts`, demande d'Hugo) : langue et qualité d'affichage
+(déplacées de l'en-tête, qui débordait), thème Sombre / Clair / Système (`astra.theme`, sombre par défaut,
+`data-theme` sur `<html>`, appliqué avant tout affichage), et dans l'application de bureau la version et les mises à
+jour (Rechercher, progression, « Redémarrer et installer »). Thème clair : variables CSS seulement (`:root[data-theme='light']`) ;
+la vue 3D reste l'espace, les panneaux posés dessus deviennent du verre clair (`--overlay`). Aucune couleur en dur
+hors le cadre des vues (posé sur la scène). Les tests e2e ouvrent le menu avant de choisir langue ou qualité.
 
 ## Dossier des créations (demande d'Hugo)
 

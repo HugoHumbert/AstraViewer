@@ -37,6 +37,17 @@ await bundle({
   banner: { js: "const __astraUrl = require('node:url').pathToFileURL(__filename).href;" },
   logLevel: 'warning',
 });
+// Pont avec la page (préchargement en bac à sable : un seul fichier, `electron` seulement).
+await bundle({
+  entryPoints: [join(ROOT, 'desktop', 'preload.ts')],
+  outfile: join(APP, 'preload.cjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node24',
+  external: ['electron'],
+  logLevel: 'warning',
+});
 cpSync(join(ROOT, 'dist'), join(APP, 'dist'), { recursive: true });
 cpSync(join(ROOT, 'build', 'icon.ico'), join(APP, 'icon.ico'));
 writeFileSync(

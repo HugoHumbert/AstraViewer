@@ -70,6 +70,19 @@ test('application de bureau : fenêtre, rendu, bibliothèque, une seule instance
     expect(await app.evaluate(() => (globalThis as unknown as { calls: string[] }).calls)).toEqual(['https://ollama.com/download']);
     expect(app.windows()).toHaveLength(1);
 
+    // Menu Paramètres : version et mises à jour (désactivées hors application installée) ;
+    // le thème choisi est aussi celui du cadre de la fenêtre.
+    await page.click('#settings-btn');
+    await expect(page.locator('#updates')).toBeVisible();
+    await expect(page.locator('#updates .setting-note')).toHaveText(/^Version \d+\.\d+\.\d+$/);
+    await expect(page.locator('#updates .update-status')).toContainText('application installée');
+    await expect(page.locator('#update-btn')).toBeDisabled();
+    await page.click('#theme button[data-theme="light"]');
+    await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('light');
+    await page.click('#theme button[data-theme="dark"]');
+    await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark');
+    await page.keyboard.press('Escape');
+
     // Second lancement : il rend la main tout de suite (la fenêtre existante est ramenée).
     const second = spawn(EXE ?? ((await import('electron')).default as unknown as string), launchArgs, { env: env(home) });
     const code = await new Promise<number | null>((r) => second.on('exit', r));
