@@ -38,6 +38,7 @@ npm run dev        # interface http://localhost:5173 + API http://localhost:5174
 npm test           # tests unitaires (Vitest, tests/)
 npm run test:e2e   # tests de bout en bout (Playwright, e2e/) dans Edge avec le GPU ; lance le serveur si besoin
 npm run check      # TypeScript + unitaires + bout en bout
+npm run build:exe  # release/AstraViewer.exe (application de bureau, voir plus bas)
 npm run demo       # démo pour invités : compile, serveur http://localhost:5175, tunnel cloudflared (docs/demo.md)
 npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, demo:link -- <id>, demo:revoke -- <id>
 ```
@@ -290,6 +291,25 @@ Pas encore de comptes, mais le stockage est déjà derrière `LibraryStore` avec
 - Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter
   par le serveur.
 
+## Application de bureau (exécutable Windows)
+
+Demandée par Hugo (« le plus simple à installer », avec une icône dans la zone de notification pour voir que ça tourne
+et l'arrêter). `npm run build:exe` (`scripts/build-exe.ts`) : vite build → esbuild regroupe `server/desktop.ts` en un
+CommonJS (`import.meta.url` / `dirname` remplacés) → application exécutable unique de Node 24 (SEA, `--experimental-sea-config`,
+fichiers de `dist/` + icône + `manifest.json` en assets) → copie de node.exe, `rcedit` (icône, nom) **avant**
+`postject` (bloc `NODE_SEA_BLOB`) → champ Subsystem de l'en-tête PE mis à 2 (pas de console). ≈ 98 Mo.
+`server/desktop.ts` : données dans `Documents/AstraViewer` (`ASTRA_HOME` ; fixe `ASTRA_LIBRARY`, `ASTRA_KEYS_FILE`,
+`ASTRA_ENV_FILE` avant de charger le serveur), interface extraite une fois par version dans
+`%LOCALAPPDATA%/AstraViewer/app-<version>` (`ASTRA_DIST`), journal `astraviewer.log` au même endroit, une seule instance
+(ports 5180-5189, une instance qui répond à `/api/session` → on rouvre la page et on s'arrête), écoute sur 127.0.0.1
+seulement, `ASTRA_NO_BROWSER` pour les essais. Icône de notification (`server/tray.ts`) : script PowerShell
+(WinForms `NotifyIcon`, encodé en UTF-16 base64) qui écrit `ready` / `open` / `quit` et se ferme si le serveur
+disparaît ; textes `tray.*` dans la langue du système. **PowerShell prend les apostrophes typographiques (’) pour des
+délimiteurs** : `psQuote` les double (bogue du premier essai). Icône : `scripts/make-icon.ts` → `build/icon.ico`
+(versionné), même dessin que le favicon. Non signé : avertissement SmartScreen au premier lancement.
+Vérifié : serveur, icône affichée, second lancement, disparition de l'icône à l'arrêt, clics Ouvrir / Quitter
+simulés. Pas encore Mac ni Linux.
+
 ## Mode démo (invités sur le PC d'Hugo)
 
 Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (guide : `docs/demo.md`).
@@ -316,7 +336,7 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
 2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
 3. ~~Vues composées par prompt~~ ; plus tard : réglages manuels des éléments d'une vue
    · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)
-4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; exécutable unique ; script d'import
+4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; ~~exécutable unique~~ (Windows) ; script d'import
    Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)
 6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)

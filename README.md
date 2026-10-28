@@ -13,6 +13,19 @@ npm run dev
 - Interface : http://localhost:5173 (depuis un téléphone sur le même réseau : http://<ip-du-pc>:5173)
 - API : http://localhost:5174 (bibliothèque et appels à l'IA)
 
+## Application de bureau (Windows)
+
+`npm run build:exe` fabrique `release/AstraViewer.exe` (environ 100 Mo, sans rien à installer) :
+- un double-clic ouvre l'application dans le navigateur ; une icône dans la zone de notification
+  (près de l'horloge) montre qu'elle tourne : clic = ouvrir, clic droit → Quitter ;
+- les créations sont rangées dans `Documents\AstraViewer` (bibliothèque, clés d'IA, `.env` facultatif) ;
+- relancer l'exécutable rouvre simplement la page ; le serveur n'est joignable que depuis cet ordinateur ;
+- journal : `%LOCALAPPDATA%\AstraViewerstraviewer.log`.
+
+L'exécutable n'est pas signé : au premier lancement, Windows (SmartScreen) affiche « Windows a protégé
+votre ordinateur » ; « Informations complémentaires » puis « Exécuter quand même ».
+L'IA locale (Ollama) s'installe à part ; Claude et ChatGPT marchent avec une clé.
+
 ## Démo pour des invités
 
 `npm run demo` ouvre l'application à des invités depuis ce PC (lien personnel, quota de prompts, tunnel

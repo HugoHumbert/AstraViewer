@@ -288,7 +288,8 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   });
 
   // En production, le serveur sert aussi l'interface compilée.
-  const dist = join(ROOT, 'dist');
+  // Interface compilée : `dist/`, ou le dossier où l'exécutable l'a extraite (`ASTRA_DIST`).
+  const dist = process.env.ASTRA_DIST ?? join(ROOT, 'dist');
   if (existsSync(dist)) {
     app.use(express.static(dist));
     app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(join(dist, 'index.html')));
