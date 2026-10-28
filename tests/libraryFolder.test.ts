@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LibraryFolder, libraryRoot } from '../server/libraryFolder.ts';
+import { LibraryFolder, libraryRoot, psQuote } from '../server/libraryFolder.ts';
 import { FileStore, LOCAL_USER } from '../server/store.ts';
 import { createApp } from '../server/app.ts';
 import { DemoInvites } from '../server/demo.ts';
@@ -116,6 +116,22 @@ describe('dossier de la bibliothèque', () => {
       plain.close();
       demo.close();
     }
+  });
+
+  it('PowerShell : échappe les apostrophes droites et typographiques', () => {
+    expect(psQuote("l'ami")).toBe("'l''ami'");
+    // PowerShell prend aussi ’ pour une fin de chaîne (bogue vu avec « l’icône »).
+    expect(psQuote('d’AstraViewer')).toBe("'d’’AstraViewer'");
+    expect(psQuote('‘a’')).toBe("'‘‘a’’'");
+  });
+
+  it('boîte du dossier : celle fournie par l’application de bureau, sinon aucune hors Windows', async () => {
+    const asked: string[] = [];
+    const custom = new LibraryFolder(store, settings, oldDir, TYPES, async (start, title) => (asked.push(start, title), newDir));
+    expect((await custom.info()).canPick).toBe(true);
+    expect(await custom.pick('Dossier')).toBe(newDir);
+    expect(asked).toEqual([oldDir, 'Dossier']);
+    expect((await new LibraryFolder(store, settings, oldDir, TYPES, null).info()).canPick).toBe(false);
   });
 
   it('raccourcit le chemin affiché', () => {

@@ -4,47 +4,33 @@ Generator of space scenery (planets, stars, black holes, asteroid fields, skybox
 prompts or manual settings, with image and 3D model exports.
 
 Describe what you want ("a violet gas giant with turbulent bands and thin icy rings"): an AI picks the parameters,
-and procedural shaders render the result in your browser. Every object can then be fine-tuned with sliders, saved
+and procedural shaders render the result on your graphics card. Every object can then be fine-tuned with sliders, saved
 to your library, and exported as a high-resolution PNG or as a 3D scene for Blender or Unreal.
 
 ## Installation
 
-AstraViewer runs in your browser, on your own computer. There are two ways to install it.
+### Windows: the installer
 
-### Option 1: Windows desktop app
+1. Download `AstraViewer-Setup-<version>.exe` from the
+   [latest release](https://github.com/HugoHumbert/AstraViewer/releases/latest).
+2. Run it. Windows SmartScreen may show "Windows protected your PC", because the app is not signed yet: click
+   "More info", then "Run anyway".
+3. Follow the installer (a few clicks, no administrator rights needed). It offers to also install the free local
+   AI ([Ollama](https://ollama.com), about 1 GB): leave the box checked if you want to create with prompts without
+   a subscription.
 
-A single `AstraViewer.exe`, with nothing else to install. Prebuilt executables are not published yet, so build it
-once from the sources (Node.js needed for the build only):
+AstraViewer then opens in its own window, and is available from the Start menu and the desktop. It updates itself:
+new versions download in the background and install when you close the app. To uninstall: Windows Settings →
+Apps → AstraViewer.
 
-1. Install [Node.js](https://nodejs.org) 24 or later, and [Git](https://git-scm.com).
-2. In a terminal:
+- Your creations are stored in `Documents\AstraViewer\library`. You can pick another folder at the bottom of the
+  library column ("Creations folder" → "Change…"), and move your creations there or leave them where they are.
+- The app only accepts connections from your own computer.
+- Log file: `%APPDATA%\AstraViewer\logs\astraviewer.log`.
 
-   ```sh
-   git clone https://github.com/HugoHumbert/AstraViewer.git
-   cd AstraViewer
-   npm install
-   npm run build:exe
-   ```
+Not available yet for macOS and Linux: use the sources (below).
 
-3. Run `release\AstraViewer.exe` (you can copy it anywhere, for example to your desktop).
-
-The first time, Windows SmartScreen shows "Windows protected your PC" because the executable is not signed: click
-"More info", then "Run anyway".
-
-Once it is running:
-
-- the app opens in your browser;
-- an icon in the notification area (next to the clock) shows that it is running: click it to open the app,
-  right-click → Quit to stop it;
-- running the executable again simply reopens the page; a newer build replaces the running one;
-- your creations are stored in `Documents\AstraViewer\library`; you can pick another folder at the bottom of the
-  library column ("Creations folder" → "Change…"), and move your creations there or leave them where they are;
-- the server only accepts connections from your own computer;
-- log file: `%LOCALAPPDATA%\AstraViewer\astraviewer.log`.
-
-To update: `git pull`, `npm install`, `npm run build:exe` (the running executable is stopped and replaced).
-
-### Option 2: from the sources (any system)
+### From the sources (any system)
 
 1. Install [Node.js](https://nodejs.org) 24 or later, and [Git](https://git-scm.com).
 2. In a terminal:
@@ -56,10 +42,10 @@ To update: `git pull`, `npm install`, `npm run build:exe` (the running executabl
    npm run dev
    ```
 
-3. Open <http://localhost:5173>. From a phone on the same network: `http://<your-computer's-ip>:5173`.
+3. Open <http://localhost:5173> in your browser. From a phone on the same network: `http://<your-computer's-ip>:5173`.
 
 The API runs on <http://localhost:5174> (library and AI calls). Saved objects go to `library/<type>/` in the
-project folder, or to the folder chosen in the app.
+project folder, or to the folder chosen in the app. `npm run app` opens the same thing as a desktop app.
 
 ## Setting up the AI
 
@@ -135,7 +121,10 @@ npm run dev        # interface on :5173 + API on :5174
 npm test           # unit tests (Vitest)
 npm run test:e2e   # end-to-end tests in Edge (Playwright)
 npm run check      # TypeScript + all tests
-npm run build:exe  # Windows desktop app (release/AstraViewer.exe)
+npm run app        # desktop app (Electron), to try it
+npm run test:app   # end-to-end test of the desktop app
+npm run build:app  # Windows installer (release/AstraViewer-Setup-<version>.exe)
+npm version minor  # then git push --follow-tags: GitHub builds and publishes the installer
 ```
 
 How it works: an object is a **parameter sheet**. Each type's schema ([shared/planet.ts](shared/planet.ts), …) is

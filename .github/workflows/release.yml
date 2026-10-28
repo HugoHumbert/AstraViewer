@@ -1,0 +1,33 @@
+# Publication d'une version : `npm version minor` (ou patch / major) puis `git push --follow-tags`.
+# GitHub construit l'installeur Windows sur l'une de ses machines et le publie dans Releases ;
+# les applications installées se mettent à jour d'elles-mêmes depuis cette page.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Version du tag = version du projet
+        shell: bash
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, mais package.json dit $v"; exit 1; }
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Installeur et publication
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

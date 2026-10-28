@@ -13,5 +13,5 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": ["src", "shared", "server"]
+  "include": ["src", "shared", "server", "desktop"]
 }

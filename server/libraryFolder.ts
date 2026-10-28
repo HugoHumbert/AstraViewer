@@ -3,7 +3,16 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { copyFile, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { FileStore } from './store.ts';
-import { psQuote as quote } from './tray.ts';
+
+/**
+ * Chaîne PowerShell entre apostrophes. PowerShell prend aussi les apostrophes typographiques
+ * (‘ ’ ‚ ‛) pour des délimiteurs : chacune est doublée, comme l'apostrophe droite.
+ */
+export const psQuote = (s: string) => `'${s.replace(/['‘’‚‛]/g, (c) => c + c)}'`;
+const quote = psQuote;
+
+/** Ouvre une boîte « Choisir un dossier » ; null si l'utilisateur annule. */
+export type FolderPicker = (start: string, title: string) => Promise<string | null>;
 
 import type { LibraryFolderInfo } from '../shared/registry.ts';
 
@@ -66,7 +75,13 @@ export class LibraryFolder {
     private defaultDir: string,
     /** Types d'objets (sous-dossiers de la bibliothèque) comptés comme créations. */
     private types: string[],
+    /** Boîte native de l'application de bureau ; sinon celle de Windows par PowerShell (`npm run dev`). */
+    private picker: FolderPicker | null = process.platform === 'win32' ? pickFolder : null,
   ) {}
+
+  async pick(title: string): Promise<string | null> {
+    return this.picker ? this.picker(this.store.root, title) : null;
+  }
 
   async info(): Promise<LibraryFolderInfo> {
     let objects = 0;
@@ -74,7 +89,7 @@ export class LibraryFolder {
       const dir = join(this.store.root, type);
       if (existsSync(dir)) objects += (await readdir(dir)).filter((f) => f.endsWith('.json')).length;
     }
-    return { path: this.store.root, isDefault: samePath(resolve(this.store.root), resolve(this.defaultDir)), objects, canPick: process.platform === 'win32' };
+    return { path: this.store.root, isDefault: samePath(resolve(this.store.root), resolve(this.defaultDir)), objects, canPick: !!this.picker };
   }
 
   /**
@@ -159,8 +174,8 @@ export class LibraryFolder {
 }
 
 /**
- * Boîte de dialogue « Choisir un dossier » de Windows (par PowerShell, comme l'icône de
- * notification). Renvoie le dossier choisi, ou null si l'utilisateur annule.
+ * Boîte de dialogue « Choisir un dossier » de Windows, par PowerShell (`npm run dev` dans un
+ * navigateur ; l'application de bureau a la sienne). Renvoie le dossier choisi, ou null si on annule.
  */
 export function pickFolder(start: string, description: string): Promise<string | null> {
   if (process.platform !== 'win32') return Promise.resolve(null);

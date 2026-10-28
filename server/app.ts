@@ -13,7 +13,7 @@ import { HOSTED_PROVIDERS, keyInfo, setKey, type HostedProvider } from './aiKeys
 import { claudeCheckKey } from './claude.ts';
 import { openaiCheckKey } from './openai.ts';
 import type { DemoInvites, Invite } from './demo.ts';
-import { pickFolder, type LibraryFolder } from './libraryFolder.ts';
+import type { LibraryFolder } from './libraryFolder.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -190,7 +190,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   app.post('/api/settings/library/pick', async (req, res) => {
     const f = folder();
     const title = typeof req.body?.title === 'string' ? req.body.title.slice(0, 200) : '';
-    res.json({ path: await pickFolder((await f.info()).path, title) });
+    res.json({ path: await f.pick(title) });
   });
   app.put('/api/settings/library', async (req, res) => {
     const f = folder();

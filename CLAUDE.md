@@ -38,7 +38,8 @@ npm run dev        # interface http://localhost:5173 + API http://localhost:5174
 npm test           # tests unitaires (Vitest, tests/)
 npm run test:e2e   # tests de bout en bout (Playwright, e2e/) dans Edge avec le GPU ; lance le serveur si besoin
 npm run check      # TypeScript + unitaires + bout en bout
-npm run build:exe  # release/AstraViewer.exe (application de bureau, voir plus bas)
+npm run app        # application de bureau (Electron) pour essayer ; npm run test:app la teste
+npm run build:app  # installeur Windows release/AstraViewer-Setup-<version>.exe (voir plus bas)
 npm run demo       # démo pour invités : compile, serveur http://localhost:5175, tunnel cloudflared (docs/demo.md)
 npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, demo:link -- <id>, demo:revoke -- <id>
 ```
@@ -291,39 +292,51 @@ Pas encore de comptes, mais le stockage est déjà derrière `LibraryStore` avec
 - Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter
   par le serveur.
 
-## Application de bureau (exécutable Windows)
+## Application de bureau (Electron, installeur Windows)
 
-Demandée par Hugo (« le plus simple à installer », avec une icône dans la zone de notification pour voir que ça tourne
-et l'arrêter). `npm run build:exe` (`scripts/build-exe.ts`) : vite build → esbuild regroupe `server/desktop.ts` en un
-CommonJS (`import.meta.url` / `dirname` remplacés) → application exécutable unique de Node 24 (SEA, `--experimental-sea-config`,
-fichiers de `dist/` + icône + `manifest.json` en assets) → copie de node.exe, `rcedit` (icône, nom) **avant**
-`postject` (bloc `NODE_SEA_BLOB`) → champ Subsystem de l'en-tête PE mis à 2 (pas de console). ≈ 98 Mo.
-`server/desktop.ts` : données dans `Documents/AstraViewer` (`ASTRA_HOME` ; fixe `ASTRA_LIBRARY`, `ASTRA_KEYS_FILE`,
-`ASTRA_ENV_FILE` avant de charger le serveur), interface extraite **une fois par contenu** dans
-`%LOCALAPPDATA%/AstraViewer/app-<version>-<empreinte>` (`ASTRA_DIST` ; empreinte des fichiers embarqués calculée par
-`build-exe`, `__ASTRA_CONTENT__` ; les anciens dossiers sont supprimés au démarrage). Avant, par version seulement :
-une recompilation servait encore l'interface du premier lancement (ancien favicon, pas de réglage du dossier :
-signalé par Hugo). Journal `astraviewer.log` au même endroit (à la suite, repris au-delà de 1 Mo). Une seule
-instance (ports 5180-5189) : `GET /__astra/desktop` donne la compilation ; même compilation → on rouvre la page et on
-s'arrête ; autre compilation → `POST /__astra/desktop/quit` (en-tête `x-astra-desktop` exigé, contre les pages
-d'autres sites) puis on prend le relais ; version d'avant ces routes → on rouvre sa page (à quitter à la main).
-Écoute sur 127.0.0.1 seulement, `ASTRA_NO_BROWSER` pour les essais, `ASTRA_EXE` pour construire ailleurs que
-`release/` (le fichier est verrouillé tant que l'exécutable tourne). Essai complet isolé : `ASTRA_HOME`,
-`LOCALAPPDATA` et `PORT` vers des dossiers et un port d'essai. Icône de notification (`server/tray.ts`) : script PowerShell
-(WinForms `NotifyIcon`, encodé en UTF-16 base64) qui écrit `ready` / `open` / `quit` et se ferme si le serveur
-disparaît ; textes `tray.*` de toutes les langues dans le script, qui prend la **langue d'affichage** de Windows
-(`CurrentUICulture`, celle que suit le navigateur ; le format régional peut différer), anglais à défaut. **PowerShell prend les apostrophes typographiques (’) pour des
-délimiteurs** : `psQuote` les double (bogue du premier essai). Icône : `scripts/make-icon.ts` → `build/icon.ico`
-(versionné), dessin lu dans `public/icon.svg`, aussi favicon de l'interface. Non signé : avertissement SmartScreen au premier lancement.
-Vérifié : serveur, icône affichée, second lancement, disparition de l'icône à l'arrêt, clics Ouvrir / Quitter
-simulés. Pas encore Mac ni Linux.
+Demandée par Hugo : « un seul installeur en un clic », sans Node ni terminal, et une vraie fenêtre plutôt que le
+navigateur. Remplace l'ancien exécutable Node SEA + icône de notification PowerShell (retirés : avec une fenêtre, la
+barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte).
+- `desktop/main.ts` (processus principal) : fenêtre `BrowserWindow` sans menu, maximisée, qui charge
+  `http://127.0.0.1:<port>/` servi **dans l'application** par `createApp` (même serveur que `npm run dev`). Port
+  5180 si libre, sinon jusqu'à 5189 : garder le même port, car les préférences de l'interface (`localStorage`)
+  dépendent de l'adresse. `force_high_performance_gpu` (portables à deux cartes). Une seule instance
+  (`requestSingleInstanceLock`, la seconde ramène la fenêtre). Liens vers d'autres sites → navigateur
+  (`setWindowOpenHandler`, `will-navigate`). Données dans `Documents/AstraViewer` (`ASTRA_HOME` ; fixe
+  `ASTRA_LIBRARY`, `ASTRA_KEYS_FILE`, `ASTRA_ENV_FILE`, `ASTRA_DIST` avant d'importer le serveur), journal dans
+  `%APPDATA%/AstraViewer/logs/astraviewer.log`. Choix du dossier : `dialog.showOpenDialog` passé à `LibraryFolder`
+  (`FolderPicker` ; la boîte PowerShell ne sert plus qu'à `npm run dev`). Mises à jour : `electron-updater` depuis
+  les versions GitHub, téléchargées en arrière-plan, installées à la fermeture (notification `app.updateReady`) ;
+  `ASTRA_NO_UPDATE` pour les essais. Dans un navigateur Electron, le nom de la carte graphique n'est jamais masqué.
+- `scripts/build-app.ts` : vite build → esbuild regroupe `desktop/main.ts` et le serveur dans `build/app/main.cjs`
+  (`electron` externe) + `dist/` + icône + `package.json` minimal → electron-builder avec `projectDir: build/app`
+  (sinon tout `node_modules` du dépôt partait dans l'application : 55 Mo au lieu de 5). Modes : `prepare`, `run`
+  (`npm run app`), `dir`, `installer` (`npm run build:app` → `release/AstraViewer-Setup-<version>.exe`, ≈ 105 Mo,
+  dont Electron), `publish` (`npm run release`, utilisé par GitHub Actions). Langues de Chromium limitées à fr/en.
+- Installeur NSIS assisté, par utilisateur, sans droits administrateur, raccourcis Démarrer + bureau, lancement à la
+  fin, désinstallable ; `desktop/installer.nsh` ajoute la page « Installer aussi l'IA locale gratuite (Ollama) »
+  (cochée ; sautée si `%LOCALAPPDATA%/Programs/Ollama/ollama.exe` existe ; textes selon `$LANGUAGE`, 1036 = fr) :
+  après l'installation, une fenêtre PowerShell télécharge `OllamaSetup.exe` avec `curl.exe` puis lance l'installeur
+  d'Ollama (en cas d'échec, la page de téléchargement). Le fichier `.nsh` est lu **avant** MUI2 : fonctions de la page
+  dans la macro `customPageAfterChangeDir`. Mise à jour silencieuse : page non montrée, Ollama non réinstallé.
+- Publication : `.github/workflows/release.yml` sur un tag `v*` (machine Windows de GitHub : `npm ci`, tag = version
+  de `package.json`, TypeScript, unitaires, `npm run release` avec `GITHUB_TOKEN`). Version : `npm version minor`
+  puis `git push --follow-tags`.
+- **Piège** : le terminal de VS Code (lui-même Electron) définit `ELECTRON_RUN_AS_NODE=1` ; Electron démarre alors
+  comme Node. `build-app.ts run` et le test le retirent.
+- Test : `npm run test:app` (Playwright `_electron`, `e2e-app/`, données temporaires, port 5195) : fenêtre, adresse,
+  nom de la carte graphique, bibliothèque, liens externes, une seule instance. `ASTRA_APP_EXE` =
+  `release/win-unpacked/AstraViewer.exe` pour tester l'application empaquetée.
+- Versions retenues (au moins deux semaines d'âge) : Electron 43.7.10 (Node 24.21, Chromium 150), electron-builder
+  26.17.0, electron-updater 6.8.10. Non signé : avertissement SmartScreen à l'installation. Pas encore Mac ni Linux.
+- Icône : `scripts/make-icon.ts` → `build/icon.ico` (versionné), dessin lu dans `public/icon.svg`, aussi favicon.
 
 ## Dossier des créations (demande d'Hugo)
 
 En bas de la colonne Bibliothèque : dossier actuel (raccourci, chemin complet en infobulle), « Changer… »,
-« Dossier par défaut » (`src/ui/libraryFolder.ts`). Application locale seulement (`npm run dev` et exécutable) :
+« Dossier par défaut » (`src/ui/libraryFolder.ts`). Application locale seulement (`npm run dev` et application de bureau) :
 routes `/api/settings/library` refusées en démo ou sans l'option `libraryFolder` de `createApp` (futur service en
-ligne). `server/libraryFolder.ts` : choix gardé dans `.astra/settings.json` (`ASTRA_SETTINGS_FILE` ; exécutable :
+ligne). `server/libraryFolder.ts` : choix gardé dans `.astra/settings.json` (`ASTRA_SETTINGS_FILE` ; application de bureau :
 `Documents/AstraViewer/.astra/`), lu au démarrage par `libraryRoot` ; `FileStore.root` change à chaud. « Changer… »
 ouvre la boîte « Choisir un dossier » de Windows (PowerShell, `FolderBrowserDialog`, fenêtre propriétaire au premier
 plan) ; ailleurs, saisie du chemin. S'il y a des créations : les déplacer, les laisser, annuler. Le déplacement ne
@@ -357,7 +370,7 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
 2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
 3. ~~Vues composées par prompt~~ ; plus tard : réglages manuels des éléments d'une vue
    · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)
-4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; ~~exécutable unique~~ (Windows) ; script d'import
+4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; ~~application de bureau~~ (installeur Windows, publié par GitHub Actions) ; script d'import
    Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)
 6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)

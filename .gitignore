@@ -9,6 +9,7 @@ library/*
 demo/
 # Clés des IA saisies dans l'interface
 .astra/
-# Exécutable construit (npm run build:exe)
+# Application de bureau construite (npm run app, build:app)
 release/
+build/app/
 build/exe/

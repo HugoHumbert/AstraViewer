@@ -1,0 +1,97 @@
+/**
+ * Application de bureau (Electron).
+ *   npm run app            prépare `build/app` et lance l'application (essai)
+ *   npm run build:app      installeur Windows : `release/AstraViewer-Setup-<version>.exe`
+ *   npm run release        installeur publié sur GitHub (GitHub Actions, voir .github/workflows/release.yml)
+ * Étapes : interface (vite build) → processus principal et serveur regroupés en un seul fichier
+ * (esbuild) → dossier de l'application `build/app` (sans node_modules : tout est dans `main.cjs`)
+ * → electron-builder (installeur NSIS, mises à jour par les versions GitHub).
+ */
+import { execSync, spawn } from 'node:child_process';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { build as bundle } from 'esbuild';
+
+const ROOT = join(import.meta.dirname, '..');
+const APP = join(ROOT, 'build', 'app');
+const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string; description?: string };
+const electronVersion = (JSON.parse(readFileSync(join(ROOT, 'node_modules', 'electron', 'package.json'), 'utf8')) as { version: string }).version;
+const mode = process.argv[2] ?? 'installer'; // prepare | run | dir | installer | publish
+
+console.log('1/3 Interface');
+execSync('npx vite build', { cwd: ROOT, stdio: 'inherit' });
+
+console.log('2/3 Application');
+rmSync(APP, { recursive: true, force: true });
+mkdirSync(APP, { recursive: true });
+await bundle({
+  entryPoints: [join(ROOT, 'desktop', 'main.ts')],
+  outfile: join(APP, 'main.cjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node24',
+  external: ['electron'],
+  // Le processus principal d'Electron est ici un script CommonJS : `import.meta` n'y existe pas.
+  define: { 'import.meta.url': '__astraUrl', 'import.meta.dirname': '__dirname' },
+  banner: { js: "const __astraUrl = require('node:url').pathToFileURL(__filename).href;" },
+  logLevel: 'warning',
+});
+cpSync(join(ROOT, 'dist'), join(APP, 'dist'), { recursive: true });
+cpSync(join(ROOT, 'build', 'icon.ico'), join(APP, 'icon.ico'));
+writeFileSync(
+  join(APP, 'package.json'),
+  JSON.stringify({ name: 'astraviewer', productName: 'AstraViewer', version: pkg.version, description: 'AstraViewer', author: 'Hugo Humbert', main: 'main.cjs' }, null, 2),
+);
+
+if (mode === 'prepare') {
+  console.log(`build/app prêt (Electron ${electronVersion})`);
+} else if (mode === 'run') {
+  // Le terminal de VS Code (lui-même Electron) définit ELECTRON_RUN_AS_NODE : Electron démarrerait comme Node.
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const electron = (await import('electron')).default as unknown as string;
+  spawn(electron, [APP], { stdio: 'inherit', env }).on('exit', (code) => process.exit(code ?? 0));
+} else {
+  console.log('3/3 Installeur');
+  const { build, Platform } = await import('electron-builder');
+  await build({
+    // Projet = `build/app` (sans dépendances) : sinon les node_modules du dépôt partent dans l'application.
+    projectDir: APP,
+    targets: Platform.WINDOWS.createTarget(mode === 'dir' ? 'dir' : 'nsis'),
+    publish: mode === 'publish' ? 'always' : 'never',
+    config: {
+      appId: 'io.github.hugohumbert.astraviewer',
+      productName: 'AstraViewer',
+      copyright: 'Hugo Humbert',
+      electronVersion,
+      npmRebuild: false,
+      // Langues de Chromium (menus contextuels, messages) : celles de l'interface seulement.
+      electronLanguages: ['fr', 'en-US', 'en-GB'],
+      directories: { output: join(ROOT, 'release'), buildResources: join(ROOT, 'build') },
+      files: ['**/*'],
+      win: { target: 'nsis', icon: join(ROOT, 'build', 'icon.ico') },
+      nsis: {
+        // Installation pour l'utilisateur, sans droits administrateur ; quelques clics.
+        oneClick: false,
+        perMachine: false,
+        allowElevation: false,
+        allowToChangeInstallationDirectory: false,
+        createDesktopShortcut: true,
+        createStartMenuShortcut: true,
+        shortcutName: 'AstraViewer',
+        runAfterFinish: true,
+        deleteAppDataOnUninstall: false,
+        installerIcon: join(ROOT, 'build', 'icon.ico'),
+        uninstallerIcon: join(ROOT, 'build', 'icon.ico'),
+        installerLanguages: ['en_US', 'fr_FR'],
+        multiLanguageInstaller: true,
+        // Page « Installer aussi l'IA locale (Ollama) ».
+        include: join(ROOT, 'desktop', 'installer.nsh'),
+        artifactName: 'AstraViewer-Setup-${version}.${ext}',
+      },
+      publish: { provider: 'github', owner: 'HugoHumbert', repo: 'AstraViewer', releaseType: 'release' },
+    },
+  });
+  console.log(`\nrelease/ : AstraViewer ${pkg.version} (Electron ${electronVersion})`);
+}
