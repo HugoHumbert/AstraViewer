@@ -45,7 +45,7 @@ npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, 
 IA : Ollama local (`OLLAMA_URL`, défaut http://localhost:11434 ; `OLLAMA_MODEL`, défaut `qwen3:14b` ; `qwen3.6` existe
 aussi, meilleur mais plus lent). **IA hébergées, payantes** : Claude (`server/claude.ts`, kit `@anthropic-ai/sdk`) et
 ChatGPT (`server/openai.ts`, kit `openai`, API Responses), disponibles dès qu'une clé est connue : **saisie dans
-l'interface** (bouton « Clés… » à côté du modèle, `src/ui/keysDialog.ts` ; `PUT /api/settings/keys/:provider` la
+l'interface** (onglet Claude ou ChatGPT, `renderKeyForm` dans `src/ui/aiSource.ts` ; `PUT /api/settings/keys/:provider` la
 vérifie par la liste des modèles, gratuite, puis la garde dans `.astra/keys.json`, non versionné ; l'interface n'en
 reçoit que les 4 derniers caractères) ou `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` dans `.env` (prioritaire, non
 modifiable depuis l'interface ; chargé par `server/env.ts`, importé en premier ; modèle `.env.example`).
@@ -60,7 +60,12 @@ Claude : `output_config.effort` = `medium`, repli serveur en cas de refus (`fall
 `server-side-fallback-2026-07-01`) ; le kit 1.x envoie la clé en `Authorization: Bearer`. Erreurs traduites :
 `noKey`, `providerAuth`, `providerRateLimit`, `providerFailed`, `refused`. Le statut ne fait aucun appel payant et
 ne renvoie jamais de clé. **En démo, jamais d'IA payante** (statut filtré, fournisseur forcé à Ollama).
-Sélecteur de modèle : groupes « · payant ».
+**Une seule source d'IA à la fois** (demande d'Hugo : « un choix clair », pas l'impression d'avoir les deux) : onglets
+Local / Claude / ChatGPT en haut du prompt (`#ai-source-tabs`, `renderAi` dans `main.ts`), choix mémorisé
+(`astra.aiSource`, modèle par source `astra.model.<source>`). Sous l'onglet : seulement les modèles de cette source ;
+Local indisponible → encart « sans IA » ; IA hébergée sans clé → champ de la clé à la place du prompt ; avec clé →
+état (« Clé enregistrée (…WXYZ) », Changer) et mention « facturé par … ». Premier lancement : Local si Ollama
+marche, sinon une IA hébergée déjà configurée. En démo, pas d'onglets.
 Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>`) (`scripts/bench-llm.ts`, 17 cas vérifiables × 2). Résultats
 du 2026-10-27 sur RTX 5080 : qwen3:8b 34/34 en 4,0 s, qwen3:14b 34/34 en 5,9 s, gemma3:4b 29/34, qwen3:4b 26/34 (3 s ;
 échouent sur les retouches nuancées et les vues). **qwen3:8b est le modèle recommandé** (`RECOMMENDED_MODEL`, 5,2 Go) ;

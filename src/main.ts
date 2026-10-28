@@ -21,7 +21,8 @@ import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
 import { AiSetup, type InstallState } from './ui/aiSetup.ts';
-import { openKeysDialog } from './ui/keysDialog.ts';
+import { companyOf, renderKeyForm, renderSourceTabs, type AiSourceId } from './ui/aiSource.ts';
+import type { HostedProvider, KeyInfo } from './api.ts';
 import { ScenePanel, SAVABLE, type SceneRow } from './ui/scenePanel.ts';
 import { linkStatus, linkTo, paramsHash, type SourceLink } from '../shared/link.ts';
 import type { ViewParams } from '../shared/view.ts';
@@ -522,22 +523,61 @@ async function runExport(id: string, label: string) {
 // ---------------------------------------------------------------- prompt
 
 const modelSelect = $<HTMLSelectElement>('#model');
-const MODEL_KEY = 'astra.model';
+const SOURCE_KEY = 'astra.aiSource';
+/** Modèle choisi, mémorisé par source (`astra.model.claude`…). */
+const modelKey = (source: AiSourceId) => `astra.model.${source}`;
 let llmAvailable = true;
 let installState: InstallState = null;
 let lastLlm: LlmStatus = { providers: [] };
+/** Source de l'IA : une seule à la fois (Local, Claude ou ChatGPT), choisie par onglets. */
+let aiSource: AiSourceId | null = (storage.get(SOURCE_KEY) as AiSourceId | null) ?? null;
+let keys: Record<HostedProvider, KeyInfo> | null = null;
 const aiSetup = new AiSetup($('#ai-setup'), {
   retry: () => refreshLlm(),
   install: () => installModel(),
   openManual: () => $<HTMLButtonElement>('.tabs button[data-tab="manual"]').click(),
-  openKeys: () => openKeysDialog(refreshLlm),
 });
-$('#keys-btn').addEventListener('click', () => openKeysDialog(refreshLlm));
+
+/** Source affichée : toujours l'IA locale en démo (celle de l'hôte). */
+const currentSource = (): AiSourceId => (session.demo ? 'ollama' : (aiSource ?? 'ollama'));
+
+/** Onglets, puis selon la source : modèles, encart « sans IA » (locale) ou clé (hébergée). */
+function renderAi() {
+  const source = currentSource();
+  const tabs = $('#ai-source-tabs');
+  tabs.hidden = session.demo;
+  renderSourceTabs(tabs, source, (id) => {
+    aiSource = id;
+    storage.set(SOURCE_KEY, id);
+    renderAi();
+  });
+  const provider = lastLlm.providers.find((p) => p.id === source);
+  llmAvailable = !!provider?.available;
+
+  modelSelect.replaceChildren();
+  const saved = storage.get(modelKey(source));
+  for (const m of provider?.available ? provider.models : []) {
+    modelSelect.add(new Option(m, `${source}:${m}`, false, saved ? saved === m : m === provider!.defaultModel));
+  }
+  $<HTMLButtonElement>('#edit').disabled = !llmAvailable;
+  $('.tab[data-tab="prompt"]').classList.toggle('no-ai', !llmAvailable);
+  $('#ai-note').textContent = source === 'ollama' ? t('ai.note.local') : t('ai.note.paid', { company: companyOf(source) });
+
+  const keyBox = $('#ai-key');
+  keyBox.hidden = source === 'ollama';
+  if (source !== 'ollama') {
+    renderKeyForm(keyBox, source, keys?.[source], async () => {
+      await refreshLlm();
+    });
+  }
+  renderAiSetup();
+}
 
 function renderAiSetup() {
-  $('#ai-setup').hidden = llmAvailable;
-  $('.tab[data-tab="prompt"]').classList.toggle('no-ai', !llmAvailable);
-  if (!llmAvailable) aiSetup.render(lastLlm.providers.find((p) => p.id === 'ollama'), installState, session.demo);
+  // L'encart « sans IA » ne concerne que l'IA locale ; une IA hébergée sans clé montre le champ de la clé.
+  const show = !llmAvailable && currentSource() === 'ollama';
+  $('#ai-setup').hidden = !show;
+  if (show) aiSetup.render(lastLlm.providers.find((p) => p.id === 'ollama'), installState, session.demo);
 }
 
 async function installModel() {
@@ -558,36 +598,24 @@ async function installModel() {
 }
 
 async function refreshLlm() {
-  let llm: LlmStatus;
   try {
-    llm = await api.llmStatus();
+    lastLlm = await api.llmStatus();
   } catch {
-    llm = { providers: [] };
+    lastLlm = { providers: [] };
   }
-  modelSelect.replaceChildren();
-  const saved = storage.get(MODEL_KEY);
-  for (const p of llm.providers) {
-    if (!p.available) continue;
-    const group = document.createElement('optgroup');
-    // Les IA hébergées sont facturées à chaque prompt par leur fournisseur.
-    group.label = p.id === 'ollama' ? p.label : `${p.label} · ${t('panel.paid')}`;
-    for (const m of p.models) {
-      const value = `${p.id}:${m}`;
-      group.append(new Option(m, value, false, saved ? saved === value : m === p.defaultModel));
-    }
-    modelSelect.append(group);
+  if (!session.demo) keys = await api.keys().catch(() => null);
+  // Premier lancement : l'IA locale si elle marche, sinon une IA hébergée déjà configurée.
+  if (!aiSource) {
+    const ready = lastLlm.providers.find((p) => p.available);
+    aiSource = !ready || ready.id === 'ollama' || lastLlm.providers.find((p) => p.id === 'ollama')?.available ? 'ollama' : (ready.id as AiSourceId);
   }
-  const available = llm.providers.some((p) => p.available);
-  lastLlm = llm;
-  llmAvailable = available;
-  $<HTMLButtonElement>('#edit').disabled = !available;
-  if (!installState || 'error' in installState) renderAiSetup();
+  if (!installState || 'error' in installState) renderAi();
 }
 // Ollama installé ou lancé pendant que la page était en arrière-plan : on revérifie au retour.
 window.addEventListener('focus', () => {
-  if (!llmAvailable && !(installState && 'progress' in installState)) refreshLlm();
+  if (!llmAvailable && currentSource() === 'ollama' && !(installState && 'progress' in installState)) refreshLlm();
 });
-modelSelect.addEventListener('change', () => storage.set(MODEL_KEY, modelSelect.value));
+modelSelect.addEventListener('change', () => storage.set(modelKey(currentSource()), modelSelect.value.slice(modelSelect.value.indexOf(':') + 1)));
 
 function renderHistory() {
   const ol = $('#history');
@@ -951,8 +979,6 @@ async function refreshSession() {
 
 /** Badge de l'invité : prompts restants aujourd'hui (détail et date d'expiration au survol). */
 function renderDemoBadge() {
-  // Les invités n'ont pas à toucher aux clés de l'hôte.
-  $('#keys-btn').hidden = session.demo;
   const badge = $('#demo-badge');
   const g = session.guest;
   badge.hidden = !g;

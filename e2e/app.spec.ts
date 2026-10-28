@@ -702,7 +702,8 @@ test('démo avec invitation : prompts restants, quota atteint expliqué, pas d�
   await open(page);
   const badge = page.locator('#demo-badge');
   await expect(badge).toHaveText('Démo · prompts : 1');
-  await expect(page.locator('#keys-btn')).toBeHidden();
+  // En démo, seule l'IA de l'hôte : pas d'onglets Claude / ChatGPT.
+  await expect(page.locator('#ai-source-tabs')).toBeHidden();
   await expect(badge).toHaveAttribute('title', /Alice/);
   await page.fill('#prompt', 'une planète rouge');
   await page.click('#edit');
@@ -720,51 +721,21 @@ test('démo avec invitation : prompts restants, quota atteint expliqué, pas d�
   await expect(box.getByRole('link', { name: 'Télécharger Ollama' })).toHaveCount(0);
 });
 
-test('Claude et ChatGPT dans le sélecteur de modèle, prompt envoyé au bon fournisseur', async ({ page }) => {
+test('source de l’IA : Local, Claude ou ChatGPT, une seule à la fois', async ({ page }) => {
+  let claude = { source: null as string | null, hint: null as string | null };
   await page.route('**/api/llm/status', (r) =>
     r.fulfill({
       json: {
         providers: [
           { id: 'ollama', label: 'Ollama (local)', available: true, models: ['qwen3:8b'], defaultModel: 'qwen3:8b' },
-          { id: 'claude', label: 'Claude (Anthropic)', available: true, models: ['claude-opus-5-5', 'claude-haiku-5-5'], defaultModel: 'claude-opus-5-5' },
+          claude.source
+            ? { id: 'claude', label: 'Claude (Anthropic)', available: true, models: ['claude-opus-5-5', 'claude-haiku-5-5'], defaultModel: 'claude-opus-5-5' }
+            : { id: 'claude', label: 'Claude (Anthropic)', available: false, models: [], defaultModel: null, reason: 'noKey' },
           { id: 'openai', label: 'ChatGPT (OpenAI)', available: false, models: [], defaultModel: null, reason: 'noKey' },
         ],
       },
     }),
   );
-  const bodies: any[] = [];
-  let fail = false;
-  await page.route('**/api/llm/generate', (r) => {
-    const body = r.request().postDataJSON();
-    bodies.push(body);
-    if (fail) return r.fulfill({ status: 502, json: { error: 'Claude : invalid x-api-key', code: 'providerAuth' } });
-    return r.fulfill({ json: { name: 'Héliodore', params: body.current.params } });
-  });
-  await open(page, { mockLlm: false });
-  const groups = await page.$$eval('#model optgroup', (gs) => gs.map((g) => (g as HTMLOptGroupElement).label));
-  // ChatGPT sans clé n'est pas proposé ; Claude est signalé payant.
-  expect(groups).toEqual(['Ollama (local)', 'Claude (Anthropic) · payant']);
-  await page.selectOption('#model', 'claude:claude-haiku-5-5');
-  await page.fill('#prompt', 'une planète dorée');
-  await page.click('#edit');
-  await expect(page.locator('#history li').first()).toContainText('Héliodore');
-  expect(bodies[0]).toMatchObject({ provider: 'claude', model: 'claude-haiku-5-5' });
-
-  fail = true;
-  await page.fill('#prompt', 'encore plus doré');
-  await page.click('#edit');
-  await expect(page.locator('#history li.err')).toContainText('Clé d’API refusée (Claude : invalid x-api-key)');
-});
-
-test('clés d’IA : saisie dans l’interface, erreur expliquée, modèles mis à jour', async ({ page }) => {
-  let claude = { source: null as string | null, hint: null as string | null };
-  let statusCalls = 0;
-  await page.route('**/api/llm/status', (r) => {
-    statusCalls++;
-    const providers: object[] = [{ id: 'ollama', label: 'Ollama (local)', available: true, models: ['qwen3:8b'], defaultModel: 'qwen3:8b' }];
-    if (claude.source) providers.push({ id: 'claude', label: 'Claude (Anthropic)', available: true, models: ['claude-opus-5-5'], defaultModel: 'claude-opus-5-5' });
-    return r.fulfill({ json: { providers } });
-  });
   await page.route('**/api/settings/keys', (r) => r.fulfill({ json: { claude, openai: { source: 'env', hint: '…ABCD' } } }));
   const sentKeys: string[] = [];
   await page.route('**/api/settings/keys/claude', (r) => {
@@ -774,28 +745,55 @@ test('clés d’IA : saisie dans l’interface, erreur expliquée, modèles mis 
     claude = { source: 'app', hint: '…WXYZ' };
     return r.fulfill({ json: claude });
   });
+  const bodies: any[] = [];
+  await page.route('**/api/llm/generate', (r) => {
+    const body = r.request().postDataJSON();
+    bodies.push(body);
+    return r.fulfill({ json: { name: 'Héliodore', params: body.current.params } });
+  });
   await open(page, { mockLlm: false });
-  await page.click('#keys-btn');
-  const dialog = page.locator('dialog.keys');
-  await expect(dialog).toBeVisible();
-  const card = dialog.locator('.key-card[data-provider="claude"]');
-  await expect(card.locator('.key-state')).toHaveText('Aucune clé');
-  // La clé fixée dans .env n'a pas de champ de saisie.
-  await expect(dialog.locator('.key-card[data-provider="openai"] .key-state')).toHaveText('Clé fixée dans le fichier .env (…ABCD)');
-  await expect(dialog.locator('.key-card[data-provider="openai"] input')).toHaveCount(0);
+  const options = () => page.$$eval('#model option', (os) => os.map((o) => (o as HTMLOptionElement).value));
 
-  const input = card.locator('input[type=password]');
+  // Local par défaut : seulement les modèles d'Ollama, pas de champ de clé.
+  await expect(page.locator('#ai-source-tabs button.active')).toHaveText('Local');
+  expect(await options()).toEqual(['ollama:qwen3:8b']);
+  await expect(page.locator('#ai-key')).toBeHidden();
+  await expect(page.locator('#ai-note')).toContainText('gratuite');
+
+  // Claude sans clé : le champ de la clé à la place du prompt.
+  await page.click('#ai-source-tabs button[data-source="claude"]');
+  await expect(page.locator('#ai-key input[type=password]')).toBeVisible();
+  await expect(page.locator('#prompt')).toBeHidden();
+  await expect(page.locator('#edit')).toBeDisabled();
+  const input = page.locator('#ai-key input[type=password]');
   await input.fill('sk-ant-mauvaise-cle-0000');
-  await card.getByRole('button', { name: 'Enregistrer' }).click();
-  await expect(card.locator('.key-message')).toContainText('Clé d’API refusée');
+  await page.locator('#ai-key').getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.locator('#ai-key .key-message')).toContainText('Clé d’API refusée');
   await input.fill('sk-ant-bonne-cle-1234-WXYZ');
   await input.press('Enter');
-  await expect(card.locator('.key-state')).toHaveText('Clé enregistrée (…WXYZ)');
+  await expect(page.locator('#ai-key .key-state')).toHaveText('Clé enregistrée (…WXYZ)');
   expect(sentKeys).toHaveLength(2);
-  await dialog.getByRole('button', { name: 'Fermer' }).click();
-  // La liste des modèles propose maintenant Claude.
-  await expect.poll(async () => page.$$eval('#model optgroup', (gs) => gs.map((g) => (g as HTMLOptGroupElement).label))).toContain('Claude (Anthropic) · payant');
-  expect(statusCalls).toBeGreaterThan(1);
+
+  // Claude avec clé : seulement ses modèles, prompt envoyé à Claude.
+  expect(await options()).toEqual(['claude:claude-opus-5-5', 'claude:claude-haiku-5-5']);
+  await expect(page.locator('#ai-note')).toContainText('facturé par Anthropic');
+  await page.selectOption('#model', 'claude:claude-haiku-5-5');
+  await page.fill('#prompt', 'une planète dorée');
+  await page.click('#edit');
+  await expect(page.locator('#history li').first()).toContainText('Héliodore');
+  expect(bodies.at(-1)).toMatchObject({ provider: 'claude', model: 'claude-haiku-5-5' });
+
+  // ChatGPT avec une clé fixée dans .env : pas de champ, juste l'état.
+  await page.click('#ai-source-tabs button[data-source="openai"]');
+  await expect(page.locator('#ai-key .key-state')).toHaveText('Clé fixée dans le fichier .env (…ABCD)');
+  await expect(page.locator('#ai-key input')).toHaveCount(0);
+
+  // Le choix est mémorisé, ainsi que le modèle de chaque source.
+  await page.click('#ai-source-tabs button[data-source="claude"]');
+  await page.reload();
+  await page.waitForFunction(() => window.astra?.state);
+  await expect(page.locator('#ai-source-tabs button.active')).toHaveText('Claude');
+  await expect(page.locator('#model')).toHaveValue('claude:claude-haiku-5-5');
 });
 
 test('lunes : ajout une à une, ouverture par clic, retour à la planète, enregistrement, GLB', async ({ page }) => {

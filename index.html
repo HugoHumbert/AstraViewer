@@ -74,6 +74,8 @@
           <button data-tab="manual" data-i18n="panel.manual"></button>
         </div>
         <div class="tab" data-tab="prompt">
+          <div id="ai-source-tabs" class="segmented" role="tablist" data-i18n-aria="ai.source.label"></div>
+          <section id="ai-key" hidden></section>
           <div class="prompt-box">
             <textarea id="prompt" rows="5"></textarea>
           </div>
@@ -81,10 +83,8 @@
           <div class="prompt-actions">
             <button id="edit" class="primary" data-i18n="panel.edit" data-i18n-title="panel.editTitle"></button>
           </div>
-          <div class="model-row">
-            <label class="model"><span data-i18n="panel.model"></span> <select id="model"></select></label>
-            <button id="keys-btn" class="small" data-i18n="keys.open" data-i18n-title="keys.openTitle"></button>
-          </div>
+          <label class="model"><span data-i18n="panel.model"></span> <select id="model"></select></label>
+          <p id="ai-note" class="hint"></p>
           <section id="ai-setup" hidden></section>
           <section id="scene-panel" hidden></section>
           <ol id="history"></ol>
