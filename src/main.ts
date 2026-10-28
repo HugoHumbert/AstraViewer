@@ -9,6 +9,7 @@ import { benchmarkGpu } from './render/benchmark.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { moonsSection } from './ui/moonsPanel.ts';
 import { choose } from './ui/dialog.ts';
+import { LibraryFolderPanel } from './ui/libraryFolder.ts';
 import { newMoon } from '../shared/moons.ts';
 import { planetSpec, type PlanetParams } from '../shared/planet.ts';
 import { download, fileName } from './export/planet.ts';
@@ -1004,6 +1005,15 @@ function showDemoGate() {
   $('#demo-gate').hidden = false;
 }
 
+// ---------------------------------------------------------------- dossier de la bibliothèque
+
+const folderPanel = new LibraryFolderPanel($('#library-folder'), toast, () => {
+  refreshLibrary();
+  refreshCatalog();
+  refreshBackgrounds();
+});
+onLocaleChange(() => folderPanel.render());
+
 // ---------------------------------------------------------------- démarrage
 
 fillQualitySelect();
@@ -1018,6 +1028,7 @@ if (!session.demo || session.guest) {
   editor.activate();
   setObject(null, state().name, state().params, false);
   refreshLibrary();
+  if (!session.demo) folderPanel.refresh();
   refreshLlm();
   refreshBackgrounds().then(() => applyBackground(storage.get(BACKGROUND_KEY) ?? ''));
 }

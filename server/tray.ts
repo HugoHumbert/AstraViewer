@@ -18,11 +18,20 @@ const quote = psQuote;
 /**
  * Script PowerShell de l'icône (zone de notification de Windows) : menu Ouvrir / Quitter, clic
  * sur l'icône = ouvrir. Il écrit `ready`, `open` ou `quit` sur sa sortie, et se ferme si le
- * serveur (`parentPid`) disparaît.
+ * serveur (`parentPid`) disparaît. Textes dans la langue d'affichage de Windows (celle que suit
+ * le navigateur, donc l'interface), sinon en anglais (`texts.en`).
  */
-export function trayScript(icon: string, texts: TrayTexts, parentPid: number): string {
+export function trayScript(icon: string, texts: Record<string, TrayTexts>, parentPid: number): string {
+  const table = Object.entries(texts)
+    .map(([lang, t]) => `  ${quote(lang)} = @{ open = ${quote(t.open)}; quit = ${quote(t.quit)}; running = ${quote(t.running)} }`)
+    .join('\n');
   return `
 $ErrorActionPreference = 'Stop'
+$texts = @{
+${table}
+}
+$lang = [System.Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName
+$T = if ($texts.ContainsKey($lang)) { $texts[$lang] } else { $texts['en'] }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -31,9 +40,9 @@ $tray = New-Object System.Windows.Forms.NotifyIcon
 $tray.Icon = New-Object System.Drawing.Icon(${quote(icon)})
 $tray.Text = 'AstraViewer'
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$open = New-Object System.Windows.Forms.ToolStripMenuItem(${quote(texts.open)})
+$open = New-Object System.Windows.Forms.ToolStripMenuItem($T.open)
 $open.Font = New-Object System.Drawing.Font($open.Font, [System.Drawing.FontStyle]::Bold)
-$quit = New-Object System.Windows.Forms.ToolStripMenuItem(${quote(texts.quit)})
+$quit = New-Object System.Windows.Forms.ToolStripMenuItem($T.quit)
 [void]$menu.Items.Add($open)
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$menu.Items.Add($quit)
@@ -46,7 +55,7 @@ $timer.Interval = 2000
 $timer.add_Tick({ if (-not (Get-Process -Id ${parentPid} -ErrorAction SilentlyContinue)) { $tray.Visible = $false; [System.Windows.Forms.Application]::Exit() } })
 $timer.Start()
 $tray.Visible = $true
-$tray.ShowBalloonTip(5000, 'AstraViewer', ${quote(texts.running)}, [System.Windows.Forms.ToolTipIcon]::Info)
+$tray.ShowBalloonTip(5000, 'AstraViewer', $T.running, [System.Windows.Forms.ToolTipIcon]::Info)
 Send 'ready'
 [System.Windows.Forms.Application]::Run()
 $tray.Dispose()
@@ -59,7 +68,7 @@ $tray.Dispose()
  */
 export function startTray(
   icon: string,
-  texts: TrayTexts,
+  texts: Record<string, TrayTexts>,
   on: { ready?: () => void; open: () => void; quit: () => void },
 ): ChildProcess | null {
   if (process.platform !== 'win32') return null;

@@ -1,6 +1,6 @@
 /**
  * AstraViewer en application de bureau (l'exécutable construit par `npm run build:exe`) :
- * - données de l'utilisateur dans `Documents/AstraViewer` (bibliothèque, clés, `.env`) ;
+ * - données de l'utilisateur dans `Documents/AstraViewer` (bibliothèque, déplaçable depuis l'interface ; clés, `.env`) ;
  * - interface embarquée dans l'exécutable, extraite une fois par version ;
  * - une seule instance : relancer l'exécutable rouvre simplement la page ;
  * - serveur joignable depuis cet ordinateur seulement ;
@@ -25,8 +25,10 @@ const packaged = sea.isSea();
 const home = process.env.ASTRA_HOME ?? join(homedir(), 'Documents', 'AstraViewer');
 const cache = join(process.env.LOCALAPPDATA ?? tmpdir(), 'AstraViewer');
 
-/** Textes de l'icône dans la langue du système (comme l'interface). */
-const texts = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('fr') ? fr : en;
+/** Textes de l'icône dans chaque langue de l'interface : le script prend celle de Windows. */
+const trayTexts = Object.fromEntries(
+  Object.entries({ fr, en }).map(([lang, m]) => [lang, { open: m['tray.open'], quit: m['tray.quit'], running: m['tray.running'] }]),
+);
 
 /** Sans console (exécutable fenêtré), les messages vont dans un journal. */
 function redirectLogs() {
@@ -100,13 +102,19 @@ async function main() {
   const { createApp } = await import('./app.ts');
   const { FileStore } = await import('./store.ts');
   const { startTray } = await import('./tray.ts');
-  const server = createServer(createApp(new FileStore(process.env.ASTRA_LIBRARY)));
+  const { LibraryFolder, libraryRoot } = await import('./libraryFolder.ts');
+  const { specs } = await import('../shared/registry.ts');
+  // Bibliothèque : le dossier choisi dans l'interface, sinon `Documents/AstraViewer/library`.
+  const settings = process.env.ASTRA_SETTINGS_FILE ?? join(home, '.astra', 'settings.json');
+  const store = new FileStore(libraryRoot(settings, process.env.ASTRA_LIBRARY));
+  const libraryFolder = new LibraryFolder(store, settings, process.env.ASTRA_LIBRARY, Object.keys(specs));
+  const server = createServer(createApp(store, { libraryFolder }));
   let port = FIRST_PORT;
   while (!(await listen(server, port))) {
     if (++port >= FIRST_PORT + PORTS) throw new Error(`Aucun port libre entre ${FIRST_PORT} et ${FIRST_PORT + PORTS - 1}`);
   }
   const url = `http://localhost:${port}`;
-  console.log(`AstraViewer ${VERSION} sur ${url} (données : ${home})`);
+  console.log(`AstraViewer ${VERSION} sur ${url} (données : ${home}, bibliothèque : ${store.root})`);
   openBrowser(url);
 
   const quit = () => {
@@ -114,7 +122,7 @@ async function main() {
     server.close();
     process.exit(0);
   };
-  startTray(assets.icon, { open: texts['tray.open'], quit: texts['tray.quit'], running: texts['tray.running'] }, {
+  startTray(assets.icon, trayTexts, {
     ready: () => console.log('Icône de notification affichée'),
     open: () => openBrowser(url),
     quit,

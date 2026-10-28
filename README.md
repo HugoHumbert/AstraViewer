@@ -18,7 +18,8 @@ npm run dev
 `npm run build:exe` fabrique `release/AstraViewer.exe` (environ 100 Mo, sans rien à installer) :
 - un double-clic ouvre l'application dans le navigateur ; une icône dans la zone de notification
   (près de l'horloge) montre qu'elle tourne : clic = ouvrir, clic droit → Quitter ;
-- les créations sont rangées dans `Documents\AstraViewer` (bibliothèque, clés d'IA, `.env` facultatif) ;
+- les créations sont rangées dans `Documents\AstraViewer\library` (dossier modifiable en bas de la colonne
+  Bibliothèque : « Changer… ») ; clés d'IA et `.env` facultatif dans `Documents\AstraViewer` ;
 - relancer l'exécutable rouvre simplement la page ; le serveur n'est joignable que depuis cet ordinateur ;
 - journal : `%LOCALAPPDATA%\AstraViewer\astraviewer.log`.
 
@@ -61,7 +62,9 @@ sert à la fois aux curseurs du mode manuel, au format imposé à l'IA et à la 
 Le rendu est calculé à partir de la fiche par des shaders procéduraux, précalculés en textures
 équirectangulaires ([src/render/planet/](src/render/planet/)) : ce que montre la visionneuse est ce qui est exporté.
 
-Les objets enregistrés sont dans `library/<type>/<id>.json` (+ vignette `.png`), non versionnés.
+Les objets enregistrés sont dans `library/<type>/<id>.json` (+ vignette `.png`), non versionnés. Un autre dossier
+se choisit dans l'interface (« Dossier des créations », en bas de la bibliothèque), avec ou sans déplacement des
+créations ; le choix est gardé dans `.astra/settings.json`.
 
 ## Exports
 

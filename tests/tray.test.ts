@@ -12,12 +12,14 @@ describe('icône de notification', () => {
   });
 
   it('script avec les textes de chaque langue, sans chaîne ouverte', () => {
-    for (const t of [fr, en]) {
-      const script = trayScript('C:\\x\\icon.ico', { open: t['tray.open'], quit: t['tray.quit'], running: t['tray.running'] }, 1234);
-      expect(script).toContain(t['tray.open'].replace(/’/g, '’’'));
-      expect(script).toContain('Get-Process -Id 1234');
-      // Chaque ligne a un nombre pair de délimiteurs d'apostrophe.
-      for (const line of script.split('\n')) expect((line.match(/['\u2018\u2019\u201a\u201b]/g) ?? []).length % 2).toBe(0);
-    }
+    const texts = Object.fromEntries(Object.entries({ fr, en }).map(([l, t]) => [l, { open: t['tray.open'], quit: t['tray.quit'], running: t['tray.running'] }]));
+    const script = trayScript('C:\\x\\icon.ico', texts, 1234);
+    for (const t of [fr, en]) expect(script).toContain(t['tray.running'].replace(/’/g, '’’'));
+    // Langue d'affichage de Windows, anglais à défaut.
+    expect(script).toContain('CurrentUICulture.TwoLetterISOLanguageName');
+    expect(script).toContain("$texts['en']");
+    expect(script).toContain('Get-Process -Id 1234');
+    // Chaque ligne a un nombre pair de délimiteurs d'apostrophe.
+    for (const line of script.split('\n')) expect((line.match(/['\u2018\u2019\u201a\u201b]/g) ?? []).length % 2).toBe(0);
   });
 });

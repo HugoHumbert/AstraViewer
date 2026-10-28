@@ -26,7 +26,8 @@ const SAFE = /^[a-z0-9][a-z0-9-]{0,79}$/;
  * (`<racine>/<type>/`), les autres sont rangés sous `<racine>/users/<utilisateur>/<type>/`.
  */
 export class FileStore implements LibraryStore {
-  constructor(private root: string) {}
+  /** Dossier de la bibliothèque (modifiable par `LibraryFolder`). */
+  constructor(public root: string) {}
 
   private dir(user: string, type: string) {
     // Les identifiants arrivent déjà validés par l'API ; on revérifie car ils deviennent des chemins.

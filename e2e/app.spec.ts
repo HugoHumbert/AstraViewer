@@ -956,3 +956,49 @@ test('sans océan, le sol garde ses couleurs (comme avec un tout petit océan)',
   // Avant : à 0, tout le sol passait en roche et neige (gris clair).
   for (let j = 0; j < 3; j++) expect(Math.abs(dry[j] - tiny[j])).toBeLessThan(12);
 });
+
+test('dossier des créations : affiché sous la bibliothèque, changé avec ou sans déplacement', async ({ page }) => {
+  // Tout est simulé : le test ne touche jamais au vrai réglage ni aux vraies créations.
+  const DEFAULT = String.raw`C:\Users\hugo\Documents\AstraViewer\library`;
+  const CHOSEN = String.raw`D:\Films\Surfer\Décors`;
+  let folder = { path: DEFAULT, isDefault: true, objects: 3, canPick: true };
+  const puts: any[] = [];
+  let pickTitle = '';
+  await page.route('**/api/settings/library', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: folder });
+    const body = r.request().postDataJSON();
+    puts.push(body);
+    folder = body.path ? { path: body.path, isDefault: false, objects: 3, canPick: true } : { ...folder, path: DEFAULT, isDefault: true };
+    return r.fulfill({ json: { moved: body.move ? 3 : 0, kept: body.move ? 1 : 0, folder } });
+  });
+  await page.route('**/api/settings/library/pick', (r) => {
+    pickTitle = r.request().postDataJSON().title;
+    return r.fulfill({ json: { path: CHOSEN } });
+  });
+  await open(page);
+  const panel = page.locator('#library-folder');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.lf-path')).toHaveText(String.raw`…\AstraViewer\library`);
+  await expect(panel.locator('.lf-path')).toHaveAttribute('title', DEFAULT);
+  await expect(panel.locator('.lf-reset')).toHaveCount(0);
+
+  // Changer : boîte de Windows (simulée), puis question sur les créations actuelles.
+  await panel.locator('.lf-change').click();
+  await expect(page.locator('dialog.choose')).toContainText('3');
+  expect(pickTitle).toContain('AstraViewer');
+  await page.click('dialog.choose button[data-choice="move"]');
+  await expect(page.locator('#toast')).toContainText(CHOSEN);
+  expect(puts).toEqual([{ path: CHOSEN, move: true }]);
+  await expect(page.locator('#toast')).toContainText('1 existaient déjà');
+  await expect(panel.locator('.lf-path')).toHaveText(String.raw`…\Surfer\Décors`);
+
+  // Retour au dossier par défaut sans déplacer ; Annuler ne change rien.
+  await panel.locator('.lf-reset').click();
+  await page.click('dialog.choose button[data-choice="cancel"]');
+  expect(puts).toHaveLength(1);
+  await panel.locator('.lf-reset').click();
+  await page.click('dialog.choose button[data-choice="leave"]');
+  await expect(panel.locator('.lf-path')).toHaveText(String.raw`…\AstraViewer\library`);
+  expect(puts[1]).toEqual({ path: null, move: false });
+  await page.screenshot({ path: 'test-results/library-folder.png' });
+});

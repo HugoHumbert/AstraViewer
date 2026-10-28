@@ -58,6 +58,9 @@ export const fr = {
   'error.providerFailed': 'L’IA n’a pas pu répondre ({detail}).',
   'error.refused': 'L’IA a refusé cette demande ({detail}) : reformulez-la.',
   'error.keyInvalid': 'Cette clé n’a pas le bon format.',
+  'error.folderInvalid': 'Ce chemin n’est pas utilisable ({detail}) : donnez le chemin complet d’un dossier.',
+  'error.folderNested': 'Le nouveau dossier ne peut pas être à l’intérieur de l’ancien.',
+  'error.folderUnwritable': 'Impossible d’écrire dans ce dossier ({detail}).',
   'error.keyFromEnv': 'Cette clé est fixée dans le fichier .env : modifiez-la là.',
   'stage.drop': 'Déposer la fiche JSON pour l’importer',
 
@@ -174,6 +177,18 @@ export const fr = {
   'library.saved': '« {name} » enregistré',
   'library.saveFailed': "Échec de l'enregistrement : {error}",
   'library.untitled': 'Sans nom',
+  'folder.label': 'Dossier des créations',
+  'folder.change': 'Changer…',
+  'folder.picking': 'Choix du dossier…',
+  'folder.reset': 'Dossier par défaut',
+  'folder.pickTitle': 'Dossier où ranger les créations d’AstraViewer',
+  'folder.prompt': 'Dossier où ranger les créations (chemin complet) :',
+  'folder.moveQuestion': 'Créations dans le dossier actuel : {count}. Les déplacer dans le nouveau dossier ?',
+  'folder.move': 'Les déplacer',
+  'folder.leave': 'Les laisser où elles sont',
+  'folder.moved': 'Créations déplacées dans {path} ({count}).',
+  'folder.switched': 'Créations rangées désormais dans {path}.',
+  'folder.kept': '{count} existaient déjà à l’arrivée : elles sont restées dans l’ancien dossier.',
 
   'confirm.discard': 'Les modifications non enregistrées seront perdues. Continuer ?',
 

@@ -1,8 +1,8 @@
-import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse, LibraryEntry, LibraryItem, LlmStatus, PullProgress, SessionInfo } from '../shared/registry.ts';
+import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse, LibraryEntry, LibraryFolderInfo, LibraryItem, LlmStatus, PullProgress, SessionInfo } from '../shared/registry.ts';
 import { t, type MessageKey } from './i18n/index.ts';
 
 /** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
-const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused'];
+const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable'];
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -52,6 +52,12 @@ export const api = {
   keys: () => call<Record<HostedProvider, KeyInfo>>('GET', '/api/settings/keys'),
   saveKey: (provider: HostedProvider, key: string) => call<KeyInfo>('PUT', `/api/settings/keys/${provider}`, { key }),
   removeKey: (provider: HostedProvider) => call<KeyInfo>('DELETE', `/api/settings/keys/${provider}`),
+  libraryFolder: () => call<LibraryFolderInfo>('GET', '/api/settings/library'),
+  /** Ouvre la boîte « Choisir un dossier » sur l'ordinateur ; null si l'utilisateur annule. */
+  pickLibraryFolder: (title: string) => call<{ path: string | null }>('POST', '/api/settings/library/pick', { title }),
+  /** `path` null : dossier par défaut. `move` : y déplacer les créations actuelles. */
+  setLibraryFolder: (path: string | null, move: boolean) =>
+    call<{ moved: number; kept: number; folder: LibraryFolderInfo }>('PUT', '/api/settings/library', { path, move }),
   llmStatus: () => call<LlmStatus>('GET', '/api/llm/status'),
   generate: (req: GenerateRequest) => call<GenerateResponse>('POST', '/api/llm/generate', req),
   compose: (req: ComposeRequest) => call<ComposeResponse>('POST', '/api/llm/compose', req),

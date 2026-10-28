@@ -13,6 +13,7 @@ import { HOSTED_PROVIDERS, keyInfo, setKey, type HostedProvider } from './aiKeys
 import { claudeCheckKey } from './claude.ts';
 import { openaiCheckKey } from './openai.ts';
 import type { DemoInvites, Invite } from './demo.ts';
+import { pickFolder, type LibraryFolder } from './libraryFolder.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -57,6 +58,8 @@ export interface AppOptions {
   demo?: DemoInvites;
   /** File d'attente des appels à l'IA locale (une demande à la fois par défaut). */
   queue?: AiQueue;
+  /** Dossier de la bibliothèque modifiable depuis l'interface (application locale seulement). */
+  libraryFolder?: LibraryFolder;
 }
 
 export function createApp(store: LibraryStore, options: AppOptions = {}) {
@@ -173,6 +176,28 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     const p = hostedProvider(req);
     setKey(p, null);
     res.json(keyInfo(p));
+  });
+
+  // Dossier de la bibliothèque (application locale : ni en démo, ni sur un service en ligne).
+  const folder = () => {
+    if (demo || !options.libraryFolder) throw fail(403, 'forbidden', 'Dossier non modifiable ici');
+    return options.libraryFolder;
+  };
+  app.get('/api/settings/library', async (_req, res) => {
+    res.json(await folder().info());
+  });
+  // Boîte « Choisir un dossier » de Windows, ouverte sur cet ordinateur (titre traduit par l'interface).
+  app.post('/api/settings/library/pick', async (req, res) => {
+    const f = folder();
+    const title = typeof req.body?.title === 'string' ? req.body.title.slice(0, 200) : '';
+    res.json({ path: await pickFolder((await f.info()).path, title) });
+  });
+  app.put('/api/settings/library', async (req, res) => {
+    const f = folder();
+    const path = req.body?.path;
+    if (path !== null && (typeof path !== 'string' || !path.trim() || path.length > 1000)) throw fail(400, 'folderInvalid', 'Chemin manquant');
+    const result = await f.change(path === null ? null : path.trim(), req.body?.move === true);
+    res.json({ ...result, folder: await f.info() });
   });
 
   // Installation du modèle recommandé (et de lui seul : pas de téléchargement arbitraire).

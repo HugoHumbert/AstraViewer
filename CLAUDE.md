@@ -304,11 +304,25 @@ fichiers de `dist/` + icône + `manifest.json` en assets) → copie de node.exe,
 (ports 5180-5189, une instance qui répond à `/api/session` → on rouvre la page et on s'arrête), écoute sur 127.0.0.1
 seulement, `ASTRA_NO_BROWSER` pour les essais. Icône de notification (`server/tray.ts`) : script PowerShell
 (WinForms `NotifyIcon`, encodé en UTF-16 base64) qui écrit `ready` / `open` / `quit` et se ferme si le serveur
-disparaît ; textes `tray.*` dans la langue du système. **PowerShell prend les apostrophes typographiques (’) pour des
+disparaît ; textes `tray.*` de toutes les langues dans le script, qui prend la **langue d'affichage** de Windows
+(`CurrentUICulture`, celle que suit le navigateur ; le format régional peut différer), anglais à défaut. **PowerShell prend les apostrophes typographiques (’) pour des
 délimiteurs** : `psQuote` les double (bogue du premier essai). Icône : `scripts/make-icon.ts` → `build/icon.ico`
 (versionné), dessin lu dans `public/icon.svg`, aussi favicon de l'interface. Non signé : avertissement SmartScreen au premier lancement.
 Vérifié : serveur, icône affichée, second lancement, disparition de l'icône à l'arrêt, clics Ouvrir / Quitter
 simulés. Pas encore Mac ni Linux.
+
+## Dossier des créations (demande d'Hugo)
+
+En bas de la colonne Bibliothèque : dossier actuel (raccourci, chemin complet en infobulle), « Changer… »,
+« Dossier par défaut » (`src/ui/libraryFolder.ts`). Application locale seulement (`npm run dev` et exécutable) :
+routes `/api/settings/library` refusées en démo ou sans l'option `libraryFolder` de `createApp` (futur service en
+ligne). `server/libraryFolder.ts` : choix gardé dans `.astra/settings.json` (`ASTRA_SETTINGS_FILE` ; exécutable :
+`Documents/AstraViewer/.astra/`), lu au démarrage par `libraryRoot` ; `FileStore.root` change à chaud. « Changer… »
+ouvre la boîte « Choisir un dossier » de Windows (PowerShell, `FolderBrowserDialog`, fenêtre propriétaire au premier
+plan) ; ailleurs, saisie du chemin. S'il y a des créations : les déplacer, les laisser, annuler. Le déplacement ne
+touche **que** les fiches et vignettes rangées par type (`<type>/`, `users/<id>/<type>/`) : le dossier choisi peut
+être « Documents ». Jamais d'écrasement (une création déjà présente à l'arrivée reste dans l'ancien dossier,
+comptée dans `kept`). Nouveau dossier dans l'ancien : refusé (`folderNested`). La démo garde `library/`.
 
 ## Mode démo (invités sur le PC d'Hugo)
 

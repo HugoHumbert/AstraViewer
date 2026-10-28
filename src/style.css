@@ -103,6 +103,16 @@ button.icon { padding: 2px 8px; }
   overflow-y: auto;
 }
 .library .new { width: 100%; margin-bottom: 10px; }
+.library { display: flex; flex-direction: column; }
+/* Dossier des créations, en bas de la colonne (application locale seulement). */
+#library-folder { margin-top: auto; padding-top: 14px; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+#library-folder[hidden] { display: none; }
+#library-folder .lf-label { text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
+#library-folder .lf-path { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#library-folder .lf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#library-folder .lf-change { font-size: 12px; padding: 4px 10px; }
+#library-folder .lf-reset { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; cursor: pointer; }
+#library-folder .lf-reset:hover { color: var(--text); }
 #library-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 #library-list li {
   display: grid;

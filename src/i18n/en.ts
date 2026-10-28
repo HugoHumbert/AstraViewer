@@ -59,6 +59,9 @@ export const en: Record<MessageKey, string> = {
   'error.providerFailed': 'The AI could not answer ({detail}).',
   'error.refused': 'The AI declined this request ({detail}): rephrase it.',
   'error.keyInvalid': 'This key does not have the right format.',
+  'error.folderInvalid': 'This path cannot be used ({detail}): give the full path of a folder.',
+  'error.folderNested': 'The new folder cannot be inside the old one.',
+  'error.folderUnwritable': 'Cannot write to this folder ({detail}).',
   'error.keyFromEnv': 'This key is set in the .env file: change it there.',
   'stage.drop': 'Drop the JSON sheet to import it',
 
@@ -175,6 +178,18 @@ export const en: Record<MessageKey, string> = {
   'library.saved': '“{name}” saved',
   'library.saveFailed': 'Save failed: {error}',
   'library.untitled': 'Untitled',
+  'folder.label': 'Creations folder',
+  'folder.change': 'Change…',
+  'folder.picking': 'Choosing folder…',
+  'folder.reset': 'Default folder',
+  'folder.pickTitle': 'Folder where AstraViewer stores your creations',
+  'folder.prompt': 'Folder where creations are stored (full path):',
+  'folder.moveQuestion': 'Creations in the current folder: {count}. Move them to the new folder?',
+  'folder.move': 'Move them',
+  'folder.leave': 'Leave them where they are',
+  'folder.moved': 'Creations moved to {path} ({count}).',
+  'folder.switched': 'Creations are now stored in {path}.',
+  'folder.kept': '{count} already existed at the destination: they stayed in the old folder.',
 
   'confirm.discard': 'Unsaved changes will be lost. Continue?',
 

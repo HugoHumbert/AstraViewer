@@ -5,17 +5,25 @@ import { join } from 'node:path';
 import { createApp, ROOT } from './app.ts';
 import { DemoInvites } from './demo.ts';
 import { FileStore } from './store.ts';
+import { LibraryFolder, libraryRoot } from './libraryFolder.ts';
+import { specs } from '../shared/registry.ts';
 import { startTunnel } from './tunnel.ts';
 
-const LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
+const DEFAULT_LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
+const SETTINGS = process.env.ASTRA_SETTINGS_FILE ?? join(ROOT, '.astra', 'settings.json');
 const DEMO_DIR = process.env.ASTRA_DEMO_DIR ?? join(ROOT, 'demo');
 const demo = process.argv.includes('--demo');
 // La démo a son propre port : l'application locale (npm run dev) reste utilisable à côté.
 const PORT = Number(process.env.PORT ?? (demo ? 5175 : 5174));
 
 if (!demo) {
-  createApp(new FileStore(LIBRARY)).listen(PORT, () => console.log(`API AstraViewer sur http://localhost:${PORT} (bibliothèque : ${LIBRARY})`));
+  // Dossier choisi dans l'interface (`.astra/settings.json`), sinon `library/`.
+  const store = new FileStore(libraryRoot(SETTINGS, DEFAULT_LIBRARY));
+  const libraryFolder = new LibraryFolder(store, SETTINGS, DEFAULT_LIBRARY, Object.keys(specs));
+  createApp(store, { libraryFolder }).listen(PORT, () => console.log(`API AstraViewer sur http://localhost:${PORT} (bibliothèque : ${store.root})`));
 } else {
+  // La démo garde toujours `library/` (les invités sont dans `library/users/`).
+  const LIBRARY = DEFAULT_LIBRARY;
   if (!existsSync(join(ROOT, 'dist', 'index.html'))) {
     console.error("Interface non compilée : lancer `npm run demo` (qui compile d'abord).");
     process.exit(1);

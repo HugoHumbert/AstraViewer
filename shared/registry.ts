@@ -57,6 +57,17 @@ export interface SessionInfo {
   guest?: { name: string; expiresAt: string; prompts: { used: number; limit: number } };
 }
 
+/** Dossier de la bibliothèque (application locale seulement). */
+export interface LibraryFolderInfo {
+  path: string;
+  /** Dossier par défaut (aucun choix enregistré). */
+  isDefault: boolean;
+  /** Nombre de créations dans ce dossier. */
+  objects: number;
+  /** Une boîte de dialogue « Choisir un dossier » peut s'ouvrir sur l'ordinateur du serveur. */
+  canPick: boolean;
+}
+
 /** Progression de l'installation d'un modèle (une ligne JSON par étape). */
 export interface PullProgress {
   status: string;
