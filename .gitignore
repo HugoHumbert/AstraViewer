@@ -12,4 +12,3 @@ demo/
 # Application de bureau construite (npm run app, build:app)
 release/
 build/app/
-build/exe/

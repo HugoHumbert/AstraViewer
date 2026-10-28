@@ -10,7 +10,7 @@
  */
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell } from 'electron';
 import type { Theme, UpdateState } from '../shared/desktop.ts';
-import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { fr } from '../src/i18n/fr.ts';
@@ -60,7 +60,8 @@ function createWindow(url: string) {
     minWidth: 800,
     minHeight: 560,
     show: false,
-    backgroundColor: '#05070d',
+    // Fond du thème (celui de `--bg`) avant que la page s'affiche.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#05070d' : '#eef1f6',
     title: 'AstraViewer',
     icon: join(app.getAppPath(), 'icon.ico'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: join(app.getAppPath(), 'preload.cjs') },
@@ -157,10 +158,20 @@ async function checkUpdates(): Promise<UpdateState> {
 }
 
 ipcMain.handle('app:version', () => app.getVersion());
-// Thème de l'interface : aussi celui du cadre de la fenêtre et des boîtes de dialogue.
+// Thème de l'interface : aussi celui du cadre de la fenêtre et des boîtes de dialogue. Gardé ici
+// pour le prochain lancement : la fenêtre s'ouvre alors directement sur le bon fond.
+const themeFile = () => join(app.getPath('userData'), 'theme.txt');
 ipcMain.handle('app:theme', (_e, theme: Theme) => {
-  if (theme === 'dark' || theme === 'light' || theme === 'system') nativeTheme.themeSource = theme;
+  if (theme !== 'dark' && theme !== 'light' && theme !== 'system') return;
+  nativeTheme.themeSource = theme;
+  try { writeFileSync(themeFile(), theme); } catch { /* sans gravité */ }
 });
+function restoreTheme() {
+  try {
+    const theme = readFileSync(themeFile(), 'utf8').trim();
+    if (theme === 'dark' || theme === 'light' || theme === 'system') nativeTheme.themeSource = theme;
+  } catch { /* premier lancement : sombre */ }
+}
 ipcMain.handle('update:state', async () => ((await getUpdater()) ? update : { status: 'unavailable' }));
 ipcMain.handle('update:check', () => checkUpdates());
 ipcMain.handle('update:install', async () => {
@@ -181,6 +192,7 @@ async function main() {
   });
   Menu.setApplicationMenu(null);
   await app.whenReady();
+  restoreTheme();
 
   // Emplacements à fixer avant de charger le serveur (ses modules les lisent au chargement).
   process.env.ASTRA_LIBRARY ??= join(home, 'library');

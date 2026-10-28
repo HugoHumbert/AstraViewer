@@ -100,7 +100,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   du GPU (`WEBGL_debug_renderer_info`), `maxTextureSize`, `deviceMemory` et mobile ; `DISPLAY_PROFILES` règle densité
   de pixels, MSAA, ombres, tailles de textures, ciel direct ou précalculé, étapes du trou noir. `exportProfile` dépend
   de la **machine**, jamais du niveau forcé à l'écran. `DynamicResolution` baisse l'échelle de rendu (jusqu'à 0,5)
-  quand les images dépassent ~25 ms et la remonte après 4 s de marge. Sélecteur « Qualité » dans l'en-tête (auto
+  quand les images dépassent ~25 ms et la remonte après 4 s de marge. Sélecteur « Qualité » dans le menu Paramètres (auto
   mémorisé). Si le navigateur masque le nom de la carte (Firefox, Brave, anti-pistage), `benchmarkGpu` mesure la
   puissance au démarrage (~0,1 s ; RTX 5080 ≈ 0,2 ms, rendu logiciel ≈ 26 ms ; seuils 1,5 et 8 ms). Le PC d'Hugo
   était détecté « moyenne » faute de nom de carte. Ne jamais tester `mobile` dans le code de rendu : passer par `ctx.quality()` / `ctx.exports()`.

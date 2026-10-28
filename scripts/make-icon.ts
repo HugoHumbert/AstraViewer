@@ -1,5 +1,5 @@
 /**
- * Icône de l'application (exécutable, zone de notification) : `npx tsx scripts/make-icon.ts`.
+ * Icône de l'application (installeur, fenêtre, barre des tâches, favicon) : `npx tsx scripts/make-icon.ts`.
  * Le dessin (SVG) est rendu par le navigateur à chaque taille, puis assemblé en `build/icon.ico`
  * (images PNG dans le conteneur ICO, accepté par Windows depuis Vista).
  */

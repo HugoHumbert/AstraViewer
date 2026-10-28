@@ -106,7 +106,7 @@ A JSON sheet can be imported back with the "Import" button, or by dropping it on
 
 ## Languages
 
-The interface is in English and French (system language by default, selector at the top right). To add a
+The interface is in English and French (system language by default, changeable in the Settings menu, ⚙ at the top right). To add a
 language, see [src/i18n/index.ts](src/i18n/index.ts).
 
 ## Guest demo
@@ -126,6 +126,10 @@ npm run test:app   # end-to-end test of the desktop app
 npm run build:app  # Windows installer (release/AstraViewer-Setup-<version>.exe)
 npm version minor  # then git push --follow-tags: GitHub builds and publishes the installer
 ```
+
+While developing, `npm run dev` reloads by itself: the page updates as soon as a file under `src/` changes,
+and the API restarts when a file under `server/` changes. `npm run app` rebuilds and opens the desktop app
+without installing it. The installed app only changes when a new version is published (it then updates itself).
 
 How it works: an object is a **parameter sheet**. Each type's schema ([shared/planet.ts](shared/planet.ts), …) is
 used for the manual sliders, for the format imposed on the AI, and to validate sheets. The AI does not draw: it

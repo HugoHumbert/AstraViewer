@@ -1,6 +1,7 @@
 /**
  * Application de bureau (Electron).
- *   npm run app            prépare `build/app` et lance l'application (essai)
+ *   npm run app            prépare `build/app` et lance l'application (essai) ; `prepare` : préparer seulement (tests)
+ *   (`dir` : application empaquetée sans installeur, `release/win-unpacked`)
  *   npm run build:app      installeur Windows : `release/AstraViewer-Setup-<version>.exe`
  *   npm run release        installeur publié sur GitHub (GitHub Actions, voir .github/workflows/release.yml)
  * Étapes : interface (vite build) → processus principal et serveur regroupés en un seul fichier
