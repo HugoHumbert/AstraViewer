@@ -306,7 +306,7 @@ seulement, `ASTRA_NO_BROWSER` pour les essais. Icône de notification (`server/t
 (WinForms `NotifyIcon`, encodé en UTF-16 base64) qui écrit `ready` / `open` / `quit` et se ferme si le serveur
 disparaît ; textes `tray.*` dans la langue du système. **PowerShell prend les apostrophes typographiques (’) pour des
 délimiteurs** : `psQuote` les double (bogue du premier essai). Icône : `scripts/make-icon.ts` → `build/icon.ico`
-(versionné), même dessin que le favicon. Non signé : avertissement SmartScreen au premier lancement.
+(versionné), dessin lu dans `public/icon.svg`, aussi favicon de l'interface. Non signé : avertissement SmartScreen au premier lancement.
 Vérifié : serveur, icône affichée, second lancement, disparition de l'icône à l'arrêt, clics Ouvrir / Quitter
 simulés. Pas encore Mac ni Linux.
 

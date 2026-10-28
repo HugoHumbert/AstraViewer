@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Icône d'AstraViewer (onglet du navigateur, exécutable, zone de notification : scripts/make-icon.ts).
+       Planète bleue éclairée de côté, anneau incliné qui passe devant (moitié basse) et derrière. -->
+  <defs>
+    <radialGradient id="sphere" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#cfe0ff"/>
+      <stop offset="0.35" stop-color="#6fa3ff"/>
+      <stop offset="0.8" stop-color="#2a4fae"/>
+      <stop offset="1" stop-color="#14245a"/>
+    </radialGradient>
+    <clipPath id="front"><rect x="0" y="32" width="64" height="32"/></clipPath>
+  </defs>
+  <g transform="rotate(-22 32 32)">
+    <ellipse cx="32" cy="32" rx="29" ry="8.5" fill="none" stroke="#c9d9ff" stroke-width="3.2" opacity="0.85"/>
+  </g>
+  <circle cx="32" cy="32" r="18.5" fill="url(#sphere)"/>
+  <g transform="rotate(-22 32 32)" clip-path="url(#front)">
+    <ellipse cx="32" cy="32" rx="29" ry="8.5" fill="none" stroke="#e6eeff" stroke-width="3.2"/>
+  </g>
+</svg>
