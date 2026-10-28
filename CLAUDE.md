@@ -340,6 +340,14 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   créée en **brouillon** avant electron-builder et publiée après : ses envois simultanés tentaient chacun de la créer
   (422 « Published releases must have a valid tag », v0.1.0 restée sans installeur ni `latest.yml`). Version : `npm version minor`
   puis `git push --follow-tags`.
+- **winget** (`winget install HugoHumbert.AstraViewer`, pour éviter l'avertissement SmartScreen d'un installeur
+  téléchargé non signé ; diffusion sur Reddit visée par Hugo) : première fiche dans `packaging/winget/0.1.1/`
+  (format 1.12.0, `nullsoft`, `Scope: user`, `ProductCode` = clé de désinstallation
+  `e464f30b-c6ca-54b8-8884-e981ce214886`, fixe car dérivée de l'appId), validée par `winget validate` ; installation
+  silencieuse `/S` vérifiée (ni lancement ni Ollama). Soumise une fois à la main par Hugo (`wingetcreate submit`) ;
+  ensuite l'étape « winget » du workflow propose chaque version (`wingetcreate update --submit`, secret
+  `WINGET_TOKEN`, jeton classique `public_repo` ; sautée sans lui). Smart App Control bloque quand même les
+  programmes non signés (seule la signature règle ce cas).
 - **Piège** : le terminal de VS Code (lui-même Electron) définit `ELECTRON_RUN_AS_NODE=1` ; Electron démarre alors
   comme Node. `build-app.ts run` et le test le retirent.
 - Test : `npm run test:app` (Playwright `_electron`, `e2e-app/`, données temporaires, port 5195) : fenêtre, adresse,

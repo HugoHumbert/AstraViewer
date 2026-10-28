@@ -47,3 +47,16 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      # Catalogue winget (`winget install HugoHumbert.AstraViewer`) : wingetcreate reprend la fiche publiée
+      # (packaging/winget/ pour la première), y met la nouvelle adresse et son empreinte, et propose la mise à
+      # jour à microsoft/winget-pkgs. WINGET_TOKEN : jeton classique « public_repo » ; sans lui, étape sautée.
+      - name: winget
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) { Write-Host 'WINGET_TOKEN absent : catalogue winget non mis à jour.'; exit 0 }
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          $base = "https://github.com/HugoHumbert/AstraViewer-releases/releases"
+          curl.exe -sSL --fail -o wingetcreate.exe https://aka.ms/wingetcreate/latest
+          .\wingetcreate.exe update HugoHumbert.AstraViewer --version $v --urls "$base/download/v$v/AstraViewer-Setup-$v.exe" --release-notes-url "$base/tag/v$v" --submit --token $env:WINGET_TOKEN
