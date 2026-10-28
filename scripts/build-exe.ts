@@ -23,6 +23,19 @@ const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
 if (process.platform !== 'win32') throw new Error('Construction prévue pour Windows (exécutable .exe)');
 
+/**
+ * Windows verrouille un exécutable lancé : celui qu'on remplace est arrêté (les créations sont
+ * déjà enregistrées sur le disque ; l'onglet du navigateur se reconnectera au nouveau).
+ */
+function stopRunning(exe: string) {
+  const ps = (cmd: string) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8' }).trim();
+  const path = exe.replaceAll("'", "''");
+  const ids = ps(`Get-Process AstraViewer -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${path}' } | ForEach-Object { $_.Id }`);
+  if (!ids) return;
+  console.log(`   ${relative(ROOT, exe)} est lancé (processus ${ids.split(/\s+/).join(', ')}) : arrêt pour le remplacer`);
+  ps(`Stop-Process -Id ${ids.split(/\s+/).join(',')} -Force; Start-Sleep -Milliseconds 500`);
+}
+
 console.log('1/5 Interface');
 execSync('npx vite build', { cwd: ROOT, stdio: 'inherit' });
 
@@ -64,6 +77,7 @@ execFileSync(process.execPath, ['--experimental-sea-config', join(OUT, 'sea-conf
 
 console.log('4/5 Exécutable');
 mkdirSync(dirname(EXE), { recursive: true });
+stopRunning(EXE);
 rmSync(EXE, { force: true });
 copyFileSync(process.execPath, EXE);
 // Icône et nom d'abord (rcedit réécrit les ressources), puis le bloc de l'application.
