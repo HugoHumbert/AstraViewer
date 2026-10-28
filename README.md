@@ -1,88 +1,146 @@
 # AstraViewer
 
-Générateur de décors spatiaux (planètes, étoiles, trous noirs, astéroïdes, skyboxes) et de vues composées,
-piloté par prompt ou par réglages manuels, avec export d'images et de modèles 3D.
+Generator of space scenery (planets, stars, black holes, asteroid fields, skyboxes) and composed views, driven by
+prompts or manual settings, with image and 3D model exports.
 
-## Lancer
+Describe what you want ("a violet gas giant with turbulent bands and thin icy rings"): an AI picks the parameters,
+and procedural shaders render the result in your browser. Every object can then be fine-tuned with sliders, saved
+to your library, and exported as a high-resolution PNG or as a 3D scene for Blender or Unreal.
 
-```
-npm install
-npm run dev
-```
+## Installation
 
-- Interface : http://localhost:5173 (depuis un téléphone sur le même réseau : http://<ip-du-pc>:5173)
-- API : http://localhost:5174 (bibliothèque et appels à l'IA)
+AstraViewer runs in your browser, on your own computer. There are two ways to install it.
 
-## Application de bureau (Windows)
+### Option 1: Windows desktop app
 
-`npm run build:exe` fabrique `release/AstraViewer.exe` (environ 100 Mo, sans rien à installer) :
-- un double-clic ouvre l'application dans le navigateur ; une icône dans la zone de notification
-  (près de l'horloge) montre qu'elle tourne : clic = ouvrir, clic droit → Quitter ;
-- les créations sont rangées dans `Documents\AstraViewer\library` (dossier modifiable en bas de la colonne
-  Bibliothèque : « Changer… ») ; clés d'IA et `.env` facultatif dans `Documents\AstraViewer` ;
-- relancer l'exécutable rouvre simplement la page ; le serveur n'est joignable que depuis cet ordinateur ;
-- journal : `%LOCALAPPDATA%\AstraViewer\astraviewer.log`.
+A single `AstraViewer.exe`, with nothing else to install. Prebuilt executables are not published yet, so build it
+once from the sources (Node.js needed for the build only):
 
-L'exécutable n'est pas signé : au premier lancement, Windows (SmartScreen) affiche « Windows a protégé
-votre ordinateur » ; « Informations complémentaires » puis « Exécuter quand même ».
-L'IA locale (Ollama) s'installe à part ; Claude et ChatGPT marchent avec une clé.
+1. Install [Node.js](https://nodejs.org) 24 or later, and [Git](https://git-scm.com).
+2. In a terminal:
 
-## Démo pour des invités
+   ```sh
+   git clone https://github.com/HugoHumbert/AstraViewer.git
+   cd AstraViewer
+   npm install
+   npm run build:exe
+   ```
 
-`npm run demo` ouvre l'application à des invités depuis ce PC (lien personnel, quota de prompts, tunnel
-Cloudflare). Voir [docs/demo.md](docs/demo.md).
+3. Run `release\AstraViewer.exe` (you can copy it anywhere, for example to your desktop).
 
-## Tests
+The first time, Windows SmartScreen shows "Windows protected your PC" because the executable is not signed: click
+"More info", then "Run anyway".
 
-```
-npm test           # unitaires (Vitest)
-npm run test:e2e   # bout en bout dans Edge (Playwright)
-npm run check      # TypeScript + tout
-```
+Once it is running:
 
-L'IA passe par Ollama (`OLLAMA_URL`, par défaut http://localhost:11434 ; modèle par défaut
-`OLLAMA_MODEL=qwen3:14b`), gratuit et local. Claude et ChatGPT sont aussi possibles, payants : choisir leur
-onglet en haut du prompt et y coller une clé d'API (vérifiée, puis gardée sur le serveur dans `.astra/keys.json`),
-ou la mettre dans `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` ; modèle `.env.example`). Une seule IA à la fois :
-Local, Claude ou ChatGPT.
+- the app opens in your browser;
+- an icon in the notification area (next to the clock) shows that it is running: click it to open the app,
+  right-click → Quit to stop it;
+- running the executable again simply reopens the page; a newer build replaces the running one;
+- your creations are stored in `Documents\AstraViewer\library`; you can pick another folder at the bottom of the
+  library column ("Creations folder" → "Change…"), and move your creations there or leave them where they are;
+- the server only accepts connections from your own computer;
+- log file: `%LOCALAPPDATA%\AstraViewer\astraviewer.log`.
 
-## Langues
+To update: `git pull`, `npm install`, `npm run build:exe` (the running executable is stopped and replaced).
 
-Interface en français et en anglais (langue du système par défaut, sélecteur en haut à droite).
-Ajouter une langue : voir [src/i18n/index.ts](src/i18n/index.ts).
+### Option 2: from the sources (any system)
 
-## Import
+1. Install [Node.js](https://nodejs.org) 24 or later, and [Git](https://git-scm.com).
+2. In a terminal:
 
-Une fiche JSON exportée se réimporte avec le bouton « Importer » ou en la déposant sur la vue.
+   ```sh
+   git clone https://github.com/HugoHumbert/AstraViewer.git
+   cd AstraViewer
+   npm install
+   npm run dev
+   ```
 
-## Principe
+3. Open <http://localhost:5173>. From a phone on the same network: `http://<your-computer's-ip>:5173`.
 
-Un objet est une **fiche de paramètres**. Le schéma de chaque type ([shared/planet.ts](shared/planet.ts))
-sert à la fois aux curseurs du mode manuel, au format imposé à l'IA et à la validation des fiches.
-Le rendu est calculé à partir de la fiche par des shaders procéduraux, précalculés en textures
-équirectangulaires ([src/render/planet/](src/render/planet/)) : ce que montre la visionneuse est ce qui est exporté.
+The API runs on <http://localhost:5174> (library and AI calls). Saved objects go to `library/<type>/` in the
+project folder, or to the folder chosen in the app.
 
-Les objets enregistrés sont dans `library/<type>/<id>.json` (+ vignette `.png`), non versionnés. Un autre dossier
-se choisit dans l'interface (« Dossier des créations », en bas de la bibliothèque), avec ou sans déplacement des
-créations ; le choix est gardé dans `.astra/settings.json`.
+## Setting up the AI
+
+The prompt needs an AI. Choose one of the three tabs at the top of the Prompt panel (only one is used at a time).
+Without any AI, the sliders and the "Random" button still work.
+
+**Local (free)**: [Ollama](https://ollama.com/download) runs the AI on your computer.
+
+1. Install Ollama and start it.
+2. In AstraViewer, click "Install qwen3:8b" (5.2 GB download), or in a terminal: `ollama pull qwen3:8b`.
+
+qwen3:8b is the recommended model (a recent graphics card with 8 GB or more makes it fast). Other installed Ollama
+models also appear in the list.
+
+**Claude or ChatGPT (paid, nothing to install)**: open the Claude or ChatGPT tab and paste an API key, created at
+[console.anthropic.com](https://console.anthropic.com) or [platform.openai.com](https://platform.openai.com). The
+key is checked, then kept on your computer (`.astra/keys.json`, or `Documents\AstraViewer\.astra\` for the
+desktop app); the page only ever shows its last 4 characters. Usage is billed by Anthropic or OpenAI.
+
+You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and
+`OLLAMA_URL` / `OLLAMA_MODEL` for Ollama. Keys set in `.env` take priority and cannot be changed from the app.
+
+## What you can create
+
+- **Planets**: terrain, oceans, clouds, cyclones, ice caps, city lights, craters, gas giants with storms, rings,
+  atmosphere, and up to 5 nearby moons (each one a full planet you can edit).
+- **Stars**: animated surface, corona and lens effects, colour from temperature.
+- **Black holes**: gravitational lensing of the background, accretion disc.
+- **Asteroid fields**: a scene you fly through (drag to look, WASD/ZQSD to move).
+- **Skyboxes**: Milky Way, nebulae, galaxies, stars.
+- **Views**: compose a shot by prompt ("the skybox Toto, and on the right the planet Tata filling much of the
+  screen"); type `@` to insert the name of a saved object.
+
+The quality adapts to your graphics card (selector in the header), from a small laptop to a high-end desktop.
 
 ## Exports
 
-| Type | Format | Contenu |
+| Type | Format | Contents |
 |---|---|---|
-| Planète | PNG 1080p / 4K | la vue, textures 8K et suréchantillonnage 2× |
-| Planète | GLB 4K / 8K | sphère + textures (couleur, normales, rugosité, émission), nuages, anneaux. 1 unité = 1 rayon planétaire |
-| Étoile | PNG 1080p / 4K | la vue (surface, couronne, effets de lentille) |
-| Étoile | GLB | sphère émissive, texture 4K |
-| Trou noir | PNG 1080p / 4K | la vue, lentille gravitationnelle comprise (non exportable en 3D) |
-| Astéroïdes | PNG 1080p / 4K | la vue |
-| Astéroïdes | GLB | un bloc du décor (à répéter en tuiles), rochers instanciés (EXT_mesh_gpu_instancing, Blender 3.6+) |
-| Vue | PNG 1080p / 4K | l'image cadrée (16:9), textures des planètes en haute résolution |
-| Vue | GLB | la scène : planètes, étoiles, astéroïdes, caméra et lumière (fond à exporter en HDR) |
-| Skybox | HDR 8K (.hdr) | panorama équirectangulaire HDR : fond de scène Blender (World), HDRI Backdrop Unreal |
-| Skybox | PNG 8K | panorama tonemappé |
-| Skybox | Cubemap (.zip) | 6 faces PNG 2048 (px, nx, py, ny, pz, nz) |
-| Tous | JSON | la fiche de paramètres |
+| Planet | PNG 1080p / 4K | the view, 8K textures and 2× supersampling |
+| Planet | GLB 4K / 8K | sphere + textures (colour, normals, roughness, emission), clouds, rings. 1 unit = 1 planet radius |
+| Star | PNG 1080p / 4K | the view (surface, corona, lens effects) |
+| Star | GLB | emissive sphere, 4K texture |
+| Black hole | PNG 1080p / 4K | the view, lensing included (cannot be exported in 3D) |
+| Asteroids | PNG 1080p / 4K | the view |
+| Asteroids | GLB | one block of the field (to tile), instanced rocks (EXT_mesh_gpu_instancing, Blender 3.6+) |
+| View | PNG 1080p / 4K | the framed image (16:9), planet textures in high resolution |
+| View | GLB | the scene: planets, stars, asteroids, camera and light (export the background as HDR) |
+| Skybox | HDR 8K (.hdr) | equirectangular HDR panorama: Blender World background, Unreal HDRI Backdrop |
+| Skybox | PNG 8K | tone-mapped panorama |
+| Skybox | Cubemap (.zip) | 6 PNG faces, 2048 px (px, nx, py, ny, pz, nz) |
+| All | JSON | the parameter sheet |
 
-L'atmosphère est un effet de rendu : elle n'est pas dans le GLB, mais ses paramètres sont dans les
-extras glTF (`astraviewer.atmosphere`) pour la recréer dans Blender ou Unreal.
+The atmosphere is a rendering effect: it is not in the GLB, but its parameters are in the glTF extras
+(`astraviewer.atmosphere`) so you can recreate it in Blender or Unreal.
+
+A JSON sheet can be imported back with the "Import" button, or by dropping it onto the view.
+
+## Languages
+
+The interface is in English and French (system language by default, selector at the top right). To add a
+language, see [src/i18n/index.ts](src/i18n/index.ts).
+
+## Guest demo
+
+`npm run demo` opens the app to invited guests from your computer (personal links, daily prompt quota, Cloudflare
+tunnel, local AI only). Guide (in French): [docs/demo.md](docs/demo.md).
+
+## Development
+
+```sh
+npm run dev        # interface on :5173 + API on :5174
+npm test           # unit tests (Vitest)
+npm run test:e2e   # end-to-end tests in Edge (Playwright)
+npm run check      # TypeScript + all tests
+npm run build:exe  # Windows desktop app (release/AstraViewer.exe)
+```
+
+How it works: an object is a **parameter sheet**. Each type's schema ([shared/planet.ts](shared/planet.ts), …) is
+used for the manual sliders, for the format imposed on the AI, and to validate sheets. The AI does not draw: it
+chooses values. Rendering is computed from the sheet by procedural shaders, baked into equirectangular textures
+([src/render/planet/](src/render/planet/)): what the viewer shows is what gets exported.
+
+Project notes and technical decisions (in French): [CLAUDE.md](CLAUDE.md).
