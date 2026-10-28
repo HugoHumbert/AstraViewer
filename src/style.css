@@ -438,6 +438,9 @@ select {
 #ai-setup progress { width: 100%; }
 .ai-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .ai-actions > .button, .ai-actions > button.primary { flex: 1; }
+.ai-hosted { align-items: center; }
+.ai-hosted .hint { flex: 1 1 100%; }
+.ai-hosted button { flex: 1; }
 .ai-manual { align-items: center; border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 0; }
 .ai-manual .hint { flex: 1; min-width: 12em; }
 

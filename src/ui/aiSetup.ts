@@ -1,4 +1,5 @@
 import type { LlmStatus } from '../../shared/registry.ts';
+import type { HostedProvider } from '../api.ts';
 import { t } from '../i18n/index.ts';
 
 type Provider = LlmStatus['providers'][number];
@@ -7,6 +8,8 @@ export interface AiSetupActions {
   retry(): void;
   install(): void;
   openManual(): void;
+  /** Passe à une IA hébergée (son onglet, où l'on saisit la clé). */
+  useHosted(provider: HostedProvider): void;
 }
 
 /** État de l'installation du modèle : progression de 0 à 1, ou erreur. */
@@ -15,9 +18,9 @@ export type InstallState = { progress: number } | { error: string } | null;
 export const OLLAMA_DOWNLOAD = 'https://ollama.com/download';
 
 /**
- * Encart affiché à la place du prompt quand aucune IA n'est disponible : la cause
- * (Ollama absent, Ollama sans modèle, serveur injoignable), la marche à suivre, et le rappel
- * que les réglages et le dé fonctionnent sans IA.
+ * Encart affiché sous l'onglet « Local » quand l'IA locale ne marche pas : la cause (Ollama
+ * absent, Ollama sans modèle, serveur injoignable), la marche à suivre, l'autre possibilité
+ * (Claude ou ChatGPT avec une clé) et le rappel que les réglages et le dé fonctionnent sans IA.
  */
 export class AiSetup {
   constructor(private el: HTMLElement, private actions: AiSetupActions) {}
@@ -33,7 +36,8 @@ export class AiSetup {
       return parent.appendChild(b);
     };
 
-    this.el.append(Object.assign(document.createElement('h3'), { textContent: t('ai.title') }));
+    const local = !demo && (ollama?.reason === 'noModel' || ollama?.reason === 'offline');
+    this.el.append(Object.assign(document.createElement('h3'), { textContent: t(local ? 'ai.titleLocal' : 'ai.title') }));
     if (demo) {
       p(t('ai.demoOffline'));
       button(row(), t('ai.retry'), () => this.actions.retry());
@@ -62,9 +66,15 @@ export class AiSetup {
       p(t('ai.server'));
       button(row(), t('ai.retry'), () => this.actions.retry());
     }
-    // Sans IA locale, une clé Claude ou ChatGPT suffit (pas en démo : c'est l'IA de l'hôte).
-    // Sans IA locale, Claude ou ChatGPT restent possibles (onglets du haut ; pas en démo).
-    if (!demo) p(t('ai.hosted'), 'hint');
+    // Sans IA locale, une clé Claude ou ChatGPT suffit (pas en démo : c'est l'IA de l'hôte ; pas
+    // si le serveur ne répond pas : c'est lui qui appelle ces IA).
+    if (local) {
+      const hosted = row();
+      hosted.classList.add('ai-hosted');
+      hosted.append(Object.assign(document.createElement('span'), { className: 'hint', textContent: t('ai.hosted') }));
+      button(hosted, t('ai.useClaude'), () => this.actions.useHosted('claude'));
+      button(hosted, t('ai.useOpenai'), () => this.actions.useHosted('openai'));
+    }
     const manual = row();
     manual.classList.add('ai-manual');
     manual.append(Object.assign(document.createElement('span'), { className: 'hint', textContent: t('ai.manual') }));

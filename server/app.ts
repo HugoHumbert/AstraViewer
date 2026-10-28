@@ -55,7 +55,7 @@ export interface AppOptions {
    * bibliothèque et un quota d'appels à l'IA. Sans invitation valide, l'API répond 401.
    */
   demo?: DemoInvites;
-  /** File d'attente des appels à l'IA (une demande à la fois par défaut). */
+  /** File d'attente des appels à l'IA locale (une demande à la fois par défaut). */
   queue?: AiQueue;
 }
 
@@ -104,14 +104,17 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     res.json(info);
   });
 
-  /** Appel à l'IA : quota de l'invité (rendu si l'appel échoue), puis file d'attente. */
-  async function withAi<T>(req: express.Request, fn: () => Promise<T>): Promise<T> {
+  /**
+   * Appel à l'IA : quota de l'invité (rendu si l'appel échoue), puis file d'attente pour l'IA locale
+   * (une seule carte graphique) ; Claude et ChatGPT tournent chez leur fournisseur, sans file.
+   */
+  async function withAi<T>(req: express.Request, provider: string, fn: () => Promise<T>): Promise<T> {
     const invite = guestOf(req);
     if (demo && invite && !demo.consume(invite)) {
       throw fail(429, 'quota', "Quota d'appels à l'IA atteint pour aujourd'hui");
     }
     try {
-      return await queue.run(fn);
+      return await (provider === 'ollama' ? queue.run(fn) : fn());
     } catch (e) {
       if (demo && invite) demo.refund(invite);
       throw e;
@@ -143,8 +146,6 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     res.json(status);
   });
 
-  // Installation du modèle recommandé (et de lui seul : pas de téléchargement arbitraire).
-  // Réponse en NDJSON : une ligne de progression par étape, une ligne `error` en cas d'échec.
   // ---------------------------------------------------------------- clés des IA hébergées
   // Saisies dans l'interface, gardées sur le serveur ; on ne renvoie que leur fin. Pas en démo :
   // les invités n'ont pas à toucher aux clés de l'hôte.
@@ -174,6 +175,8 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     res.json(keyInfo(p));
   });
 
+  // Installation du modèle recommandé (et de lui seul : pas de téléchargement arbitraire).
+  // Réponse en NDJSON : une ligne de progression par étape, une ligne `error` en cas d'échec.
   app.post('/api/llm/pull', async (_req, res) => {
     if (demo) throw fail(403, 'forbidden', 'Installation impossible en démo');
     res.setHeader('content-type', 'application/x-ndjson');
@@ -193,7 +196,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     checkType(body.type);
     checkPrompt(body.prompt);
     if (demo) Object.assign(body, { provider: 'ollama', model: await demoModel() });
-    res.json(await withAi(req, () => generate(specs[body.type], body)));
+    res.json(await withAi(req, body.provider, () => generate(specs[body.type], body)));
   });
 
   app.post('/api/llm/compose', async (req, res) => {
@@ -212,7 +215,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       const item = await store.get(user, type, id);
       return item ? { name: item.name, params: sanitize(specs[type], item.params), updatedAt: item.updatedAt } : null;
     };
-    res.json(await withAi(req, () => composeView(body, catalog, load)));
+    res.json(await withAi(req, body.provider, () => composeView(body, catalog, load)));
   });
 
   app.get('/api/library/:type', async (req, res) => {

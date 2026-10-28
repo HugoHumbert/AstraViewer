@@ -653,6 +653,14 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers les ré
   await expect(box).toBeVisible();
   await expect(page.locator('#prompt')).toBeHidden();
   await expect(box.getByRole('link', { name: 'Télécharger Ollama' })).toHaveAttribute('href', 'https://ollama.com/download');
+  await expect(box).toContainText('Claude ou ChatGPT, payants');
+  // « Utiliser Claude » mène à son onglet (saisie de la clé), puis retour à l'IA locale.
+  await box.getByRole('button', { name: 'Utiliser Claude' }).click();
+  await expect(page.locator('#ai-source-tabs button.active')).toHaveText('Claude');
+  await expect(page.locator('#ai-key input[type=password]')).toBeVisible();
+  await expect(box).toBeHidden();
+  await page.click('#ai-source-tabs button[data-source="ollama"]');
+  await expect(box).toBeVisible();
 
   // Ollama lancé sans modèle : installation en un clic, puis le prompt revient.
   status = { providers: [{ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, reason: 'noModel', install: { model: 'qwen3:8b', sizeGb: 5.2 } }] };

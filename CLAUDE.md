@@ -63,7 +63,8 @@ ne renvoie jamais de clé. **En démo, jamais d'IA payante** (statut filtré, fo
 **Une seule source d'IA à la fois** (demande d'Hugo : « un choix clair », pas l'impression d'avoir les deux) : onglets
 Local / Claude / ChatGPT en haut du prompt (`#ai-source-tabs`, `renderAi` dans `main.ts`), choix mémorisé
 (`astra.aiSource`, modèle par source `astra.model.<source>`). Sous l'onglet : seulement les modèles de cette source ;
-Local indisponible → encart « sans IA » ; IA hébergée sans clé → champ de la clé à la place du prompt ; avec clé →
+Local indisponible → encart « L'IA locale n'est pas prête » (cause, Télécharger / Installer, boutons « Utiliser Claude /
+ChatGPT » qui changent d'onglet) ; IA hébergée sans clé → champ de la clé à la place du prompt ; avec clé →
 état (« Clé enregistrée (…WXYZ) », Changer) et mention « facturé par … ». Premier lancement : Local si Ollama
 marche, sinon une IA hébergée déjà configurée. En démo, pas d'onglets.
 Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>`) (`scripts/bench-llm.ts`, 17 cas vérifiables × 2). Résultats
@@ -83,7 +84,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
     structurée hors curseurs (la composition `scene` d'une vue), validée par `sanitize`. `registry.ts` : registre et types d'API.
 - `server/` : Express. `app.ts` (`createApp(store, { userOf, demo, queue })`, testable), `store.ts` (`LibraryStore` cloisonné par
   utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
-  (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false`).
+  (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false` ;
+  `llmChat` aiguille vers Ollama, `claude.ts` ou `openai.ts`). File d'attente (`AiQueue`) pour Ollama seulement.
 - `src/ui/` : composants d'interface hors éditeurs (autocomplétion `@`, panneau « Dans la scène », encart « IA indisponible »).
 - `src/editors/` : un éditeur par type (`Editor` dans `types.ts`) : rendu, exports, textes d'UI. `main.ts` est générique
   (un état par type, onglets, bibliothèque, prompt, exports).

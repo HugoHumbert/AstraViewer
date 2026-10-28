@@ -21,7 +21,7 @@ import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
 import { AiSetup, type InstallState } from './ui/aiSetup.ts';
-import { companyOf, renderKeyForm, renderSourceTabs, type AiSourceId } from './ui/aiSource.ts';
+import { AI_SOURCES, companyOf, renderKeyForm, renderSourceTabs, type AiSourceId } from './ui/aiSource.ts';
 import type { HostedProvider, KeyInfo } from './api.ts';
 import { ScenePanel, SAVABLE, type SceneRow } from './ui/scenePanel.ts';
 import { linkStatus, linkTo, paramsHash, type SourceLink } from '../shared/link.ts';
@@ -530,13 +530,20 @@ let llmAvailable = true;
 let installState: InstallState = null;
 let lastLlm: LlmStatus = { providers: [] };
 /** Source de l'IA : une seule à la fois (Local, Claude ou ChatGPT), choisie par onglets. */
-let aiSource: AiSourceId | null = (storage.get(SOURCE_KEY) as AiSourceId | null) ?? null;
+let aiSource = AI_SOURCES.find((s) => s.id === storage.get(SOURCE_KEY))?.id ?? null;
 let keys: Record<HostedProvider, KeyInfo> | null = null;
 const aiSetup = new AiSetup($('#ai-setup'), {
   retry: () => refreshLlm(),
   install: () => installModel(),
   openManual: () => $<HTMLButtonElement>('.tabs button[data-tab="manual"]').click(),
+  useHosted: (provider) => pickSource(provider),
 });
+
+function pickSource(id: AiSourceId) {
+  aiSource = id;
+  storage.set(SOURCE_KEY, id);
+  renderAi();
+}
 
 /** Source affichée : toujours l'IA locale en démo (celle de l'hôte). */
 const currentSource = (): AiSourceId => (session.demo ? 'ollama' : (aiSource ?? 'ollama'));
@@ -546,11 +553,7 @@ function renderAi() {
   const source = currentSource();
   const tabs = $('#ai-source-tabs');
   tabs.hidden = session.demo;
-  renderSourceTabs(tabs, source, (id) => {
-    aiSource = id;
-    storage.set(SOURCE_KEY, id);
-    renderAi();
-  });
+  renderSourceTabs(tabs, source, pickSource);
   const provider = lastLlm.providers.find((p) => p.id === source);
   llmAvailable = !!provider?.available;
 
@@ -566,9 +569,7 @@ function renderAi() {
   const keyBox = $('#ai-key');
   keyBox.hidden = source === 'ollama';
   if (source !== 'ollama') {
-    renderKeyForm(keyBox, source, keys?.[source], async () => {
-      await refreshLlm();
-    });
+    renderKeyForm(keyBox, source, keys?.[source], refreshLlm);
   }
   renderAiSetup();
 }
@@ -606,8 +607,8 @@ async function refreshLlm() {
   if (!session.demo) keys = await api.keys().catch(() => null);
   // Premier lancement : l'IA locale si elle marche, sinon une IA hébergée déjà configurée.
   if (!aiSource) {
-    const ready = lastLlm.providers.find((p) => p.available);
-    aiSource = !ready || ready.id === 'ollama' || lastLlm.providers.find((p) => p.id === 'ollama')?.available ? 'ollama' : (ready.id as AiSourceId);
+    const ready = lastLlm.providers.find((p) => p.id === 'ollama' && p.available) ?? lastLlm.providers.find((p) => p.available);
+    aiSource = (ready?.id as AiSourceId | undefined) ?? 'ollama';
   }
   if (!installState || 'error' in installState) renderAi();
 }

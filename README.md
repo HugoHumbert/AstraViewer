@@ -27,9 +27,10 @@ npm run check      # TypeScript + tout
 ```
 
 L'IA passe par Ollama (`OLLAMA_URL`, par défaut http://localhost:11434 ; modèle par défaut
-`OLLAMA_MODEL=qwen3:14b`), gratuit et local. Claude et ChatGPT sont aussi possibles, payants : copier
-`.env.example` en `.env` et y mettre `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY` (les clés restent sur le serveur).
-Le modèle se choisit dans l'onglet Prompt.
+`OLLAMA_MODEL=qwen3:14b`), gratuit et local. Claude et ChatGPT sont aussi possibles, payants : choisir leur
+onglet en haut du prompt et y coller une clé d'API (vérifiée, puis gardée sur le serveur dans `.astra/keys.json`),
+ou la mettre dans `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` ; modèle `.env.example`). Une seule IA à la fois :
+Local, Claude ou ChatGPT.
 
 ## Langues
 
