@@ -72,7 +72,11 @@ test('application de bureau : fenêtre, rendu, bibliothèque, une seule instance
 
     // Menu Paramètres : version et mises à jour (désactivées hors application installée) ;
     // le thème choisi est aussi celui du cadre de la fenêtre.
+    // Premier lancement : sombre partout, quel que soit le thème de Windows.
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
+    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark');
     await page.click('#settings-btn');
+    await expect(page.locator('#theme button.active')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('#updates')).toBeVisible();
     await expect(page.locator('#updates .setting-note')).toHaveText(/^Version \d+\.\d+\.\d+$/);
     await expect(page.locator('#updates .update-status')).toContainText('application installée');

@@ -130,7 +130,13 @@ vec3 starInCell(vec3 dir, vec3 cell, float cells, float prob, float sigma, float
   // Loi de puissance : une immense majorité d'étoiles faibles, quelques-unes très brillantes.
   float b = bright ? 0.5 + 30.0 * pow(r.y, 5.0) : 0.012 + 0.7 * pow(r.y, 9.0);
   float core = exp(-d * d / (2.0 * sigma * sigma));
-  float halo = bright ? uStarGlow * b * 0.008 * exp(-d / (sigma * 5.0)) : 0.0;
+  // Halo : son étendue et son intensité croissent avec le réglage (avant : 5 sigma fixes, le
+  // curseur changeait à peine l'image). Il s'éteint en douceur avant une cellule (1/40) : le
+  // voisinage 3x3x3 trouve toute étoile à cette distance, donc jamais de bord coupé.
+  // Profil d'éblouissement (pic au centre, longue traîne) : une exponentielle saturait en disque plat.
+  float hr = min(sigma * (2.0 + 22.0 * uStarGlow), 0.005);
+  float fade = 1.0 - smoothstep(0.012, 0.024, d);
+  float halo = bright ? uStarGlow * b * 0.035 * hr * hr / (d * d + hr * hr) * fade : 0.0;
   return starColor(r.z) * (b * core + halo);
 }
 

@@ -145,7 +145,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
   Avant, l'atmosphère se dessinait toujours par-dessus.
-- `src/render/sky/` : ciel (densité d'étoiles par défaut 0,3 : 0,15 paraissait vide à Hugo). Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
+- `src/render/sky/` : ciel (densité d'étoiles par défaut 0,3 : 0,15 paraissait vide à Hugo ; halo des étoiles
+  brillantes : profil d'éblouissement dont rayon et intensité croissent avec `stars.glow`, éteint avant une cellule
+  de la couche brillante pour ne jamais être coupé ; avant, 0 et 1 se distinguaient à peine). Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond
   diffus porte la transmission de la poussière (elle masque les étoiles). Sur ordinateur, le fond diffus est
   calculé **en direct** à la résolution de l'écran (`setLiveDiffuse`) ; le panorama précalculé (lu en bicubique)
@@ -342,7 +344,7 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
 Roue dentée de l'en-tête (`#settings-btn`, `src/ui/settings.ts`, demande d'Hugo) : langue et qualité d'affichage
 (déplacées de l'en-tête, qui débordait), thème Sombre / Clair / Système (`astra.theme`, sombre par défaut,
 `data-theme` sur `<html>`, appliqué avant tout affichage), et dans l'application de bureau la version et les mises à
-jour (Rechercher, progression, « Redémarrer et installer »). Thème clair : variables CSS seulement (`:root[data-theme='light']`) ;
+jour (Rechercher, progression, « Redémarrer et installer »). Sombre par défaut, aussi pour le cadre de la fenêtre au premier lancement (Electron suivait sinon Windows). Thème clair : variables CSS seulement (`:root[data-theme='light']`) ;
 la vue 3D reste l'espace, les panneaux posés dessus deviennent du verre clair (`--overlay`). Aucune couleur en dur
 hors le cadre des vues (posé sur la scène). Les tests e2e ouvrent le menu avant de choisir langue ou qualité.
 

@@ -170,7 +170,10 @@ function restoreTheme() {
   try {
     const theme = readFileSync(themeFile(), 'utf8').trim();
     if (theme === 'dark' || theme === 'light' || theme === 'system') nativeTheme.themeSource = theme;
-  } catch { /* premier lancement : sombre */ }
+  } catch {
+    // Premier lancement : sombre, comme l'interface (sans cela, Electron suivait le thème de Windows).
+    nativeTheme.themeSource = 'dark';
+  }
 }
 ipcMain.handle('update:state', async () => ((await getUpdater()) ? update : { status: 'unavailable' }));
 ipcMain.handle('update:check', () => checkUpdates());
