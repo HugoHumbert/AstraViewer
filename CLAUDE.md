@@ -329,6 +329,9 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   après l'installation, une fenêtre PowerShell télécharge `OllamaSetup.exe` avec `curl.exe` puis lance l'installeur
   d'Ollama (en cas d'échec, la page de téléchargement). Le fichier `.nsh` est lu **avant** MUI2 : fonctions de la page
   dans la macro `customPageAfterChangeDir`. Mise à jour silencieuse : page non montrée, Ollama non réinstallé.
+- Dépôt du code **privé** : les versions vont dans le dépôt **public** `HugoHumbert/AstraViewer-releases` (installeurs,
+  `latest.yml` lu par les mises à jour ; aucun jeton dans l'application). Secret `RELEASES_TOKEN` du dépôt privé : jeton
+  « fine-grained » limité à ce dépôt public, Contents en lecture et écriture.
 - Publication : `.github/workflows/release.yml` sur un tag `v*` (machine Windows de GitHub : `npm ci`, tag = version
   de `package.json`, TypeScript, unitaires, `npm run release` avec `GITHUB_TOKEN`). Version : `npm version minor`
   puis `git push --follow-tags`.

@@ -102,7 +102,9 @@ if (mode === 'prepare') {
         include: join(ROOT, 'desktop', 'installer.nsh'),
         artifactName: 'AstraViewer-Setup-${version}.${ext}',
       },
-      publish: { provider: 'github', owner: 'HugoHumbert', repo: 'AstraViewer', releaseType: 'release' },
+      // Versions publiées dans un dépôt public à part : le code reste privé, mais chacun peut télécharger
+      // l'installeur et l'application installée peut vérifier ses mises à jour sans jeton.
+      publish: { provider: 'github', owner: 'HugoHumbert', repo: 'AstraViewer-releases', releaseType: 'release' },
     },
   });
   console.log(`\nrelease/ : AstraViewer ${pkg.version} (Electron ${electronVersion})`);

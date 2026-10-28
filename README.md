@@ -12,7 +12,7 @@ to your library, and exported as a high-resolution PNG or as a 3D scene for Blen
 ### Windows: the installer
 
 1. Download `AstraViewer-Setup-<version>.exe` from the
-   [latest release](https://github.com/HugoHumbert/AstraViewer/releases/latest).
+   [latest release](https://github.com/HugoHumbert/AstraViewer-releases/releases/latest).
 2. Run it. Windows SmartScreen may show "Windows protected your PC", because the app is not signed yet: click
    "More info", then "Run anyway".
 3. Follow the installer (a few clicks, no administrator rights needed). It offers to also install the free local
