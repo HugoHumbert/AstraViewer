@@ -219,6 +219,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   exemple ; une consigne du type « réapplique » faisait refaire la première demande au lieu de la nouvelle.
 - Le premier prompt sur un objet vierge tire une graine aléatoire (`randomizeSeed`), sinon toutes les créations
   auraient la même géographie. Les modifications gardent la graine.
+- Nom de l'objet (en-tête) : allure d'un vrai champ (bordure, fond) avec un crayon ; avant, transparent jusqu'au survol,
+  rien n'indiquait qu'on pouvait le modifier (signalé par Hugo).
 - Un seul bouton « Modifier » : on part toujours d'un objet existant (celui par défaut au besoin). Entrée valide le
   prompt, Maj+Entrée va à la ligne (sauf liste d'autocomplétion ouverte ou saisie composée).
 - Les curseurs de taille sont de vraies tailles (fréquence = constante / taille), pas des fréquences.

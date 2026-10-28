@@ -96,18 +96,31 @@ button.icon { padding: 2px 8px; }
 .modes button.active { background: var(--panel-2); border-color: var(--line); color: var(--accent-2); }
 /* Écran moyen : les boutons passent à la ligne plutôt que de sortir de l'écran. */
 .doc { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
-#name {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  padding: 5px 8px;
+/* Nom de l'objet : un vrai champ (bordure, fond) avec un crayon, plus marqué au survol et à la saisie. */
+.name-field {
+  position: relative;
+  display: flex;
+  align-items: center;
   /* Le nom cède la place aux boutons sur un écran moyen. */
   flex: 1 1 140px;
-  width: auto;
-  max-width: 220px;
-  font-weight: 600;
+  max-width: 240px;
+  min-width: 0;
+  cursor: text;
 }
-#name:hover, #name:focus { border-color: var(--line); outline: none; background: var(--bg); }
+.name-field svg { position: absolute; right: 9px; color: var(--muted); pointer-events: none; }
+#name {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px 28px 5px 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+#name:hover { border-color: var(--muted); }
+#name:focus { border-color: var(--accent); outline: none; }
+.name-field:hover svg, .name-field:focus-within svg { color: var(--accent); }
 #dirty { color: var(--accent); visibility: hidden; }
 #dirty.on { visibility: visible; }
 .menu { position: relative; }

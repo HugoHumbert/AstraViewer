@@ -10,6 +10,7 @@ export const fr = {
   'mode.soon': 'Bientôt',
 
   'header.nameLabel': "Nom de l'objet",
+  'header.nameTitle': 'Nom de l’objet : cliquez pour le modifier',
   'header.unsaved': 'Modifications non enregistrées',
   'header.save': 'Enregistrer',
   'header.import': 'Importer',

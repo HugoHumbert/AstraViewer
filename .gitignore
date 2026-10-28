@@ -9,6 +9,7 @@ library/*
 demo/
 # Clés des IA saisies dans l'interface
 .astra/
-# Application de bureau construite (npm run app, build:app)
+# Application de bureau construite (npm run app, build:app) ; dans build/, seule l'icône est versionnée
 release/
-build/app/
+build/*
+!build/icon.ico

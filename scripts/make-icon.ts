@@ -42,5 +42,4 @@ SIZES.forEach((size, i) => {
 });
 mkdirSync('build', { recursive: true });
 writeFileSync('build/icon.ico', Buffer.concat([header, ...entries, ...images]));
-writeFileSync('build/icon-256.png', images[images.length - 1]);
 console.log(`build/icon.ico : ${SIZES.join(', ')} px`);

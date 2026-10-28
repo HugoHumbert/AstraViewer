@@ -11,6 +11,7 @@ export const en: Record<MessageKey, string> = {
   'mode.soon': 'Coming soon',
 
   'header.nameLabel': 'Object name',
+  'header.nameTitle': 'Object name: click to edit',
   'header.unsaved': 'Unsaved changes',
   'header.save': 'Save',
   'header.import': 'Import',
