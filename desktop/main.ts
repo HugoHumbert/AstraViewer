@@ -17,6 +17,10 @@ import { en } from '../src/i18n/en.ts';
 const FIRST_PORT = Number(process.env.PORT ?? 5180);
 const PORTS = 10;
 
+// Essais : données d'Electron à part. Le verrou « une seule instance » en dépend : sans cela, un
+// test s'arrêtait aussitôt si l'application installée était ouverte.
+if (process.env.ASTRA_USER_DATA) app.setPath('userData', process.env.ASTRA_USER_DATA);
+
 // Portables à deux cartes graphiques : la puissante, pas celle intégrée au processeur.
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
@@ -72,6 +76,25 @@ function createWindow(url: string) {
   win.once('ready-to-show', () => {
     win!.maximize();
     win!.show();
+  });
+  // Modifications non enregistrées : la page refuse de se fermer (`beforeunload`). Un navigateur
+  // demande alors confirmation ; Electron, lui, annule la fermeture sans rien dire. On pose la
+  // question, dans la langue choisie dans l'interface.
+  win.webContents.on('will-prevent-unload', async () => {
+    const lang = await win!.webContents.executeJavaScript('document.documentElement.lang').catch(() => '');
+    const t = String(lang).startsWith('fr') ? fr : lang ? en : texts();
+    const { response } = await dialog.showMessageBox(win!, {
+      type: 'warning',
+      title: 'AstraViewer',
+      message: t['app.unsavedTitle'],
+      detail: t['app.unsavedDetail'],
+      buttons: [t['app.quitAnyway'], t['app.stay']],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    // `destroy` ferme sans repasser par `beforeunload`.
+    if (response === 0) win?.destroy();
   });
   win.webContents.on('render-process-gone', (_e, d) => console.error(`Page arrêtée : ${d.reason}`));
   win.on('closed', () => (win = null));
