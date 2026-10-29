@@ -7,6 +7,7 @@ import { api } from '../api.ts';
 import { planetTextureWidth, RADIUS, ViewStage } from '../render/view/ViewStage.ts';
 import { placementOf, VIEW_ASPECT } from '../render/view/layout.ts';
 import { MoveTool } from '../render/view/MoveTool.ts';
+import { applyIcons } from '../ui/icons.ts';
 import { fileName, buildPlanetExport, toGlb } from '../export/planet.ts';
 import { buildSystemExport } from '../export/star.ts';
 import { AsteroidField } from '../render/asteroids/AsteroidField.ts';
@@ -54,6 +55,7 @@ export class ViewEditor implements Editor {
     this.frame = document.querySelector<HTMLElement>('.view-frame')!;
     this.move = new MoveTool(ctx.viewer, this.stage, (i, center, done) => this.moveElement(i, center, done), (i) => this.showSelection(i));
     this.tools = document.querySelector<HTMLElement>('#view-tools')!;
+    applyIcons(this.tools);
     for (const b of this.tools.querySelectorAll<HTMLButtonElement>('[data-tool]')) b.addEventListener('click', () => this.setTool(b.dataset.tool as 'camera' | 'objects'));
     this.reframe = this.tools.querySelector<HTMLButtonElement>('#view-reframe')!;
     this.reframe.addEventListener('click', () => ctx.viewer.resetFly());

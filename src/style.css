@@ -290,6 +290,10 @@ button.icon { padding: 2px 8px; }
   font-size: 13px;
 }
 .view-tools[hidden] { display: none; }
+/* Icônes des réglages « Dans l'image ». */
+.icon { width: 16px; height: 16px; flex: none; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.row-icon { margin-right: 6px; color: var(--accent); }
+.view-tools button .icon { margin-right: 5px; }
 .view-tools button { background: transparent; border-color: transparent; }
 .view-modes { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--panel); }
 .view-modes-label { padding: 0 4px 0 6px; color: var(--muted); }

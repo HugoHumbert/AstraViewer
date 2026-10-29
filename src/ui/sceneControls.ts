@@ -1,6 +1,7 @@
 import { VIEW_LIMITS, type ViewParams } from '../../shared/view.ts';
 import type { Params } from '../../shared/spec.ts';
 import { t, type MessageKey } from '../i18n/index.ts';
+import { icon } from './icons.ts';
 import { rangeRow, type ChangeKind, type ControlsPanel } from './controls.ts';
 
 const SECTION = 'scene-elements';
@@ -11,6 +12,9 @@ const FIELDS = [
   { key: 'y', min: -VIEW_LIMITS.y, max: VIEW_LIMITS.y, step: 0.01 },
   { key: 'size', min: VIEW_LIMITS.sizeMin, max: VIEW_LIMITS.sizeMax, step: 0.005 },
 ] as const;
+
+/** Icône devant chaque libellé : l'œil trouve le réglage sans lire. */
+const ICONS = { x: 'horizontal', y: 'vertical', size: 'size' } as const;
 
 /**
  * Section « Dans l'image » des réglages d'une vue : position et taille à l'écran de chaque objet
@@ -38,12 +42,12 @@ export function sceneControlsSection(panel: () => ControlsPanel) {
         card.append(Object.assign(document.createElement('p'), { className: 'row-note', textContent: t('viewElement.around') }));
       } else {
         for (const f of FIELDS) {
-          card.append(
-            rangeRow(t(`viewElement.field.${f.key}` as MessageKey), t(`viewElement.doc.${f.key}` as MessageKey), f, e[f.key], (v, kind) => {
-              e[f.key] = v;
-              change(params, kind);
-            }),
-          );
+          const row = rangeRow(t(`viewElement.field.${f.key}` as MessageKey), t(`viewElement.doc.${f.key}` as MessageKey), f, e[f.key], (v, kind) => {
+            e[f.key] = v;
+            change(params, kind);
+          });
+          row.querySelector('.row-label')!.prepend(icon(ICONS[f.key], 'icon row-icon'));
+          card.append(row);
         }
       }
       det.append(card);

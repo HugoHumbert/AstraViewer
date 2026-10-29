@@ -288,7 +288,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - **Déplacement à la souris** (demande d'Hugo) : barre `#view-tools` en haut à droite de la vue, « Déplacer : la
   caméra (par défaut) / les objets », et « ↺ Revenir au cadrage » (`resetFly`), affiché **seulement** quand la caméra
   a quitté le point de vue de la vue (`atFraming`) : les exports partent de la caméra telle qu'elle est. Avant,
-  « Caméra » et « Cadrage » côte à côte se confondaient (signalé par Hugo).
+  « Caméra » et « Cadrage » côte à côte se confondaient (signalé par Hugo). Icônes au trait (`src/ui/icons.ts`, `data-icon` +
+  `applyIcons`, `currentColor`) sur ces boutons et devant les trois curseurs « Dans l'image » : l'œil les trouve sans lire.
   Mode Objets (`src/render/view/MoveTool.ts`) : clic = choisir (`ViewStage.pick`, sphère de rayon `RADIUS`), glisser
   l'objet = le déplacer dans le plan face à la caméra, molette sur l'objet choisi = l'éloigner ou le rapprocher le
   long de la ligne caméra-objet, poignée `TransformControls` (axes du cadrage ; bleu = profondeur), Échap ou clic
