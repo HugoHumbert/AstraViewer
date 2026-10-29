@@ -164,6 +164,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   paquets, plus chaud aux pieds ; géométrie refaite seulement si `eruptionKey` change. Flashs : pieds envoyés à la
   photosphère (`uFeet`, 24 au plus), rubans brillants qui palpitent, aussi dans la texture exportée. GLB : maillage
   émissif `eruptions`. Premiers essais trop fins (fil de fer d'un pixel) : juger sur une capture à distance normale.
+  **Flashs** (signalés par Hugo) : avec le MSAA, un pixel du bord d'un triangle très fin est calculé hors du
+  triangle et les valeurs interpolées sont extrapolées ; `s` hors de [0, 1] faisait exploser `exp(-min(s, 1-s))`
+  (jusqu'à 1e21), plafonné à 1000 par le filet puis étalé par le bloom. Toute valeur interpolée qui entre dans une
+  exponentielle ou une division se borne (`clamp`). Pour chercher ce genre de pic : rendu flottant **avec MSAA**
+  (`samples: 4`) relu image par image (test e2e « aucune valeur aberrante ») ; sans MSAA, rien ne se voit.
   **Systèmes doubles ou triples** (demande d'Hugo, « à la manière des lunes ») : `params.companions` (donnée `extra`,
   hors curseurs et hors schéma de l'IA, gardée par les retouches par prompt), au plus 2 compagnons, étoiles ou trous
   noirs complets (`shared/companions.ts`, logique pure testée). Étoile compagne : vrais rayons (au plus celui de la
@@ -173,11 +178,14 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (40 s à 4 rayons, réglable, 0 = immobile), plan incliné. Rendu `StarSystem` (`src/render/star/`) : étoile
   principale + compagnons ; les trous noirs vont dans `overlay`, ajouté à la racine de la scène (leur sphère suit la
   caméra : repère non transformé exigé), seul leur `frame` suit le système. Avec un trou noir, la skybox directe est
-  masquée (il redessine le fond) ; il ne déforme pas les étoiles du système. Dans les vues, orbites figées
+  masquée (il redessine le fond) ; les étoiles du système qui passent derrière lui sont cachées et déformées
+  (`lensTargets`, voir le trou noir). Dans les vues, orbites figées
   (`frozen`, position de départ) ; GLB : nœuds `compagnon_N` (trous noirs non exportés). Édition : section
   « Système » (`src/ui/companionsPanel.ts`) ; « Modifier » ou clic → `openChild('companion', i)`. **Édition d'un
   enfant généralisée** (`childEdit` dans `main.ts`, lunes et compagnons) : un trou noir compagnon s'ouvre dans
-  l'onglet Trous noirs, dont l'objet affiché attend dans `displaced` ; changer d'onglet rend le compagnon à son étoile.
+  l'onglet Trous noirs, dont l'objet affiché attend dans `displaced` ; changer d'onglet (`switchEditor`, quel qu'il soit)
+  rend l'enfant à son parent : un compagnon resté en attente dans l'onglet Étoiles bloquait en silence « Modifier »
+  d'une lune (`openChild` refuse une seconde édition ; signalé par Hugo).
 - `src/render/blackhole/` : lancer de rayons courbés (Schwarzschild, Rs = 1, `WORLD_PER_RS` = 0,25 unité de scène).
   Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
   faible analytique au-delà. Pour qu'il n'y ait pas de couture sur la limite de la sphère, un rayon qui y entre reçoit
@@ -189,6 +197,17 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   uniformes partagés `Sky.sharedUniforms`, `#include <sky>`) : la cubemap (2048 px pour 90°) pixellisait au zoom
   sur grand écran. Coût ≈ 10 ms/image à 1700×1460 sur RTX 5080 (la résolution dynamique prend le relais au-delà). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
   et décalage gravitationnel réglables. Export 4K sans suréchantillonnage (coût du lancer de rayons).
+  **Objets derrière le trou noir** (`lensTargets` : étoiles d'un système, planètes, étoiles et galaxies d'une vue ;
+  avant, ils se dessinaient par-dessus, sans déformation, signalé par Hugo) : à chaque `tick`, ceux dont le centre
+  est plus loin que le trou noir (vu de la caméra) passent sur le calque 1, hors du rendu normal ; dans
+  `onBeforeRender` de la sphère du fond (comme le `Reflector` de three), ils sont rendus seuls, avec la caméra du
+  rendu en cours (captures comprises), dans une image demi-flottante avec profondeur (`behindTarget`, 4096 px au
+  plus). Le fond prolonge chaque rayon dévié jusqu'au plan de leur centre moyen et y lit l'image (profondeur écrite =
+  opaque, cache le ciel ; halos ajoutés) : ombre, disque, images multiples, anneau d'Einstein. Le rayon dévié repart
+  de la sortie de la sphère d'intégration, ou, s'il n'y est pas entré, de son point le plus proche du trou noir :
+  partir de la caméra exagérait le décalage (image dédoublée et disque sombre à la limite de la sphère). Les
+  lumières reçoivent le calque le temps de ce rendu. Décision par objet (un objet à cheval sur le plan est entier
+  d'un côté). Les astéroïdes ne passent pas par la lentille.
 - `src/render/galaxy/` : **galaxie vue de l'extérieur** (demande d'Hugo : « forme, nombre de branches, quantité
   d'étoiles, couleur »). Formes spirale, barrée, elliptique, irrégulière (`shared/galaxy.ts`, groupes affichés selon
   la forme). Deux cartes vues de dessus précalculées (`map.glsl`, `uLayer`) : couche **jeune et mince** (bras bleus,
@@ -229,7 +248,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (`Viewer.composition` élargit le champ si la fenêtre est plus étroite, export exact). Textures des planètes selon
   leur taille à l'écran (`planetTextureWidth`), recalculées en haute résolution pour les exports PNG. Export GLB de
   scène : planètes, étoiles, bloc d'astéroïdes, caméra, lumière (`KHR_lights_punctual`) ; skybox en HDR à part ;
-  trou noir non exportable (et il ne déforme que le fond, pas les objets placés devant).
+  trou noir non exportable (il déforme le fond et les objets placés derrière lui, pas ceux de devant).
 - **Panneau « Dans la scène »** des vues (`src/ui/scenePanel.ts`, câblé dans `main.ts`) : le fond et chaque objet, avec
   son état par rapport à la bibliothèque (`shared/link.ts`). Chaque copie garde `sourceId`, `sourceUpdatedAt` (date de
   l'original copié) et `sourceHash` (empreinte des paramètres copiés). `linkStatus` : `new` (pas d'original),

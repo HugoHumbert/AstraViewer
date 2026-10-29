@@ -1248,3 +1248,97 @@ test('galaxies : chaque forme s’affiche sans erreur, export PNG, galaxie dans 
   expect((await viewStats(page)).std).toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
+
+test('éruptions : aucune valeur aberrante avec l’anticrénelage (plus de flashs)', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="star"]');
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.astra.viewer.camera.position.multiplyScalar(0.55));
+  await page.waitForTimeout(300);
+  // Rendu flottant avec MSAA (comme l'affichage) : les bords des brins fins extrapolaient leurs valeurs.
+  const bad = await page.evaluate(async () => {
+    const THREE: any = await import('/node_modules/three/build/three.module.js' as string);
+    const v = window.astra.viewer;
+    const W = 480, H = 270;
+    const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, samples: 4 });
+    const cam = v.camera.clone();
+    cam.aspect = W / H;
+    cam.updateProjectionMatrix();
+    const px = new Float32Array(W * H * 4);
+    let bad = 0;
+    for (let f = 0; f < 60; f++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      v.renderer.setRenderTarget(rt);
+      v.renderer.render(v.scene, cam);
+      v.renderer.setRenderTarget(null);
+      v.renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+      for (const x of px) if (!(x > -0.5 && x < 200)) bad++;
+    }
+    rt.dispose();
+    return bad;
+  });
+  expect(bad).toBe(0);
+});
+
+test('compagnon resté ouvert, puis onglet Planètes : « Modifier » une lune l’ouvre', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="star"]');
+  await page.click('.tabs button[data-tab="manual"]');
+  await page.locator('details.companions summary').click();
+  await page.locator('details.companions').getByRole('button', { name: '+ Étoile' }).click();
+  await page.locator('details.companions .moon-card').first().getByRole('button', { name: 'Modifier' }).click();
+  await page.locator('dialog.choose').getByRole('button', { name: 'Modifier sans enregistrer' }).click();
+  await expect(page.locator('#moon-banner')).toBeVisible();
+  // On part vers les planètes sans revenir : le compagnon est rendu à son étoile.
+  await page.click('.modes button[data-type="planet"]');
+  expect(await page.evaluate(() => window.astra.childEdit)).toBeNull();
+  await page.locator('details.moons summary').click();
+  await page.locator('details.moons').getByRole('button', { name: '+ Ajouter une lune' }).click();
+  await page.locator('details.moons .moon-card').first().getByRole('button', { name: 'Modifier' }).click();
+  await page.locator('dialog.choose').getByRole('button', { name: 'Modifier sans enregistrer' }).click();
+  await expect(page.locator('#moon-banner')).toBeVisible();
+  await expect(page.locator('#name')).toHaveValue('Lune 1');
+  // Le compagnon est bien resté dans l'étoile.
+  await page.locator('#moon-banner button').click();
+  await page.click('.modes button[data-type="star"]');
+  expect(await page.evaluate(() => window.astra.state.params.companions.length)).toBe(1);
+});
+
+test('trou noir compagnon devant l’étoile : elle est cachée et vue à travers la lentille', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="star"]');
+  await page.waitForTimeout(500);
+  const place = (orbit: number) =>
+    page.evaluate((orbit) => {
+      const p = structuredClone(window.astra.state.params);
+      p.companions = [{ kind: 'blackhole', name: 'TN', distance: 8, orbit, inclination: 0, speed: 0, size: 1.5, params: {} }];
+      window.astra.setParams(p);
+      window.astra.viewer.camera.position.set(0, 0, 22);
+      window.astra.viewer.controls.target.set(0, 0, 0);
+      window.astra.viewer.controls.update();
+    }, orbit);
+  // Sur le calque 1 = derrière le trou noir, hors du rendu normal.
+  const mainLayer = () => page.evaluate(() => window.astra.editors.star.system.main.layers.mask);
+  await place(-90); // devant la caméra
+  await expect.poll(mainLayer).toBe(2);
+  // Aligné : le centre de l'image est l'ombre du trou noir (l'étoile forme un anneau autour) ;
+  // trou noir derrière : le centre est l'étoile, éblouissante.
+  const center = () =>
+    page.evaluate(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+      const blob: Blob = await window.astra.viewer.capture(640, 360, 1);
+      const c = new OffscreenCanvas(640, 360);
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(await createImageBitmap(blob), 0, 0);
+      const d = ctx.getImageData(316, 176, 8, 8).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      return s / 64 / 3;
+    });
+  const hidden = await center();
+  await place(90); // derrière : l'étoile est devant, rendu normal
+  await expect.poll(mainLayer).toBe(1);
+  expect(hidden).toBeLessThan((await center()) * 0.5);
+  expect(errors).toEqual([]);
+});

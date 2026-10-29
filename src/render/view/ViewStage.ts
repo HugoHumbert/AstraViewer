@@ -109,6 +109,8 @@ export class ViewStage extends THREE.Group {
           const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
           object.update(element.params as unknown as BlackholeParams);
           object.useLiveSky(q.skyLive ? this.viewer.sky.sharedUniforms : null);
+          // Planètes, étoiles et galaxies placées derrière lui : vues à travers la lentille.
+          object.lensTargets = () => this.built.filter((x) => x.kind === 'planet' || x.kind === 'star' || x.kind === 'galaxy').map((x) => x.object);
           this.built.push({ kind: 'blackhole', element, object });
           this.add(object);
           break;

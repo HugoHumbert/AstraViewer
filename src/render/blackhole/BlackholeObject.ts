@@ -8,6 +8,11 @@ import bhSrc from './glsl/blackhole.glsl?raw';
 
 const [bhVertex, bhFragment] = bhSrc.split('//#fragment');
 
+/** Calque des objets placés derrière le trou noir : absents du rendu normal, vus seulement à travers la lentille. */
+const BEHIND_LAYER = 1;
+/** Plus grand côté de l'image des objets de derrière (au-delà, réduite : exports 4K suréchantillonnés). */
+const BEHIND_MAX = 4096;
+
 /** Taille d'un rayon de Schwarzschild en unités de scène (le disque par défaut fait ~3,5 unités). */
 export const WORLD_PER_RS = 0.25;
 
@@ -31,6 +36,12 @@ function blackbodyLut(): THREE.DataTexture {
  * Trou noir : une sphère qui entoure la caméra et redessine tout le fond, déformé par la
  * gravité, avec le disque d'accrétion et les jets. Le ciel est lu dans une cubemap capturée
  * depuis la skybox de fond.
+ *
+ * Objets derrière lui (`lensTargets` : étoiles d'un système, planètes d'une vue) : à chaque image,
+ * ceux dont le centre est plus loin que le trou noir passent sur un calque à part ; juste avant de
+ * dessiner le fond, ils sont rendus seuls dans une image (`behindTarget`), que le fond lit dans la
+ * direction déviée de chaque rayon. Ils sont ainsi cachés par l'ombre et le disque, et déformés
+ * (anneau d'Einstein quand ils sont alignés). Avant, ils se dessinaient par-dessus, sans déformation.
  */
 export class BlackholeObject extends THREE.Group {
   /** Repère du trou noir : origine, inclinaison du disque, échelle (1 unité locale = 1 Rs). */
@@ -39,6 +50,10 @@ export class BlackholeObject extends THREE.Group {
   private cubeTarget!: THREE.WebGLCubeRenderTarget;
   private cubeCamera!: THREE.CubeCamera;
   private time = 0;
+  /** Objets qui peuvent passer derrière le trou noir. */
+  lensTargets: (() => THREE.Object3D[]) | null = null;
+  private behind: THREE.Object3D[] = [];
+  private behindTarget: THREE.WebGLRenderTarget | null = null;
   params!: BlackholeParams;
 
   constructor(cubeSize: number, maxSteps: number) {
@@ -69,6 +84,12 @@ export class BlackholeObject extends THREE.Group {
           uJets: { value: false }, uJetLength: { value: 30 }, uJetWidth: { value: 0.6 }, uJetIntensity: { value: 1 },
           uJetColor: { value: new THREE.Color() },
           uMarchRadius: { value: 40 },
+          uBehindOn: { value: false },
+          uBehind: { value: null },
+          uBehindDepth: { value: null },
+          uViewProj: { value: new THREE.Matrix4() },
+          uBehindPoint: { value: new THREE.Vector3() },
+          uCamForward: { value: new THREE.Vector3() },
         },
         side: THREE.BackSide,
         depthTest: false,
@@ -77,6 +98,7 @@ export class BlackholeObject extends THREE.Group {
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -5;
+    this.mesh.onBeforeRender = (renderer, scene, camera) => this.renderBehind(renderer, scene, camera);
     // La sphère suit la caméra : elle n'appartient pas au repère du trou noir.
     this.add(this.mesh);
   }
@@ -161,8 +183,82 @@ export class BlackholeObject extends THREE.Group {
     sky.visible = skyVisible;
   }
 
+  /** Répartit les objets devant et derrière le trou noir (d'après leur centre, vu de la caméra). */
+  private sortTargets(camera: THREE.Camera) {
+    const targets = this.visible && this.lensTargets ? this.lensTargets() : [];
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    this.frame.updateMatrixWorld();
+    const center = new THREE.Vector3().setFromMatrixPosition(this.frame.matrixWorld);
+    const ahead = forward.dot(center.sub(camera.position));
+    const depth = (o: THREE.Object3D) => forward.dot(o.getWorldPosition(new THREE.Vector3()).sub(camera.position));
+    const next = ahead > 0 ? targets.filter((o) => o.visible && depth(o) > ahead) : [];
+    for (const o of this.behind) if (!next.includes(o)) setLayer(o, 0);
+    for (const o of next) setLayer(o, BEHIND_LAYER);
+    this.behind = next;
+  }
+
+  /** Rend les objets de derrière dans une image, lue par le fond à travers la lentille. */
+  private renderBehind(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    const u = this.mesh.material.uniforms;
+    u.uBehindOn.value = this.behind.length > 0 && camera instanceof THREE.PerspectiveCamera;
+    if (!u.uBehindOn.value) return;
+    const target = renderer.getRenderTarget();
+    const size = target ? new THREE.Vector2(target.width, target.height) : renderer.getDrawingBufferSize(new THREE.Vector2());
+    size.multiplyScalar(Math.min(1, BEHIND_MAX / Math.max(size.x, size.y))).round();
+    if (!this.behindTarget || this.behindTarget.width !== size.x || this.behindTarget.height !== size.y) {
+      this.behindTarget?.dispose();
+      this.behindTarget = new THREE.WebGLRenderTarget(size.x, size.y, {
+        type: THREE.HalfFloatType,
+        depthTexture: new THREE.DepthTexture(size.x, size.y),
+      });
+    }
+    // Les lumières doivent être sur le calque pour éclairer les planètes.
+    const lights: THREE.Light[] = [];
+    scene.traverse((o) => {
+      if (o instanceof THREE.Light && !o.layers.isEnabled(BEHIND_LAYER)) {
+        o.layers.enable(BEHIND_LAYER);
+        lights.push(o);
+      }
+    });
+    const clear = renderer.getClearColor(new THREE.Color());
+    const alpha = renderer.getClearAlpha();
+    const autoClear = renderer.autoClear;
+    const shadows = renderer.shadowMap.autoUpdate;
+    const mask = camera.layers.mask;
+    try {
+      camera.layers.set(BEHIND_LAYER);
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(this.behindTarget);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      renderer.render(scene, camera);
+    } finally {
+      camera.layers.mask = mask;
+      renderer.shadowMap.autoUpdate = shadows;
+      renderer.setClearColor(clear, alpha);
+      renderer.autoClear = autoClear;
+      renderer.setRenderTarget(target);
+      for (const l of lights) l.layers.disable(BEHIND_LAYER);
+    }
+    // Plan des objets de derrière (leur centre moyen), où l'on prolonge les rayons déviés.
+    const point = new THREE.Vector3();
+    for (const o of this.behind) point.add(o.getWorldPosition(new THREE.Vector3()));
+    u.uBehindPoint.value.copy(point.multiplyScalar(1 / this.behind.length));
+    u.uCamForward.value.copy(camera.getWorldDirection(new THREE.Vector3()));
+    u.uViewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    u.uBehind.value = this.behindTarget.texture;
+    u.uBehindDepth.value = this.behindTarget.depthTexture;
+  }
+
+  /** Remet tous les objets de derrière dans le rendu normal (trou noir caché ou retiré). */
+  releaseTargets() {
+    for (const o of this.behind) setLayer(o, 0);
+    this.behind = [];
+  }
+
   tick(dt: number, camera: THREE.Camera) {
     if (!this.params) return;
+    this.sortTargets(camera);
     this.time += dt;
     const u = this.mesh.material.uniforms;
     u.uTime.value = this.time;
@@ -173,9 +269,16 @@ export class BlackholeObject extends THREE.Group {
   }
 
   dispose() {
+    this.releaseTargets();
+    this.behindTarget?.dispose();
     this.cubeTarget.dispose();
     this.mesh.material.uniforms.uBlackbody.value.dispose();
     this.mesh.material.dispose();
     this.mesh.geometry.dispose();
   }
+}
+
+/** Place un objet et tous ses descendants sur un seul calque. */
+function setLayer(object: THREE.Object3D, layer: number) {
+  object.traverse((o) => o.layers.set(layer));
 }

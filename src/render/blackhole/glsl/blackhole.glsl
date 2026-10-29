@@ -34,6 +34,11 @@ uniform bool uJets;
 uniform float uJetLength, uJetWidth, uJetIntensity;
 uniform vec3 uJetColor;
 uniform float uMarchRadius;     // en deçà, on intègre la trajectoire ; au-delà, déviation analytique
+// Objets derrière le trou noir, rendus à part (couleur et profondeur), lus dans la direction déviée.
+uniform bool uBehindOn;
+uniform sampler2D uBehind, uBehindDepth;
+uniform mat4 uViewProj;
+uniform vec3 uBehindPoint, uCamForward;
 
 #ifndef MAX_STEPS
 #define MAX_STEPS 500
@@ -179,6 +184,9 @@ void main() {
 
   vec3 sky = vec3(0.0);
   if (trans > 0.0) {
+    // Point d'où repart le rayon après sa courbure : la sortie de la sphère d'intégration, ou, pour un
+    // rayon qui n'y est pas entré, son point le plus proche du trou noir (là où il se courbe).
+    vec3 bend = inside ? pos : pos + dir * max(-dot(pos, dir), 0.0);
     if (uLensing > 0.0) dir = weakDeflection(pos, dir);
     vec3 wdir = normalize(mat3(uLocalToWorld) * dir);
 #ifdef LIVE_SKY
@@ -188,6 +196,22 @@ void main() {
 #else
     sky = textureLod(uSky, wdir, 0.0).rgb;
 #endif
+    if (uBehindOn) {
+      // Le rayon dévié prolongé jusqu'au plan des objets de derrière : le point atteint, projeté
+      // dans l'image où ils ont été rendus. Un objet opaque (profondeur écrite) y cache le ciel.
+      vec3 from = (uLocalToWorld * vec4(bend, 1.0)).xyz;
+      float along = dot(wdir, uCamForward);
+      if (along > 0.01) {
+        vec3 hitW = from + wdir * max(dot(uBehindPoint - from, uCamForward) / along, 0.0);
+        vec4 clip = uViewProj * vec4(hitW, 1.0);
+        vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+        if (clip.w > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
+          vec3 obj = textureLod(uBehind, uv, 0.0).rgb;
+          float opaque = textureLod(uBehindDepth, uv, 0.0).r < 1.0 ? 1.0 : 0.0;
+          sky = obj + sky * (1.0 - opaque);
+        }
+      }
+    }
   }
   vec3 outCol = col + trans * sky;
   // Garde-fou : un NaN ou une valeur énorme serait étalé en rectangles noirs par le bloom.

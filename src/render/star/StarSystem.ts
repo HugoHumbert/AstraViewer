@@ -65,6 +65,8 @@ export class StarSystem extends THREE.Group {
     }
     const q = this.quality();
     const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
+    // Les étoiles du système qui passent derrière lui sont cachées et déformées par la lentille.
+    object.lensTargets = () => [this.main, ...this.starCompanions.map((c) => c.object)];
     this.overlay.add(object);
     this.prepareBlackhole(object);
     return { kind: 'blackhole', object, key: 'blackhole' };

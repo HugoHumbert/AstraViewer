@@ -400,6 +400,9 @@ function showEditorUi() {
 }
 
 function switchEditor(type: string) {
+  // Quitter l'onglet d'un enfant (lune, compagnon) le rend à son parent. Resté en attente, il
+  // empêchait d'en ouvrir un autre ailleurs : « Modifier » une lune était sans effet (signalé par Hugo).
+  if (childEdit && type !== childEdit.childType) closeChild();
   if (type === editor.type) return;
   editor.deactivate();
   editor = editors[type];
@@ -411,13 +414,7 @@ function switchEditor(type: string) {
   setObject(s.id, s.name, s.params, s.dirty);
   refreshLibrary();
 }
-for (const b of modeButtons) {
-  b.addEventListener('click', () => {
-    // Compagnon ouvert dans un autre onglet que son étoile : en partir le rend à son étoile.
-    if (childEdit && childEdit.childType !== childEdit.parentType && b.dataset.type !== childEdit.childType) closeChild();
-    switchEditor(b.dataset.type!);
-  });
-}
+for (const b of modeButtons) b.addEventListener('click', () => switchEditor(b.dataset.type!));
 
 // ---------------------------------------------------------------- bibliothèque
 

@@ -115,9 +115,14 @@ varying vec3 vViewPos;
 uniform float uTime, uBrightness, uEruptIntensity;
 uniform vec3 uEruptColor;
 void main() {
-  float s = vUv.x;
+  // Avec l'anticrénelage (MSAA), un pixel du bord d'un triangle très fin est calculé hors du triangle :
+  // les valeurs interpolées y sont extrapolées, parfois très loin. s hors de [0, 1] faisait exploser
+  // exp(-min(s, 1 - s)) (jusqu'à 1e21) : flash étalé par le bloom (signalé par Hugo). On borne tout.
+  float s = clamp(vUv.x, 0.0, 1.0);
+  float glow = clamp(vGlow, 0.0, 1.0);
   // Tube vu de face au centre : cœur lumineux, bords transparents.
-  float f = abs(dot(normalize(vNormalV), normalize(-vViewPos)));
+  vec3 nrm = length(vNormalV) > 1e-6 ? normalize(vNormalV) : vec3(0.0, 0.0, 1.0);
+  float f = min(abs(dot(nrm, normalize(-vViewPos))), 1.0);
   // Plasma qui s'écoule le long de l'arc, par paquets ; chaque arc palpite à son rythme.
   float n = snoise(vec3(s * 9.0 - uTime * 0.45, vPhase * 37.0, 0.0)) * 0.6
           + snoise(vec3(s * 31.0 - uTime * 0.9, vPhase * 11.0, 3.0)) * 0.4;
@@ -128,7 +133,7 @@ void main() {
   vec3 col = mix(uEruptColor, mix(uEruptColor, vec3(1.0, 0.92, 0.75), 0.6), foot);
   float strand = f * f * (0.25 + flow) * (1.0 + 1.2 * foot) * 1.4;
   float sheath = pow(f, 2.0) * 0.3 * (0.5 + 0.6 * flow);
-  float I = mix(strand, sheath, vGlow) * pulse * uEruptIntensity * uBrightness;
+  float I = mix(strand, sheath, glow) * pulse * uEruptIntensity * uBrightness;
   gl_FragColor = vec4(col * I, 1.0);
 }
 `;
