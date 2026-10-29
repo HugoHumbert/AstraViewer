@@ -39,6 +39,8 @@ export class ViewEditor implements Editor {
   private reframe!: HTMLButtonElement;
   private move: MoveTool;
   private params: ViewParams | null = null;
+  /** Objet à choisir dès qu'il sera construit (ajouté à la main). */
+  private pendingSelect = -1;
   /** Fiche modifiée à la souris (fin d'un déplacement d'objet) : à reporter dans l'état et les réglages. */
   onEdited: (params: Params) => void = () => {};
 
@@ -65,6 +67,12 @@ export class ViewEditor implements Editor {
   private atFraming(): boolean {
     const cam = this.ctx.viewer.camera;
     return cam.position.lengthSq() < 1e-3 && cam.getWorldDirection(new THREE.Vector3()).z < -0.99999;
+  }
+
+  /** Objet ajouté à la main : mode Objets, et il est choisi (prêt à être glissé). */
+  selectSoon(index: number) {
+    this.setTool('objects');
+    this.pendingSelect = index;
   }
 
   /** Caméra : la souris fait regarder ; Objets : elle choisit et déplace les objets de la vue. */
@@ -127,6 +135,10 @@ export class ViewEditor implements Editor {
     const first = !this.params;
     this.params = params as unknown as ViewParams;
     this.stage.update(this.params);
+    if (this.pendingSelect >= 0) {
+      this.move.select(this.pendingSelect);
+      this.pendingSelect = -1;
+    }
     this.move.refresh();
     this.showSelection(this.move.selected);
     if (first) this.ctx.viewer.resetFly();

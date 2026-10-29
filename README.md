@@ -85,7 +85,8 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
 - **Views**: compose a shot by prompt ("the skybox Toto, and on the right the planet Tata filling much of the
   screen"); type `@` to insert the name of a saved object. Then fine-tune: switch to "Objects" mode (top right of
   the view) to click an object and drag it, use the wheel to push it farther or closer, or follow the arrows of its
-  handle; or use the "In the image" sliders in Settings.
+  handle; or use the "In the image" sliders in Settings. Objects can also be added without the prompt: "+ Add" in
+  "In the scene" picks one from your library (or an exported file), "Remove" takes it out.
 
 The quality adapts to your graphics card (selector in the header), from a small laptop to a high-end desktop.
 

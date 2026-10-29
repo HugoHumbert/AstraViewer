@@ -150,3 +150,50 @@ export function rescaledSize(type: string, before: Params, after: Params, size: 
   if (!a || !b) return size;
   return Math.min(VIEW_LIMITS.sizeMax, Math.max(VIEW_LIMITS.sizeMin, size * (b / a)));
 }
+
+/** Taille à l'écran par défaut d'un objet ajouté à la main (part de la hauteur de l'image). */
+const ADDED_SIZE: Record<ViewElementType, number> = { planet: 0.35, star: 0.12, blackhole: 0.3, galaxy: 0.5, asteroids: 0.3 };
+
+/**
+ * Place libre pour un objet ajouté à la main : le centre s'il est libre, sinon la première place
+ * candidate qui ne recouvre aucun objet, à défaut la moins encombrée. Distances en unités de la hauteur
+ * (x élargi par le format de l'image).
+ */
+export function freePlacement(type: ViewElementType, elements: Pick<ViewElement, 'type' | 'x' | 'y' | 'size'>[], aspect = 16 / 9) {
+  const size = ADDED_SIZE[type];
+  const others = elements.filter((e) => e.type !== 'asteroids');
+  const spots = [[0, 0], [0.5, 0], [-0.5, 0], [0.5, 0.45], [-0.5, 0.45], [0.5, -0.45], [-0.5, -0.45], [0, 0.55], [0, -0.55]];
+  let best = { x: 0, y: 0, room: -Infinity };
+  for (const [x, y] of spots) {
+    // Écart au bord de l'objet le plus proche (négatif : recouvrement).
+    const room = Math.min(Infinity, ...others.map((e) => Math.hypot((x - e.x) * aspect, y - e.y) - e.size - size));
+    if (room >= 0) return { x, y, size };
+    if (room > best.room) best = { x, y, room };
+  }
+  return { x: best.x, y: best.y, size };
+}
+
+/**
+ * Ajoute un objet à la vue (à une place libre). Un seul champ d'astéroïdes : un nouveau remplace
+ * l'ancien. Renvoie l'index de l'objet, ou -1 si la vue est pleine.
+ */
+export function addElement(scene: ViewScene, element: Omit<ViewElement, 'x' | 'y' | 'size'>): number {
+  if (element.type === 'asteroids') {
+    const i = scene.elements.findIndex((e) => e.type === 'asteroids');
+    if (i >= 0) {
+      scene.elements[i] = { ...scene.elements[i], ...element };
+      return i;
+    }
+  }
+  if (scene.elements.length >= VIEW_LIMITS.elements) return -1;
+  scene.elements.push({ ...element, ...freePlacement(element.type, scene.elements) });
+  return scene.elements.length - 1;
+}
+
+/** Retire un objet de la vue ; l'étoile qui éclaire reste désignée (ou n'éclaire plus si c'est elle). */
+export function removeElement(scene: ViewScene, index: number) {
+  if (index < 0 || index >= scene.elements.length) return;
+  scene.elements.splice(index, 1);
+  if (scene.lightFrom === index) scene.lightFrom = -1;
+  else if (scene.lightFrom > index) scene.lightFrom--;
+}

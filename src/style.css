@@ -367,6 +367,7 @@ button.icon { padding: 2px 8px; }
 .setting { display: grid; gap: 6px; }
 .setting[hidden] { display: none; }
 .setting-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.setting-label .icon { width: 15px; height: 15px; margin-right: 7px; color: var(--accent); }
 .setting-note { font-size: 12px; color: var(--muted); }
 .setting select { width: 100%; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
 .settings-menu .segmented { margin: 0; }
@@ -474,6 +475,17 @@ button.small { padding: 2px 8px; font-size: 12px; }
 .scene-type { color: var(--muted); font-size: 11px; }
 .scene-actions { grid-area: actions; display: flex; gap: 4px; flex-wrap: wrap; }
 .scene-actions:empty { display: none; }
+/* Menu « + Ajouter » : objets de la bibliothèque. */
+.scene-head { position: relative; }
+.scene-add .icon { width: 13px; height: 13px; margin-right: 4px; }
+.add-menu { left: 0; right: 0; min-width: 0; gap: 4px; }
+.add-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.add-list button { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; }
+.add-list img, .add-list .noimg { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; background: #000; }
+.add-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-type { font-size: 11px; color: var(--muted); }
+.add-empty { padding: 6px; font-size: 12px; color: var(--muted); }
+.add-file { border-top: 1px solid var(--line) !important; border-radius: 0; color: var(--accent-2); }
 .badge { grid-area: badge; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .badge-modified { color: var(--warn); border-color: var(--warn-line); }
 .badge-new { color: var(--info); border-color: var(--info-line); }

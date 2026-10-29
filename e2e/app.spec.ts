@@ -642,7 +642,7 @@ test('vues : panneau « Dans la scène », enregistrement des objets modifiés, 
     window.astra.setParams(p);
   });
   await expect(rows.nth(1)).toHaveAttribute('data-status', 'modified');
-  await expect(page.locator('#scene-panel .scene-head button')).toHaveText(/\(3\)/) // fond par défaut + A + B;
+  await expect(page.locator('#scene-panel .scene-save-all')).toHaveText(/\(3\)/) // fond par défaut + A + B;
   await rows.nth(1).getByRole('button', { name: /Enregistrer/ }).click();
   await expect(rows.nth(1)).toHaveAttribute('data-status', 'linked');
   expect(lib['planet/a-1'].params.rings.enabled).toBe(true);
@@ -1586,5 +1586,71 @@ test('vues : mode Objets, choisir un objet et le glisser dans l’image (poigné
   await page.locator('#view-tools').screenshot({ path: 'test-results/view-tools.png' });
   await page.click('#view-reframe');
   await expect(page.locator('#view-reframe')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('vues : ajouter à la main un objet de la bibliothèque, un fond, une fiche exportée ; retirer un objet', async ({ page }) => {
+  const errors = collectErrors(page);
+  const tata = { id: 'tata-1', type: 'planet', name: 'Tata', version: 5, params: {} as any, createdAt: 'a', updatedAt: 'v1' };
+  const brume = { id: 'brume-1', type: 'skybox', name: 'Brume', version: 1, params: {} as any, createdAt: 'a', updatedAt: 'v1' };
+  const entry = (o: typeof tata) => ({ id: o.id, type: o.type, name: o.name, updatedAt: o.updatedAt, thumb: null });
+  // Bibliothèque simulée, en lecture seule (rien n'est écrit dans la vraie).
+  await page.route(/\/api\/library\//, (route) => {
+    if (route.request().method() !== 'GET') return route.abort();
+    const url = route.request().url();
+    if (/\/planet\/tata-1$/.test(url)) return route.fulfill({ json: tata });
+    if (/\/skybox\/brume-1$/.test(url)) return route.fulfill({ json: brume });
+    return route.fulfill({ json: /\/planet$/.test(url) ? [entry(tata)] : /\/skybox$/.test(url) ? [entry(brume)] : [] });
+  });
+  await open(page);
+  await page.click('.modes button[data-type="view"]');
+  await page.waitForTimeout(300);
+
+  // Fiche complète, comme le serveur l'enregistre (la vue la valide de même) : lue en passant par la vue.
+  tata.params = await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = [{ type: 'planet', name: 'x', params: {}, x: 0, y: 0, size: 0.3, sourceId: null }];
+    window.astra.setParams(p);
+    const params = window.astra.state.params.scene.elements[0].params;
+    p.scene.elements = [];
+    window.astra.setParams(p);
+    return params;
+  });
+  await page.click('#scene-panel .scene-add');
+  await expect(page.locator('.add-menu')).toBeVisible();
+  await expect(page.locator('.add-list button')).toHaveCount(2);
+  await page.fill('.add-search', 'tat');
+  await expect(page.locator('.add-list button')).toHaveCount(1);
+  await page.locator('.add-list button').click();
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements.map((e: any) => e.name))).toEqual(['Tata']);
+  const el = await page.evaluate(() => window.astra.state.params.scene.elements[0]);
+  expect(el).toMatchObject({ x: 0, y: 0, sourceId: 'tata-1' });
+  await expect(page.locator('#scene-panel li[data-index="0"] .badge')).toHaveText(/bibliothèque|library/);
+  // Prêt à être glissé : mode Objets, objet choisi.
+  await expect(page.locator('#view-tools [data-tool="objects"]')).toHaveClass(/active/);
+  await expect(page.locator('#view-tools .view-selected')).toHaveText('Tata');
+
+  // Une skybox remplace le fond.
+  await page.click('#scene-panel .scene-add');
+  await page.locator('.add-list button[data-type="skybox"]').click();
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.skybox.name)).toBe('Brume');
+
+  // Fiche exportée : ajoutée à la vue (pas d'ouverture dans l'onglet Planètes).
+  await page.locator('#import-file').setInputFiles({ name: 'lune.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ type: 'planet', name: 'Lune', version: 5, params: {} })) });
+  await page.locator('.choose-actions button', { hasText: /Ajouter à la vue|Add to the view/ }).click();
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements.map((e: any) => e.name))).toEqual(['Tata', 'Lune']);
+  await expect(page.locator('.modes button[data-type="view"]')).toHaveClass(/active/);
+  const [a, b] = await page.evaluate(() => window.astra.state.params.scene.elements);
+  expect(Math.hypot((a.x - b.x) * 16 / 9, a.y - b.y)).toBeGreaterThanOrEqual(a.size + b.size - 1e-6);
+  await page.screenshot({ path: 'test-results/view-add.png' });
+
+  // Retirer.
+  await page.locator('#scene-panel li[data-index="0"] button', { hasText: /Retirer|Remove/ }).click();
+  // Icônes du menu Paramètres.
+  await page.click('#settings-btn');
+  await expect(page.locator('#settings-menu .setting-label .icon')).toHaveCount(3);
+  await page.locator('#settings-menu').screenshot({ path: 'test-results/settings-icons.png' });
+  await page.click('#settings-btn');
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements.map((e: any) => e.name))).toEqual(['Lune']);
   expect(errors).toEqual([]);
 });

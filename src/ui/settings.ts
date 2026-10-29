@@ -1,5 +1,6 @@
 import type { DesktopBridge, Theme, UpdateState } from '../../shared/desktop.ts';
 import { t } from '../i18n/index.ts';
+import { applyIcons, icon } from './icons.ts';
 
 // ---------------------------------------------------------------- thème
 
@@ -58,6 +59,7 @@ export class SettingsMenu {
     });
     // Un clic dans le menu (liste, bouton) ne le ferme pas ; ailleurs, si.
     menu.addEventListener('click', (e) => e.stopPropagation());
+    applyIcons(menu);
     document.addEventListener('click', () => this.toggle(false));
     document.addEventListener('keydown', (e) => e.key === 'Escape' && !menu.hidden && (this.toggle(false), button.focus()));
     if (desktop) {
@@ -107,6 +109,7 @@ export class SettingsMenu {
     if (!desktop) return;
     this.updatesEl.replaceChildren();
     const head = Object.assign(document.createElement('div'), { className: 'setting-label', textContent: t('updates.title') });
+    head.prepend(icon('update'));
     const version = Object.assign(document.createElement('div'), { className: 'setting-note', textContent: this.version ? t('updates.version', { version: this.version }) : '' });
     const status = Object.assign(document.createElement('p'), { className: 'update-status' });
     status.setAttribute('role', 'status');

@@ -33,8 +33,9 @@ import { AiSetup, type InstallState } from './ui/aiSetup.ts';
 import { AI_SOURCES, companyOf, renderKeyForm, renderSourceTabs, type AiSourceId } from './ui/aiSource.ts';
 import type { HostedProvider, KeyInfo } from './api.ts';
 import { ScenePanel, SAVABLE, type SceneRow } from './ui/scenePanel.ts';
-import { linkStatus, linkTo, paramsHash, type SourceLink } from '../shared/link.ts';
-import { rescaledSize, type ViewParams } from '../shared/view.ts';
+import { AddMenu } from './ui/addMenu.ts';
+import { linkStatus, linkTo, NO_LINK, paramsHash, type SourceLink } from '../shared/link.ts';
+import { addElement, removeElement, rescaledSize, VIEW_LIMITS, type ViewElement, type ViewParams } from '../shared/view.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -82,6 +83,7 @@ let backgroundParams = defaults(skyboxSpec) as unknown as SkyboxParams;
 const ctx = { viewer, quality: () => display, exports: () => viewer.exportProfile, exposure: () => light.exposure, background: () => backgroundParams };
 const planetEditor = new PlanetEditor(ctx);
 const starEditor = new StarEditor(ctx);
+const viewEditor = new ViewEditor(ctx);
 const editors: Record<string, Editor> = {
   planet: planetEditor,
   star: starEditor,
@@ -89,10 +91,10 @@ const editors: Record<string, Editor> = {
   galaxy: new GalaxyEditor(ctx),
   asteroids: new AsteroidsEditor(ctx),
   skybox: new SkyboxEditor(ctx),
-  view: new ViewEditor(ctx),
+  view: viewEditor,
 };
 // Objet d'une vue déplacé à la souris : comme un curseur des réglages.
-(editors.view as ViewEditor).onEdited = (params) => {
+viewEditor.onEdited = (params) => {
   states.view.params = params;
   markDirty();
   panels.view.set(params);
@@ -949,6 +951,16 @@ const scenePanel = new ScenePanel($('#scene-panel'), {
   save: (i) => saveSceneItems([i]),
   revert: (i) => revertSceneItem(i),
   open: (i) => openSceneItem(i),
+  add: async (anchor) => {
+    if (addMenu.isOpen) return addMenu.close();
+    await refreshCatalog();
+    addMenu.open(anchor, catalog);
+  },
+  remove: (i) => {
+    const next = structuredClone(states.view.params) as unknown as ViewParams;
+    removeElement(next.scene, i);
+    setObject(states.view.id, states.view.name, next as unknown as Params, true);
+  },
   saveAll: () => {
     const p = state().params as unknown as ViewParams;
     saveSceneItems(sceneItems(p).map((it, k) => (SAVABLE.includes(statusOf(it)) ? k - 1 : null)).filter((k): k is number => k !== null));
@@ -1005,6 +1017,39 @@ async function syncScene() {
     setObject(states.view.id, states.view.name, next as unknown as Params, states.view.dirty);
     toast(t('scene.updated', { names: updated.join(', ') }));
   } else renderScene();
+}
+
+// Ajout à la main d'un objet de la bibliothèque ou d'une fiche exportée (sans passer par le prompt).
+let importIntoView = false;
+const addMenu = new AddMenu(
+  async (entry) => {
+    try {
+      const item = await api.load(entry.type, entry.id);
+      originals.set(`${item.type}/${item.id}`, { params: item.params, updatedAt: item.updatedAt });
+      // Fiche validée comme dans la vue : la copie est identique à l'original (« bibliothèque »).
+      const params = sanitize(editors[item.type].spec, item.params as Params);
+      putInView(item.type, item.name, params, linkTo(item.id, item.updatedAt, params));
+    } catch (e) {
+      toast(t('scene.addFailed', { error: (e as Error).message }), true);
+    }
+  },
+  () => {
+    importIntoView = true;
+    importInput.click();
+  },
+);
+
+/** Met un objet dans la vue affichée : une skybox remplace le fond, un objet prend une place libre. */
+function putInView(type: string, name: string, params: Params, link: SourceLink) {
+  const next = structuredClone(states.view.params) as unknown as ViewParams;
+  if (type === 'skybox') next.scene.skybox = { name, params, ...link };
+  else {
+    const i = addElement(next.scene, { type: type as ViewElement['type'], name, params, ...link });
+    if (i < 0) return toast(t('scene.full', { max: VIEW_LIMITS.elements }), true);
+    viewEditor.selectSoon(i);
+  }
+  setObject(states.view.id, states.view.name, next as unknown as Params, true);
+  toast(t(type === 'skybox' ? 'scene.skyboxChanged' : 'scene.added', { name }));
 }
 
 /** Enregistre des objets de la vue dans la bibliothèque (met à jour l'original, ou crée l'objet). */
@@ -1092,11 +1137,15 @@ $('#import-btn').addEventListener('click', () => importInput.click());
 importInput.addEventListener('change', () => {
   const file = importInput.files?.[0];
   importInput.value = '';
-  if (file) importFile(file);
+  const into = importIntoView;
+  importIntoView = false;
+  if (file) importFile(file, into);
 });
+// Fenêtre de fichier fermée sans choix : le prochain import est un import ordinaire.
+importInput.addEventListener('cancel', () => (importIntoView = false));
 
 /** Charge une fiche exportée ({ type, name, version, params }) comme nouvel objet non enregistré. */
-async function importFile(file: File) {
+async function importFile(file: File, intoView = false) {
   try {
     let data: { type?: unknown; name?: unknown; version?: unknown; params?: unknown };
     try {
@@ -1107,9 +1156,22 @@ async function importFile(file: File) {
     const type = typeof data.type === 'string' ? data.type : editor.type;
     if (!editors[type]) throw new Error(t('import.unknownType', { type: String(data.type) }));
     if (!data.params || typeof data.params !== 'object') throw new Error(t('import.noParams'));
+    const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 80) : file.name.replace(/\.json$/i, '');
+    // Dans une vue, un objet importé peut y être ajouté plutôt qu'ouvert dans son onglet.
+    if (editor.type === 'view' && type !== 'view') {
+      const choice = intoView ? 'view' : await choose(t('import.whereTo', { name }), [
+        { value: 'view', label: t('import.toView') },
+        { value: 'tab', label: t('import.toTab', { type: t(`type.${type}` as MessageKey) }) },
+        { value: 'cancel', label: t('moon.cancel') },
+      ]);
+      if (choice === 'view') {
+        putInView(type, name, sanitize(editors[type].spec, data.params as Params), NO_LINK);
+        return;
+      }
+      if (choice !== 'tab') return;
+    }
     if (type !== editor.type) switchEditor(type);
     if (!confirmDiscard()) return;
-    const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim().slice(0, 80) : file.name.replace(/\.json$/i, '');
     state().history = [];
     renderHistory();
     setObject(null, name, data.params as Params, true);

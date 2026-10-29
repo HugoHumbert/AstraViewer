@@ -203,3 +203,46 @@ describe('taille à l’écran et rayon réel', () => {
     expect(rescaledSize('planet', {}, { radiusKm: 5000 }, 0.3)).toBe(0.3);
   });
 });
+
+import { addElement, freePlacement, removeElement, VIEW_LIMITS, type ViewScene } from '../shared/view.ts';
+import { NO_LINK } from '../shared/link.ts';
+
+describe('ajout et retrait d’objets à la main', () => {
+  const scene = (): ViewScene => ({ skybox: { name: 'Fond', params: {}, ...NO_LINK }, elements: [], lightFrom: -1 });
+  const el = (type: 'planet' | 'star' | 'asteroids', name: string) => ({ type, name, params: {}, ...NO_LINK });
+
+  it('place le premier au centre, les suivants sans recouvrement', () => {
+    const s = scene();
+    addElement(s, el('planet', 'A'));
+    expect(s.elements[0]).toMatchObject({ x: 0, y: 0, size: 0.35 });
+    addElement(s, el('planet', 'B'));
+    addElement(s, el('star', 'C'));
+    const [a, b, c] = s.elements;
+    for (const [p, q] of [[a, b], [a, c], [b, c]]) expect(Math.hypot((p.x - q.x) * 16 / 9, p.y - q.y)).toBeGreaterThanOrEqual(p.size + q.size - 1e-9);
+  });
+
+  it('vue encombrée : la place la moins occupée', () => {
+    const p = freePlacement('planet', [{ type: 'planet', x: 0, y: 0, size: 3 }]);
+    expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+  });
+
+  it('un seul champ d’astéroïdes, et pas au-delà du nombre maximal d’objets', () => {
+    const s = scene();
+    addElement(s, el('asteroids', 'R1'));
+    expect(addElement(s, el('asteroids', 'R2'))).toBe(0);
+    expect(s.elements.map((e) => e.name)).toEqual(['R2']);
+    for (let i = 1; i < VIEW_LIMITS.elements; i++) addElement(s, el('planet', `P${i}`));
+    expect(addElement(s, el('planet', 'trop'))).toBe(-1);
+  });
+
+  it('retirer un objet garde l’étoile qui éclaire', () => {
+    const s = scene();
+    addElement(s, el('planet', 'A'));
+    addElement(s, el('star', 'Soleil'));
+    s.lightFrom = 1;
+    removeElement(s, 0);
+    expect(s.lightFrom).toBe(0);
+    removeElement(s, 0);
+    expect(s.lightFrom).toBe(-1);
+  });
+});

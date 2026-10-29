@@ -299,6 +299,16 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   pour couper les contrôles de la caméra avant eux. La poignée est dans `Viewer.overlay`, dessinée après le
   post-traitement : ni bloom ni présence dans les captures. Fin du geste → `ViewEditor.onEdited` (état, « non
   enregistré », curseurs des réglages).
+- **Ajout à la main** (demande d'Hugo : ne pas devoir passer par le prompt pour mettre des objets) : bouton
+  « + Ajouter » du panneau « Dans la scène » → menu `AddMenu` (`src/ui/addMenu.ts` : bibliothèque relue, recherche
+  `filterByName`, vignette, type ; « Depuis un fichier… »). `putInView` (`main.ts`) : une skybox remplace le fond ;
+  un objet est copié avec son lien (fiche validée par `sanitize` avant `linkTo` : il apparaît « bibliothèque ») et
+  prend une place libre (`freePlacement` / `addElement` dans `shared/view.ts`, purs et testés : centre, puis places
+  candidates sans recouvrement ; un seul champ d'astéroïdes, le nouveau remplace l'ancien ; 8 objets au plus), puis
+  `ViewEditor.selectSoon` passe en mode Objets et le choisit (prêt à glisser). Importer une fiche (bouton, glisser-
+  déposer) pendant une vue demande « Ajouter à la vue » ou « Ouvrir dans l'onglet ». « Retirer » par objet
+  (`removeElement`, recale `lightFrom`). Icônes au trait aussi dans le menu Paramètres (langue, qualité, thème,
+  mises à jour ; `data-icon` sur un conteneur, le texte dans un `span data-i18n` : `textContent` l'effacerait).
 - **Panneau « Dans la scène »** des vues (`src/ui/scenePanel.ts`, câblé dans `main.ts`) : le fond et chaque objet, avec
   son état par rapport à la bibliothèque (`shared/link.ts`). Chaque copie garde `sourceId`, `sourceUpdatedAt` (date de
   l'original copié) et `sourceHash` (empreinte des paramètres copiés). `linkStatus` : `new` (pas d'original),

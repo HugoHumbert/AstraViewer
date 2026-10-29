@@ -14,6 +14,15 @@ const PATHS = {
   move: '<path d="M8 1.5v13M1.5 8h13M6 3.5l2-2 2 2M6 12.5l2 2 2-2M3.5 6l-2 2 2 2M12.5 6l2 2-2 2"/>',
   // Cadre et flèche de retour.
   reframe: '<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/><circle cx="8" cy="8" r="1.5"/>',
+  // Globe : la langue.
+  language: '<circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c-2.2 2.4-2.2 10.6 0 13M8 1.5c2.2 2.4 2.2 10.6 0 13"/>',
+  // Jauge : la qualité d'affichage.
+  quality: '<path d="M2 12a6 6 0 1 1 12 0"/><path d="M8 12l3-4"/><circle cx="8" cy="12" r="0.8"/>',
+  // Disque à moitié plein : le thème.
+  theme: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>',
+  // Flèches en cercle : les mises à jour.
+  update: '<path d="M13.5 8A5.5 5.5 0 0 1 3.6 11.3M2.5 8a5.5 5.5 0 0 1 9.9-3.3"/><path d="M12.6 1.8v3h-3M3.4 14.2v-3h3"/>',
+  add: '<path d="M8 3v10M3 8h10"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
