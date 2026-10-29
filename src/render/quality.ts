@@ -25,6 +25,9 @@ export interface DisplayProfile {
   /** Astéroïdes : rochers affichés au plus ; détail (icosphère 1 à 5) des gros, moyens et petits rochers. */
   asteroidMax: number;
   asteroidDetail: [number, number, number];
+  /** Galaxie : taille de la carte vue de dessus et pas du lancer de rayons. */
+  galaxyMap: number;
+  galaxySteps: number;
 }
 
 /** Capacités d'export : dépendent de la machine (mémoire, limites GPU), pas du niveau d'affichage. */
@@ -42,18 +45,21 @@ export const DISPLAY_PROFILES: Record<QualityLevel, DisplayProfile> = {
     planetPreview: 1024, planetDraft: 512, skyLive: false, skyPanorama: 2048,
     blackholeSteps: 200, blackholeCube: 1024,
     asteroidMax: 3000, asteroidDetail: [3, 2, 1],
+    galaxyMap: 1024, galaxySteps: 48,
   },
   medium: {
     level: 'medium', maxPixelRatio: 1.5, msaa: 2, shadowMapSize: 2048,
     planetPreview: 2048, planetDraft: 512, skyLive: false, skyPanorama: 4096,
     blackholeSteps: 320, blackholeCube: 1536,
     asteroidMax: 8000, asteroidDetail: [4, 3, 1],
+    galaxyMap: 2048, galaxySteps: 80,
   },
   high: {
     level: 'high', maxPixelRatio: 2, msaa: 4, shadowMapSize: 2048,
     planetPreview: 4096, planetDraft: 1024, skyLive: true, skyPanorama: 4096,
     blackholeSteps: 500, blackholeCube: 2048,
     asteroidMax: 20000, asteroidDetail: [5, 4, 2],
+    galaxyMap: 2048, galaxySteps: 128,
   },
 };
 

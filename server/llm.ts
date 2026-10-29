@@ -46,6 +46,13 @@ HINTS.star = `Art direction hints:
 - Solar flares / eruptions / active or angry star: eruptions.count 5-10, height 0.5-1, flash 0.7-1; a quiet star: eruptions.count 0-1.
 - Cinematic sci-fi look: glow around 1, optional spikes 4 or 6, optional anamorphic streak 0.3-0.6.`;
 
+HINTS.galaxy = `Art direction hints:
+- Milky Way / Andromeda look: shape barred or spiral, 2 arms (4 for a flocculent look), twist 0.5-0.7, core size 0.3, dust 0.6, nebulae 0.5.
+- Whirlpool (M51) look: spiral, 2 arms, twist 0.4, contrast 0.9, chaos 0.2, strong blue arms and pink nebulae.
+- Sombrero look: spiral seen edge-on (orientation.tilt 5-10), big bright core (size 0.6+), dust 1.
+- Elliptical: shape elliptical, warm yellow-orange old stars, no arms.
+- Colors stay natural unless asked: arms blue-white, core warm yellow, nebulae pink.`;
+
 HINTS.blackhole = `Art direction hints:
 - Interstellar (Gargantua) look: disk temperature 4000-5000, doppler 0-0.2, tilt 3-10 (nearly edge-on view), turbulence 0.4-0.6, no jets.
 - Physically accurate look: doppler 1, redshift 1, lensing 1.

@@ -15,6 +15,7 @@ Element types:
 - planet: any planet or MOON (a moon is a small airless cratered planet, usually smaller and near its planet).
 - star: a sun; it can light the scene (set lightFrom to its index). Stars are very bright: keep them small (0.03-0.2) unless asked.
 - blackhole: at most one; its size is the whole accretion disk.
+- galaxy: a whole galaxy seen from far away (spiral, barred, elliptical, irregular); its size is the galaxy's diameter. Usually distant and fairly small (0.1-0.5) unless asked, as a majestic backdrop.
 - asteroids: an asteroid field AROUND the camera (environment); x, y, size are ignored. At most one.
 For every element and for the skybox, choose ONE source:
 - libraryId: an existing object from the user's library (exact id from the catalog) when the user names it or when it clearly fits;

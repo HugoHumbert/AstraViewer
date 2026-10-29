@@ -1,6 +1,6 @@
 # AstraViewer
 
-Generator of space scenery (planets, stars, black holes, asteroid fields, skyboxes) and composed views, driven by
+Generator of space scenery (planets, stars, black holes, galaxies, asteroid fields, skyboxes) and composed views, driven by
 prompts or manual settings, with image and 3D model exports.
 
 Describe what you want ("a violet gas giant with turbulent bands and thin icy rings"): an AI picks the parameters,
@@ -75,6 +75,8 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
 - **Stars**: animated surface, solar flares (3D plasma arcs), corona and lens effects, colour from temperature;
   binary or triple systems (companion stars or black holes orbiting the centre of mass).
 - **Black holes**: gravitational lensing of the background, accretion disc.
+- **Galaxies**: spiral, barred, elliptical or irregular, seen from outside: arms, bulge, dust lanes, star-forming
+  regions, individual stars.
 - **Asteroid fields**: a scene you fly through (drag to look, WASD/ZQSD to move).
 - **Skyboxes**: Milky Way, nebulae, galaxies, stars.
 - **Views**: compose a shot by prompt ("the skybox Toto, and on the right the planet Tata filling much of the
@@ -91,6 +93,7 @@ The quality adapts to your graphics card (selector in the header), from a small 
 | Star | PNG 1080p / 4K | the view (surface, corona, lens effects) |
 | Star | GLB | emissive sphere, 4K texture, flare arcs, companion stars |
 | Black hole | PNG 1080p / 4K | the view, lensing included (cannot be exported in 3D) |
+| Galaxy | PNG 1080p / 4K | the view (volumetric, cannot be exported in 3D) |
 | Asteroids | PNG 1080p / 4K | the view |
 | Asteroids | GLB | one block of the field (to tile), instanced rocks (EXT_mesh_gpu_instancing, Blender 3.6+) |
 | View | PNG 1080p / 4K | the framed image (16:9), planet textures in high resolution |

@@ -23,6 +23,7 @@ import { PlanetEditor } from './editors/planet.ts';
 import { SkyboxEditor } from './editors/skybox.ts';
 import { StarEditor } from './editors/star.ts';
 import { BlackholeEditor } from './editors/blackhole.ts';
+import { GalaxyEditor } from './editors/galaxy.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
@@ -83,6 +84,7 @@ const editors: Record<string, Editor> = {
   planet: planetEditor,
   star: starEditor,
   blackhole: new BlackholeEditor(ctx),
+  galaxy: new GalaxyEditor(ctx),
   asteroids: new AsteroidsEditor(ctx),
   skybox: new SkyboxEditor(ctx),
   view: new ViewEditor(ctx),
@@ -911,7 +913,7 @@ function openSceneItem(i: number) {
 // ---------------------------------------------------------------- autocomplétion (vues)
 
 /** Objets citables dans le prompt d'une vue : toute la bibliothèque, sauf les vues elles-mêmes. */
-const CITABLE_TYPES = ['planet', 'star', 'blackhole', 'asteroids', 'skybox'];
+const CITABLE_TYPES = ['planet', 'star', 'blackhole', 'galaxy', 'asteroids', 'skybox'];
 let catalog: Suggestion[] = [];
 
 async function refreshCatalog() {

@@ -6,7 +6,7 @@ Hugo prépare un court métrage ou un jeu vidéo sur le Surfer d'argent. AstraVi
 spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réaliste et artistique
 (références : Star Citizen, Mass Effect).
 
-- Types d'objets : planètes, étoiles, trous noirs, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
+- Types d'objets : planètes, étoiles, trous noirs, galaxies, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
 - Systèmes d'étoiles : une étoile peut avoir 1 ou 2 compagnons (étoiles ou trous noirs) en orbite, comme les lunes.
 - Lunes : les **lunes proches** font partie de la planète (demandé par Hugo pour donner l'échelle) : ajoutées une à une
   (5 au plus), chacune est une planète complète qu'on ouvre dans l'éditeur. Une lune lointaine peut aussi être une
@@ -189,6 +189,19 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   uniformes partagés `Sky.sharedUniforms`, `#include <sky>`) : la cubemap (2048 px pour 90°) pixellisait au zoom
   sur grand écran. Coût ≈ 10 ms/image à 1700×1460 sur RTX 5080 (la résolution dynamique prend le relais au-delà). Disque : profil de Shakura-Sunyaev, couleur par table du corps noir, Doppler
   et décalage gravitationnel réglables. Export 4K sans suréchantillonnage (coût du lancer de rayons).
+- `src/render/galaxy/` : **galaxie vue de l'extérieur** (demande d'Hugo : « forme, nombre de branches, quantité
+  d'étoiles, couleur »). Formes spirale, barrée, elliptique, irrégulière (`shared/galaxy.ts`, groupes affichés selon
+  la forme). Deux cartes vues de dessus précalculées (`map.glsl`, `uLayer`) : couche **jeune et mince** (bras bleus,
+  nébuleuses roses, poussière en alpha) et disque **épais** des vieilles étoiles (et la barre). Avec une seule couche,
+  chaque petit détail était étiré sur toute l'épaisseur du disque : vu incliné, un nœud devenait une traînée. Rendu
+  par lancer de rayons dans une boîte (`volume.glsl`, face arrière, couleur prémultipliée : la poussière masque le
+  fond) : profil vertical exponentiel **intégré exactement sur chaque pas** (`layer`), 70 % des pas dans la bande du
+  disque, carte lue là où le rayon est le plus près du plan ; bulbe, barre et elliptique analytiques (Sérsic). La
+  poussière rougit ce qu'elle traverse. Étoiles en points (`sampleGalaxyStars`, pur et testé) tirées d'après la carte
+  relue en 256² (elles tombent sur les bras), assombries dans la poussière. Qualité : `galaxyMap`, `galaxySteps`
+  (48 / 80 / 128) ; ≈ 7 ms par image en 1400×850 sur RTX 5080. Spirales : bras logarithmiques attachés au bout de la
+  barre. Exports PNG seulement (volume non exportable en GLB). Dans les vues : élément `galaxy`, taille = diamètre.
+  Pour juger une carte : `renderMap(n, true, couche)` à plat.
 - `src/render/asteroids/` : **décor dans lequel on se place** (demande d'Hugo : « pas un objet vu de l'extérieur »).
   Caméra en vol libre (`setCameraMode('fly')` : glisser pour regarder, ZQSD/WASD par `e.code`, A/E, Maj, molette).
   Les rochers remplissent un bloc qui **se répète autour de la caméra dans le shader** (`wrapPoint`, uniformes
@@ -424,7 +437,7 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
 
 ## Feuille de route
 
-1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~ · ~~Trous noirs~~
+1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~ (éruptions, systèmes doubles ou triples) · ~~Trous noirs~~ · ~~Galaxies~~
 2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
 3. ~~Vues composées par prompt~~ ; plus tard : réglages manuels des éléments d'une vue
    · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)

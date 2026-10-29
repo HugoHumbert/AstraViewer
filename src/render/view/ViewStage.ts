@@ -4,11 +4,13 @@ import type { PlanetParams } from '../../../shared/planet.ts';
 import type { StarParams } from '../../../shared/star.ts';
 import type { BlackholeParams } from '../../../shared/blackhole.ts';
 import type { AsteroidsParams } from '../../../shared/asteroids.ts';
+import type { GalaxyParams } from '../../../shared/galaxy.ts';
 import type { SkyboxParams } from '../../../shared/skybox.ts';
 import { PlanetObject } from '../planet/PlanetObject.ts';
 import { StarSystem } from '../star/StarSystem.ts';
 import { BlackholeObject } from '../blackhole/BlackholeObject.ts';
 import { AsteroidField } from '../asteroids/AsteroidField.ts';
+import { GalaxyObject } from '../galaxy/GalaxyObject.ts';
 import type { Viewer } from '../viewer.ts';
 import type { DisplayProfile } from '../quality.ts';
 import { lightDirection, placeOnScreen, VIEW_ASPECT } from './layout.ts';
@@ -17,6 +19,7 @@ type Built =
   | { kind: 'planet'; element: ViewElement; object: PlanetObject; width: number }
   | { kind: 'star'; element: ViewElement; object: StarSystem }
   | { kind: 'blackhole'; element: ViewElement; object: BlackholeObject }
+  | { kind: 'galaxy'; element: ViewElement; object: GalaxyObject }
   | { kind: 'asteroids'; element: ViewElement; object: AsteroidField };
 
 /** Rayon de référence des objets d'une vue (unités de scène) : seule la distance change avec la taille. */
@@ -110,6 +113,13 @@ export class ViewStage extends THREE.Group {
           this.add(object);
           break;
         }
+        case 'galaxy': {
+          const object = new GalaxyObject(this.viewer.renderer, q.galaxyMap, q.galaxySteps);
+          object.update(element.params as unknown as GalaxyParams);
+          this.built.push({ kind: 'galaxy', element, object });
+          this.add(object);
+          break;
+        }
         case 'asteroids': {
           const object = new AsteroidField();
           const [big, mid, small] = q.asteroidDetail;
@@ -185,6 +195,9 @@ export class ViewStage extends THREE.Group {
           break;
         case 'blackhole':
           b.object.tick(dt, v.camera);
+          break;
+        case 'galaxy':
+          b.object.tick(dt);
           break;
         case 'asteroids':
           b.object.tick(dt, v.camera.position);

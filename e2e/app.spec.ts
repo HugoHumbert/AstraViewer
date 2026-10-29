@@ -1207,3 +1207,44 @@ test('système d’étoiles : compagnons étoile et trou noir, orbites, ouvertur
   expect(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')).toContain('"compagnon_1"');
   expect(errors).toEqual([]);
 });
+
+test('galaxies : chaque forme s’affiche sans erreur, export PNG, galaxie dans une vue', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="galaxy"]');
+  await page.waitForTimeout(800);
+  await expect(page.locator('#name')).toHaveValue('Nouvelle galaxie');
+  const looks: number[] = [];
+  for (const shape of ['spiral', 'barred', 'elliptical', 'irregular']) {
+    await page.evaluate((shape) => {
+      const p = structuredClone(window.astra.state.params);
+      p.shape = shape;
+      window.astra.setParams(p);
+    }, shape);
+    await page.waitForTimeout(500);
+    const s = await viewStats(page);
+    expect(s.mean).toBeGreaterThan(4);
+    looks.push(s.mean);
+  }
+  // Les formes ne se ressemblent pas.
+  expect(Math.max(...looks) - Math.min(...looks)).toBeGreaterThan(0.5);
+  // Les réglages des bras ne sont proposés qu'aux spirales.
+  await page.click('.tabs button[data-tab="manual"]');
+  await expect(page.locator('.tab[data-tab="manual"]')).not.toContainText('Bras spiraux');
+  await page.click('#export-btn');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="png-1080"]')]);
+  expect(dl.suggestedFilename()).toMatch(/\.png$/);
+
+  // Une galaxie placée dans une vue.
+  await page.click('.modes button[data-type="view"]');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = [{ type: 'galaxy', name: 'Spirale', params: {}, x: 0.3, y: 0.1, size: 0.5, sourceId: null }];
+    window.astra.setParams(p);
+  });
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.astra.state.params.scene.elements[0].type)).toBe('galaxy');
+  expect((await viewStats(page)).std).toBeGreaterThan(3);
+  expect(errors).toEqual([]);
+});

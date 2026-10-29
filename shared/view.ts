@@ -2,7 +2,7 @@ import { defaults, sanitize, type ObjectSpec, type Params } from './spec.ts';
 import { NO_LINK, type SourceLink } from './link.ts';
 
 /** Types d'objets qu'une vue peut contenir (la skybox est à part : c'est le fond). */
-export const VIEW_ELEMENT_TYPES = ['planet', 'star', 'blackhole', 'asteroids'] as const;
+export const VIEW_ELEMENT_TYPES = ['planet', 'star', 'blackhole', 'galaxy', 'asteroids'] as const;
 export type ViewElementType = (typeof VIEW_ELEMENT_TYPES)[number];
 
 /**
