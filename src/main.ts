@@ -9,6 +9,7 @@ import { benchmarkGpu } from './render/benchmark.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { moonsSection } from './ui/moonsPanel.ts';
 import { companionsSection } from './ui/companionsPanel.ts';
+import { sceneControlsSection } from './ui/sceneControls.ts';
 import { askText, choose } from './ui/dialog.ts';
 import { LibraryFolderPanel } from './ui/libraryFolder.ts';
 import { applyTheme, savedTheme, SettingsMenu } from './ui/settings.ts';
@@ -33,7 +34,7 @@ import { AI_SOURCES, companyOf, renderKeyForm, renderSourceTabs, type AiSourceId
 import type { HostedProvider, KeyInfo } from './api.ts';
 import { ScenePanel, SAVABLE, type SceneRow } from './ui/scenePanel.ts';
 import { linkStatus, linkTo, paramsHash, type SourceLink } from '../shared/link.ts';
-import type { ViewParams } from '../shared/view.ts';
+import { rescaledSize, type ViewParams } from '../shared/view.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -184,7 +185,7 @@ const companionSection = companionsSection(() => panels.star, {
   edit: (i) => openChild('companion', i),
 });
 // Sections hors curseurs : lunes d'une planète, compagnons d'une étoile (absentes quand on édite un enfant).
-const sections: Record<string, typeof moonSection> = { planet: moonSection, star: companionSection };
+const sections: Record<string, typeof moonSection> = { planet: moonSection, star: companionSection, view: sceneControlsSection(() => panels.view) };
 for (const e of Object.values(editors)) {
   const section = sections[e.type];
   const extra = section ? (params: Params, change: (p: Params, k: ChangeKind, r?: boolean) => void) => (editingChild(e.type) ? null : section(params, change)) : undefined;
@@ -985,7 +986,10 @@ async function syncScene() {
   sceneItems(next).forEach((it, k) => {
     if (statusOf(it) !== 'outdated') return;
     const o = originals.get(`${it.type}/${it.sourceId}`)!;
-    Object.assign(sceneTarget(next, k - 1), { params: o.params, ...linkTo(it.sourceId!, o.updatedAt, o.params) });
+    const target = sceneTarget(next, k - 1);
+    // Rayon changé dans l'original : l'objet garde sa distance, sa taille à l'écran suit.
+    if (k > 0) next.scene.elements[k - 1].size = rescaledSize(it.type, target.params, o.params as Params, next.scene.elements[k - 1].size);
+    Object.assign(target, { params: o.params, ...linkTo(it.sourceId!, o.updatedAt, o.params) });
     updated.push(it.name);
   });
   if (updated.length) {
@@ -1023,6 +1027,7 @@ function revertSceneItem(i: number) {
   const item = sceneTarget(next, i);
   const o = item.sourceId ? originals.get(`${typeOf(i, next)}/${item.sourceId}`) : null;
   if (!o) return;
+  if (i >= 0) next.scene.elements[i].size = rescaledSize(typeOf(i, next), item.params, o.params as Params, next.scene.elements[i].size);
   Object.assign(item, { params: o.params, ...linkTo(item.sourceId!, o.updatedAt, o.params) });
   setObject(states.view.id, states.view.name, next as unknown as Params, true);
 }

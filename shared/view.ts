@@ -116,3 +116,37 @@ export interface ViewParams {
   light: { azimuth: number; elevation: number };
   scene: ViewScene;
 }
+
+/**
+ * Rayon réel d'un objet d'une vue, en km (planète, étoile, disque d'un trou noir, galaxie) ; null
+ * pour ce qui n'a pas de taille à l'écran (champ d'astéroïdes).
+ */
+export function physicalRadiusKm(type: string, params: Params): number | null {
+  const p = params as Record<string, any>;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+  switch (type) {
+    case 'planet':
+      return n(p.radiusKm);
+    case 'star':
+      return n(p.radiusSolar) && p.radiusSolar * 695_700;
+    case 'blackhole':
+      // La taille à l'écran est celle du disque : rayon extérieur (en Rs) × Rs (2,95 km par masse solaire).
+      return n(p.massLog10) !== null && n(p.disk?.outer) ? p.disk.outer * 2.953 * 10 ** p.massLog10 : null;
+    case 'galaxy':
+      return n(p.diameterKly) && p.diameterKly * 1000 * 9.461e12 / 2;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Taille à l'écran d'un objet dont la fiche change (original agrandi dans la bibliothèque, puis repris) :
+ * sa distance est gardée, sa taille à l'écran suit son rayon réel (avant : inchangée, agrandir une
+ * planète ne se voyait pas dans la vue, signalé par Hugo).
+ */
+export function rescaledSize(type: string, before: Params, after: Params, size: number): number {
+  const a = physicalRadiusKm(type, before);
+  const b = physicalRadiusKm(type, after);
+  if (!a || !b) return size;
+  return Math.min(VIEW_LIMITS.sizeMax, Math.max(VIEW_LIMITS.sizeMin, size * (b / a)));
+}

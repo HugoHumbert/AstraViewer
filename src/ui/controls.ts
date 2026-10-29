@@ -66,7 +66,8 @@ export class ControlsPanel {
 
   private render() {
     this.el.replaceChildren();
-    this.el.append(this.section('__root', t('controls.general'), this.spec.root, null));
+    // Rubrique « Général » seulement s'il y a des réglages de premier niveau (les vues n'en ont pas).
+    if (this.spec.root.length) this.el.append(this.section('__root', t('controls.general'), this.spec.root, null));
     for (const g of this.spec.groups) {
       if (g.visibleIf && !g.visibleIf(this.params)) continue;
       this.el.append(this.section(g.key, specLabel(`${this.spec.type}.${g.key}`, g.label), g.fields, g.key));

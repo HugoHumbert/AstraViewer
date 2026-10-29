@@ -183,3 +183,23 @@ describe('modification d’une vue : remplacement', () => {
     expect(preferCurrent([p('planet', 'Abyssea Profunda', -1, 'abyssea')], current, catalog)[0].libraryId).toBe('abyssea');
   });
 });
+
+import { physicalRadiusKm, rescaledSize } from '../shared/view.ts';
+
+describe('taille à l’écran et rayon réel', () => {
+  it('un rayon doublé double la taille à l’écran (distance gardée), dans les bornes', () => {
+    expect(rescaledSize('planet', { radiusKm: 6371 }, { radiusKm: 12742 }, 0.4)).toBeCloseTo(0.8);
+    expect(rescaledSize('star', { radiusSolar: 1 }, { radiusSolar: 0.5 }, 0.1)).toBeCloseTo(0.05);
+    expect(rescaledSize('galaxy', { diameterKly: 100 }, { diameterKly: 200 }, 0.3)).toBeCloseTo(0.6);
+    expect(rescaledSize('planet', { radiusKm: 1000 }, { radiusKm: 100000 }, 0.5)).toBe(3); // plafond
+  });
+
+  it('trou noir : le disque compte (rayon extérieur × masse) ; astéroïdes et fiches incomplètes : inchangé', () => {
+    const bh = (m: number, outer: number) => ({ massLog10: m, disk: { outer } });
+    expect(rescaledSize('blackhole', bh(1, 14), bh(2, 14), 0.1)).toBeCloseTo(1);
+    expect(rescaledSize('blackhole', bh(1, 14), bh(1, 28), 0.1)).toBeCloseTo(0.2);
+    expect(physicalRadiusKm('asteroids', {})).toBeNull();
+    expect(rescaledSize('asteroids', {}, {}, 0.3)).toBe(0.3);
+    expect(rescaledSize('planet', {}, { radiusKm: 5000 }, 0.3)).toBe(0.3);
+  });
+});

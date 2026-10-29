@@ -1475,3 +1475,57 @@ test('planète : textures refaites seulement si elles changent, ombre portée se
   await change('p.terrain.mountains = 0.9');
   await expect.poll(async () => (await probe()).bakes).toBeGreaterThan(start.bakes);
 });
+
+test('vues : curseurs de position et de taille par objet ; un rayon changé dans la bibliothèque se voit dans la vue', async ({ page }) => {
+  const errors = collectErrors(page);
+  // Bibliothèque simulée : la planète « Tata » (rayon 6371 km), puis agrandie (12 742 km).
+  const tata = { id: 'tata-1', type: 'planet', name: 'Tata', version: 5, params: { radiusKm: 6371 } as any, createdAt: 'a', updatedAt: 'v1' };
+  await page.route(/\/api\/library\/(planet|star|blackhole|galaxy|asteroids|skybox|view)(\/[^/]+)?$/, (route) => {
+    const url = route.request().url();
+    if (/\/planet\/tata-1$/.test(url)) return route.fulfill({ json: tata });
+    return route.fulfill({ json: /\/planet$/.test(url) ? [{ id: 'tata-1', type: 'planet', name: 'Tata', updatedAt: tata.updatedAt, thumb: null }] : [] });
+  });
+  // Vignette de l'original (panneau « Dans la scène ») : une image d'un pixel.
+  await page.route(/\/api\/library\/planet\/tata-1\/thumb\.png$/, (route) =>
+    route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') }),
+  );
+  await open(page);
+  await page.click('.modes button[data-type="view"]');
+  await page.waitForTimeout(500);
+  const place = (link: object) => page.evaluate(({ params, link }) => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = [
+      { type: 'planet', name: 'Tata', params, x: 0.3, y: 0, size: 0.4, ...link },
+      { type: 'asteroids', name: 'Rochers', params: {}, x: 0, y: 0, size: 0.3, sourceId: null },
+    ];
+    window.astra.setParams(p);
+  }, { params: tata.params, link });
+  // La vue valide (complète) les paramètres copiés : l'original et le lien portent sur cette version.
+  await place({ sourceId: null });
+  tata.params = await page.evaluate(() => window.astra.state.params.scene.elements[0].params);
+  await place(linkTo('tata-1', 'v1', tata.params));
+  await page.click('.tabs button[data-tab="manual"]');
+  const section = page.locator('details.scene-elements');
+  await section.locator('summary').click();
+  await expect(section.locator('.moon-card')).toHaveCount(2);
+  await expect(section.locator('.moon-card').nth(0).locator('input[type=range]')).toHaveCount(3);
+  await expect(section.locator('.moon-card').nth(1).locator('input[type=range]')).toHaveCount(0); // astéroïdes
+  // Taille et position saisies : la scène suit.
+  const size = section.locator('.moon-card').nth(0).locator('input[type=number]').nth(2);
+  await size.fill('0.8');
+  await size.dispatchEvent('change');
+  const x = section.locator('.moon-card').nth(0).locator('input[type=number]').nth(0);
+  await x.fill('-0.5');
+  await x.dispatchEvent('change');
+  await expect.poll(() => page.evaluate(() => window.astra.editors.view.stage.planets[0].element)).toMatchObject({ x: -0.5, size: 0.8 });
+  expect(await page.evaluate(() => window.astra.state.dirty)).toBe(true);
+
+  // L'original double de rayon : en revenant sur la vue, la copie est reprise et double de taille à l'écran.
+  tata.params = { ...tata.params, radiusKm: 12742 };
+  tata.updatedAt = 'v2';
+  await page.click('.modes button[data-type="planet"]');
+  await page.click('.modes button[data-type="view"]');
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements[0].params.radiusKm)).toBe(12742);
+  expect(await page.evaluate(() => window.astra.state.params.scene.elements[0].size)).toBeCloseTo(1.6, 5);
+  expect(errors).toEqual([]);
+});

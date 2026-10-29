@@ -14,8 +14,8 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 - Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
 - Les objets s'enregistrent et se nomment (bibliothèque).
 - **Vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie de l'écran ») :
-  faites. Si aucun objet nommé n'est donné, l'IA crée les objets puis la vue. Pas encore de réglages manuels des
-  éléments (seulement caméra et lumière) : prévu plus tard.
+  faites. Si aucun objet nommé n'est donné, l'IA crée les objets puis la vue. Réglages manuels : position et taille de
+  chaque élément, caméra et lumière.
 - Exports : images (PNG haute résolution) **et** environnements pour naviguer dans Blender ou Unreal (GLB, HDR, cubemaps).
 - Cible : navigateur desktop et mobile.
 - **À terme, un service en ligne avec des comptes** : chacun retrouve ses créations. À garder en tête dans chaque
@@ -277,6 +277,14 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   leur taille à l'écran (`planetTextureWidth`), recalculées en haute résolution pour les exports PNG. Export GLB de
   scène : planètes, étoiles, bloc d'astéroïdes, caméra, lumière (`KHR_lights_punctual`) ; skybox en HDR à part ;
   trou noir non exportable (il déforme le fond et les objets placés derrière lui, pas ceux de devant).
+- **Réglages « Dans l'image »** des vues (demande d'Hugo, `src/ui/sceneControls.ts`, section `extra` comme les
+  lunes) : position horizontale, verticale et taille à l'écran de chaque objet (rien pour les astéroïdes, décor
+  autour de la caméra) ; note : la taille règle aussi la distance. **Rayon réel répercuté** : quand une copie
+  reprend un original dont le rayon a changé (reprise automatique `syncScene`, « Rétablir »), elle garde sa
+  distance et sa taille à l'écran suit (`rescaledSize`, `physicalRadiusKm` dans `shared/view.ts` : planète, étoile,
+  disque du trou noir, galaxie) ; avant, agrandir une planète ne changeait rien dans la vue. Les retouches non
+  enregistrées dans l'onglet de l'objet ne passent pas dans la vue (c'est une copie) : « Ouvrir » depuis la vue,
+  enregistrer, revenir. Rubrique « Général » des réglages masquée quand le type n'a pas de champ de premier niveau.
 - **Panneau « Dans la scène »** des vues (`src/ui/scenePanel.ts`, câblé dans `main.ts`) : le fond et chaque objet, avec
   son état par rapport à la bibliothèque (`shared/link.ts`). Chaque copie garde `sourceId`, `sourceUpdatedAt` (date de
   l'original copié) et `sourceHash` (empreinte des paramètres copiés). `linkStatus` : `new` (pas d'original),
@@ -498,7 +506,7 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
 
 1. ~~Planètes~~ · ~~Skyboxes~~ (exports HDR, PNG panorama, cubemap zip ; fond au choix) · ~~Étoiles~~ (éruptions, systèmes doubles ou triples) · ~~Trous noirs~~ · ~~Galaxies~~
 2. ~~Ceintures d'astéroïdes~~ · ~~adaptation à la configuration~~
-3. ~~Vues composées par prompt~~ ; plus tard : réglages manuels des éléments d'une vue
+3. ~~Vues composées par prompt~~ · ~~réglages manuels des éléments d'une vue~~ (position, taille)
    · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)
 4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; ~~application de bureau~~ (installeur Windows, publié par GitHub Actions) ; script d'import
    Blender fidèle (matériaux, atmosphère)
