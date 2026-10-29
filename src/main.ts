@@ -27,6 +27,7 @@ import { GalaxyEditor } from './editors/galaxy.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import { Autocomplete, type Suggestion } from './ui/autocomplete.ts';
+import { filterByName, toggleSelection } from './ui/librarySearch.ts';
 import { AiSetup, type InstallState } from './ui/aiSetup.ts';
 import { AI_SOURCES, companyOf, renderKeyForm, renderSourceTabs, type AiSourceId } from './ui/aiSource.ts';
 import type { HostedProvider, KeyInfo } from './api.ts';
@@ -418,6 +419,15 @@ for (const b of modeButtons) b.addEventListener('click', () => switchEditor(b.da
 
 // ---------------------------------------------------------------- bibliothèque
 
+/** Objets de l'onglet affiché (dernière lecture), recherche et sélection multiple. */
+let libraryEntries: LibraryEntry[] = [];
+let libraryType = '';
+const librarySearch = $<HTMLInputElement>('#library-search');
+let selecting = false;
+let selected = new Set<string>();
+/** Dernier objet coché : Maj+clic sélectionne la plage jusqu'à lui. */
+let selectAnchor: string | null = null;
+
 async function refreshLibrary() {
   const type = editor.type;
   let library: LibraryEntry[] = [];
@@ -427,28 +437,61 @@ async function refreshLibrary() {
     toast(t('library.unavailable', { error: (e as Error).message }), true);
   }
   if (type !== editor.type) return; // l'utilisateur a changé d'onglet entre-temps
+  // Autre onglet : recherche et sélection repartent de zéro.
+  if (type !== libraryType) {
+    libraryType = type;
+    librarySearch.value = '';
+    setSelecting(false);
+  }
+  libraryEntries = library;
+  // Les objets supprimés ailleurs sortent de la sélection.
+  selected = new Set([...selected].filter((id) => library.some((e) => e.id === id)));
+  renderLibrary();
+}
+
+/** Liste affichée : objets dont le nom correspond à la recherche. */
+function visibleEntries() {
+  return filterByName(libraryEntries, librarySearch.value);
+}
+
+function renderLibrary() {
+  const type = libraryType;
+  if (!type) return;
   const list = $('#library-list');
   list.replaceChildren();
-  if (!library.length) {
+  list.classList.toggle('selecting', selecting);
+  const shown = visibleEntries();
+  if (!libraryEntries.length) {
     list.append(Object.assign(document.createElement('li'), { className: 'empty', textContent: editor.texts.empty }));
+  } else if (!shown.length) {
+    list.append(Object.assign(document.createElement('li'), { className: 'empty', textContent: t('library.noMatch') }));
   }
-  for (const entry of library) {
+  for (const entry of shown) {
     const li = document.createElement('li');
     li.dataset.id = entry.id;
+    li.classList.toggle('selected', selected.has(entry.id));
     const img = entry.thumb ? Object.assign(document.createElement('img'), { src: entry.thumb, alt: '' }) : Object.assign(document.createElement('div'), { className: 'noimg' });
     const name = Object.assign(document.createElement('span'), { className: 'lib-name', textContent: entry.name, title: entry.name });
-    const del = Object.assign(document.createElement('button'), { className: 'del', textContent: '×', title: t('library.delete') });
-    del.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!confirm(t('library.confirmDelete', { name: entry.name }))) return;
-      await api.remove(type, entry.id);
-      if (states[type].id === entry.id) states[type].id = null;
-      refreshLibrary();
-      refreshCatalog();
-      libraryChanged(type, entry.id, null);
-    });
-    li.append(img, name, del);
-    li.addEventListener('click', async () => {
+    if (selecting) {
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'lib-check', checked: selected.has(entry.id), tabIndex: -1 });
+      box.setAttribute('aria-label', entry.name);
+      li.append(box, img, name);
+    } else {
+      const del = Object.assign(document.createElement('button'), { className: 'del', textContent: '×', title: t('library.delete') });
+      del.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!confirm(t('library.confirmDelete', { name: entry.name }))) return;
+        await removeEntries(type, [entry.id]);
+      });
+      li.append(img, name, del);
+    }
+    li.addEventListener('click', async (e) => {
+      if (selecting) {
+        selected = toggleSelection(selected, shown.map((x) => x.id), entry.id, selectAnchor, e.shiftKey);
+        selectAnchor = entry.id;
+        renderLibrary();
+        return;
+      }
       if (entry.id === state().id || !confirmDiscard()) return;
       try {
         const item = await api.load(type, entry.id);
@@ -462,8 +505,75 @@ async function refreshLibrary() {
     });
     list.append(li);
   }
+  renderSelectionBar();
   highlightLibrary();
 }
+
+function setSelecting(on: boolean) {
+  selecting = on;
+  selected = new Set();
+  selectAnchor = null;
+  $('#library-select').classList.toggle('active', on);
+  $('#library-select').textContent = t(on ? 'library.selectDone' : 'library.select');
+}
+
+function renderSelectionBar() {
+  $('#library-selection').hidden = !selecting;
+  $('#library-select').textContent = t(selecting ? 'library.selectDone' : 'library.select');
+  $('#library-count').textContent = t('library.selectedCount', { n: selected.size });
+  const shown = visibleEntries();
+  const all = shown.length > 0 && shown.every((e) => selected.has(e.id));
+  $('#library-all').textContent = t(all ? 'library.selectNone' : 'library.selectAll');
+  $<HTMLButtonElement>('#library-all').disabled = !shown.length;
+  $<HTMLButtonElement>('#library-delete').disabled = !selected.size;
+}
+
+/** Supprime des objets de la bibliothèque et répercute la suppression partout (fond, vues, catalogue). */
+async function removeEntries(type: string, ids: string[]) {
+  let failed = 0;
+  for (const id of ids) {
+    try {
+      await api.remove(type, id);
+      if (states[type].id === id) states[type].id = null;
+      libraryChanged(type, id, null);
+    } catch {
+      failed++;
+    }
+  }
+  if (failed) toast(t('library.deleteFailed', { n: failed }), true);
+  else if (ids.length > 1) toast(t('library.deletedMany', { n: ids.length }));
+  await refreshLibrary();
+  refreshCatalog();
+}
+
+librarySearch.addEventListener('input', () => renderLibrary());
+librarySearch.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    librarySearch.value = '';
+    renderLibrary();
+  }
+});
+$('#library-select').addEventListener('click', () => {
+  setSelecting(!selecting);
+  renderLibrary();
+});
+$('#library-all').addEventListener('click', () => {
+  const shown = visibleEntries();
+  const all = shown.every((e) => selected.has(e.id));
+  // Seulement les objets affichés : la recherche restreint la sélection.
+  for (const e of shown) {
+    if (all) selected.delete(e.id);
+    else selected.add(e.id);
+  }
+  renderLibrary();
+});
+$('#library-delete').addEventListener('click', async () => {
+  const ids = [...selected];
+  if (!ids.length || !confirm(t('library.confirmDeleteMany', { n: ids.length }))) return;
+  await removeEntries(libraryType, ids);
+  setSelecting(false);
+  renderLibrary();
+});
 
 function highlightLibrary() {
   for (const li of document.querySelectorAll<HTMLElement>('#library-list li')) li.classList.toggle('current', li.dataset.id === state().id);
@@ -995,6 +1105,8 @@ function applyStaticTexts() {
   for (const el of document.querySelectorAll<HTMLElement>('[data-i18n]')) el.textContent = t(el.dataset.i18n as MessageKey);
   for (const el of document.querySelectorAll<HTMLElement>('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle as MessageKey);
   for (const el of document.querySelectorAll<HTMLElement>('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria as MessageKey));
+  for (const el of document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder as MessageKey);
+  renderLibrary();
 }
 
 const languageSelect = $<HTMLSelectElement>('#language');

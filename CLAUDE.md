@@ -294,6 +294,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   <modèle> » : `POST /api/llm/pull`, progression en NDJSON, **seul `RECOMMENDED_MODEL` peut être installé**, réglable
   par `OLLAMA_RECOMMENDED`), serveur injoignable. Toujours : « Ouvrir les réglages » (curseurs et dé marchent sans IA).
   Le statut est revérifié quand la fenêtre reprend le focus.
+- **Recherche et sélection multiple** dans la bibliothèque (demande d'Hugo) : champ « Rechercher… » (nom contenant
+  tous les mots, accents ignorés, `filterByName` dans `src/ui/librarySearch.ts`, logique pure testée ; Échap vide) et
+  bouton « Sélectionner » : cases à cocher, Maj+clic = plage (`toggleSelection`), « Tout » / « Aucun » sur les
+  objets **affichés** par la recherche, « Supprimer » après confirmation (`removeEntries`, qui passe par
+  `libraryChanged` comme une suppression simple). Recherche et sélection repartent de zéro en changeant d'onglet ;
+  la liste lue est gardée (`libraryEntries`) : taper ne relit pas le serveur.
 - Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
   remplace par un vrai nom.
 - Prompt des vues : autocomplétion des noms de la bibliothèque (`src/ui/autocomplete.ts`, logique pure testée) :

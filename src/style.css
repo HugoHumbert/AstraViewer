@@ -186,6 +186,17 @@ button.icon { padding: 2px 8px; }
 #library-list li:hover .del { visibility: visible; }
 #library-list .del:hover { color: var(--danger); }
 #library-list .empty { color: var(--muted); cursor: default; display: block; font-size: 13px; }
+/* Recherche par nom et sélection multiple. */
+.lib-tools { display: flex; gap: 6px; margin-bottom: 8px; }
+.lib-tools input { flex: 1; min-width: 0; }
+.lib-tools button.active { border-color: var(--accent); color: var(--accent); }
+.lib-selection { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+.lib-selection[hidden] { display: none; }
+.lib-selection span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-selection button.danger:not(:disabled) { color: var(--danger); border-color: var(--danger); }
+#library-list.selecting li { grid-template-columns: auto 44px 1fr; }
+#library-list .lib-check { margin: 0; pointer-events: none; }
+#library-list li.selected { border-color: var(--accent); }
 
 .stage { position: relative; min-width: 0; min-height: 0; }
 #viewport { position: absolute; inset: 0; }

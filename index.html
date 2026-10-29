@@ -54,6 +54,16 @@
     <main class="layout">
       <aside class="library">
         <button id="new" class="new"></button>
+        <!-- Recherche par nom et sélection multiple (suppression de plusieurs objets d'un coup). -->
+        <div class="lib-tools">
+          <input id="library-search" type="search" autocomplete="off" data-i18n-placeholder="library.search" data-i18n-aria="library.search" />
+          <button id="library-select" class="small" data-i18n="library.select" data-i18n-title="library.selectTitle"></button>
+        </div>
+        <div id="library-selection" class="lib-selection" hidden>
+          <span id="library-count"></span>
+          <button id="library-all" class="small" data-i18n="library.selectAll"></button>
+          <button id="library-delete" class="small danger" data-i18n="library.deleteSelected"></button>
+        </div>
         <ul id="library-list"></ul>
         <div id="library-folder" hidden></div>
       </aside>

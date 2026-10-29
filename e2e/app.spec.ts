@@ -1342,3 +1342,59 @@ test('trou noir compagnon devant l’étoile : elle est cachée et vue à traver
   expect(hidden).toBeLessThan((await center()) * 0.5);
   expect(errors).toEqual([]);
 });
+
+test('bibliothèque : recherche par nom et suppression de plusieurs objets d’un coup', async ({ page }) => {
+  const errors = collectErrors(page);
+  // Bibliothèque simulée (jamais celle de l'utilisateur).
+  const lib = new Map(['Géante violette', 'Lune grise', 'Lune rousse', 'Planète océan', 'Désert'].map((name, i) => [`p${i}`, name]));
+  const deleted: string[] = [];
+  await page.route(/\/api\/library\/planet(\/[^/]+)?$/, (route) => {
+    const id = route.request().url().match(/\/api\/library\/planet\/([^/?]+)/)?.[1];
+    if (route.request().method() === 'DELETE' && id) {
+      lib.delete(id);
+      deleted.push(id);
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: [...lib].map(([id, name]) => ({ id, type: 'planet', name, updatedAt: 'x', thumb: null })) });
+  });
+  await open(page);
+  const items = page.locator('#library-list li:not(.empty)');
+  await expect(items).toHaveCount(5);
+
+  // Recherche : accents ignorés, partie du nom.
+  await page.fill('#library-search', 'lune');
+  await expect(items).toHaveCount(2);
+  await page.fill('#library-search', 'OCEAN');
+  await expect(items.locator('.lib-name')).toHaveText(['Planète océan']);
+  await page.fill('#library-search', 'xyz');
+  await expect(page.locator('#library-list .empty')).toHaveText('Aucun objet ne correspond.');
+
+  // Sélection : « Tout » ne prend que les objets affichés par la recherche.
+  await page.fill('#library-search', 'lune');
+  await page.click('#library-select');
+  await expect(page.locator('#library-selection')).toBeVisible();
+  await expect(page.locator('#library-delete')).toBeDisabled();
+  await page.click('#library-all');
+  await expect(page.locator('#library-count')).toHaveText('2 coché(s)');
+  // En sélection, un clic coche sans ouvrir l'objet.
+  await items.first().click();
+  await expect(page.locator('#library-count')).toHaveText('1 coché(s)');
+  await items.first().click();
+  page.once('dialog', (d) => d.accept());
+  await page.click('#library-delete');
+  await expect.poll(() => deleted.sort()).toEqual(['p1', 'p2']);
+  await expect(page.locator('#library-selection')).toBeHidden();
+
+  // Maj+clic : une plage.
+  await page.fill('#library-search', '');
+  await expect(items).toHaveCount(3);
+  await page.click('#library-select');
+  await items.nth(0).click();
+  await items.nth(2).click({ modifiers: ['Shift'] });
+  await expect(page.locator('#library-count')).toHaveText('3 coché(s)');
+  // Annuler : rien n'est supprimé, un clic rouvre normalement les objets.
+  await page.click('#library-select');
+  await expect(page.locator('#library-selection')).toBeHidden();
+  expect(deleted).toHaveLength(2);
+  expect(errors).toEqual([]);
+});
