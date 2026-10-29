@@ -43,7 +43,7 @@ const clamp = (v: unknown, lo: number, hi: number, fallback: number) => {
 };
 
 /** Validation de la composition ; les paramètres de chaque objet sont validés par leur propre spécification. */
-export function makeSceneSanitizer(specs: Record<string, ObjectSpec>) {
+function makeSceneSanitizer(specs: Record<string, ObjectSpec>) {
   return (input: unknown): ViewScene => {
     const src = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     const sky = (src.skybox && typeof src.skybox === 'object' ? src.skybox : {}) as Record<string, unknown>;

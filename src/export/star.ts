@@ -7,7 +7,7 @@ import type { StarSystem } from '../render/star/StarSystem.ts';
  * La couronne et les effets de lentille sont des effets de rendu : leurs paramètres partent dans les
  * extras glTF.
  */
-export function buildStarExport(star: StarObject, name: string, width: number): { root: THREE.Group; dispose: () => void } {
+function buildStarExport(star: StarObject, name: string, width: number): { root: THREE.Group; dispose: () => void } {
   const p = star.params;
   const tex = new THREE.CanvasTexture(star.bakeSurface(width));
   tex.colorSpace = THREE.SRGBColorSpace;

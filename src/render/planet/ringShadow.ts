@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Nombre maximal de ceintures d'anneaux. */
-export const MAX_RINGS = 4;
+const MAX_RINGS = 4;
 
 /**
  * Ombre des anneaux sur la planète, calculée par rayon vers le soleil : elle suit la densité réelle

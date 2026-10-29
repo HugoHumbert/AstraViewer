@@ -43,7 +43,7 @@ export function random(seed: number) {
  * Fiche d'une lune à partir d'une planète par défaut : un monde sans air, sans eau ni nuages.
  * Par défaut (`barren`) : désert de poussière grise et beige, criblé de cratères.
  */
-export function moonParams(base: PlanetParams, style: MoonStyle, seed: number, radiusKm: number): PlanetParams {
+function moonParams(base: PlanetParams, style: MoonStyle, seed: number, radiusKm: number): PlanetParams {
   const p = structuredClone(base);
   p.kind = 'terrestrial';
   p.seed = seed;

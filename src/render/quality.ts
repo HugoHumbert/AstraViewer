@@ -105,7 +105,7 @@ export function gpuNameRecognized(gpu: string): boolean {
  * Niveau d'après la mesure de `benchmarkGpu` (ms par passe). Repères : RTX 5080 ≈ 0,2 ms,
  * rendu logiciel ≈ 26 ms ; Iris Xe ≈ 5 ms et UHD 620 ≈ 20 ms d'après leur puissance théorique.
  */
-export function levelFromBenchmark(ms: number): QualityLevel {
+function levelFromBenchmark(ms: number): QualityLevel {
   if (ms < 1.5) return 'high';
   if (ms < 8) return 'medium';
   return 'low';

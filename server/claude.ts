@@ -9,7 +9,7 @@ import { providerError } from './providerError.ts';
  * (`ANTHROPIC_API_KEY` ou saisie dans l'interface, voir `aiKeys.ts`) reste sur le serveur.
  * Modèles proposés : `ANTHROPIC_MODELS` (séparés par des virgules), le premier étant celui par défaut.
  */
-export const CLAUDE_MODELS = (process.env.ANTHROPIC_MODELS ?? 'claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5')
+const CLAUDE_MODELS = (process.env.ANTHROPIC_MODELS ?? 'claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);

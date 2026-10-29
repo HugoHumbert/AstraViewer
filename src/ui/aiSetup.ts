@@ -15,7 +15,7 @@ export interface AiSetupActions {
 /** État de l'installation du modèle : progression de 0 à 1, ou erreur. */
 export type InstallState = { progress: number } | { error: string } | null;
 
-export const OLLAMA_DOWNLOAD = 'https://ollama.com/download';
+const OLLAMA_DOWNLOAD = 'https://ollama.com/download';
 
 /**
  * Encart affiché sous l'onglet « Local » quand l'IA locale ne marche pas : la cause (Ollama

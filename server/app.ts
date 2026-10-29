@@ -35,7 +35,7 @@ function checkPrompt(prompt: unknown) {
 
 export const DEMO_COOKIE = 'astra_demo';
 /** Objets enregistrés par un invité, tous types confondus. */
-export const DEMO_MAX_OBJECTS = 200;
+const DEMO_MAX_OBJECTS = 200;
 
 function cookie(req: express.Request, name: string): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {

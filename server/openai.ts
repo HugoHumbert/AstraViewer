@@ -9,7 +9,7 @@ import { providerError } from './providerError.ts';
  * ou saisie dans l'interface, voir `aiKeys.ts`) reste sur le serveur.
  * Modèles proposés : `OPENAI_MODELS` (séparés par des virgules), le premier étant celui par défaut.
  */
-export const OPENAI_MODELS = (process.env.OPENAI_MODELS ?? 'gpt-5.5,gpt-5-mini')
+const OPENAI_MODELS = (process.env.OPENAI_MODELS ?? 'gpt-5.5,gpt-5-mini')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);

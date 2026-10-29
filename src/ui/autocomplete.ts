@@ -1,5 +1,7 @@
 // Autocomplétion des noms de la bibliothèque dans le champ de prompt (vues).
 
+import { thumbnail } from './dom.ts';
+
 export interface Suggestion {
   id: string;
   type: string;
@@ -121,9 +123,7 @@ export class Autocomplete {
       const li = document.createElement('li');
       li.setAttribute('role', 'option');
       li.classList.toggle('active', i === this.selected);
-      const img = item.thumb
-        ? Object.assign(document.createElement('img'), { src: item.thumb, alt: '' })
-        : Object.assign(document.createElement('span'), { className: 'noimg' });
+      const img = thumbnail(item.thumb);
       const name = Object.assign(document.createElement('span'), { className: 'sg-name', textContent: item.name });
       const type = Object.assign(document.createElement('span'), { className: 'sg-type', textContent: this.typeLabel(item.type) });
       li.append(img, name, type);

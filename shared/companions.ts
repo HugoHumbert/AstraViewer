@@ -60,7 +60,7 @@ export function bodyMass(kind: CompanionKind, p: StarParams | BlackholeParams): 
 const BASE_PERIOD = 40;
 
 /** Vitesse angulaire (rad/s) d'un compagnon : troisième loi de Kepler sur la distance. */
-export function angularSpeed(c: Companion): number {
+function angularSpeed(c: Companion): number {
   return ((2 * Math.PI) / BASE_PERIOD) * c.speed * (4 / Math.max(1.5, c.distance)) ** 1.5;
 }
 

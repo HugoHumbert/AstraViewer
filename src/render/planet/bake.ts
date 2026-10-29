@@ -16,7 +16,7 @@ const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc);
 export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds' | 'cities';
 const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4, cities: 5 };
 const SRGB_LAYERS: Layer[] = ['map', 'emissive', 'clouds', 'cities'];
-export const LAYERS: Layer[] = ['map', 'normal', 'rough', 'emissive', 'clouds', 'cities'];
+const LAYERS: Layer[] = ['map', 'normal', 'rough', 'emissive', 'clouds', 'cities'];
 
 /** Décalage de bruit déterministe à partir de la graine (petit, pour garder la précision float). */
 export function seedVector(seed: number): THREE.Vector3 {

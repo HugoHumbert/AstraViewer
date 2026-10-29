@@ -14,7 +14,7 @@ const BEHIND_LAYER = 1;
 const BEHIND_MAX = 4096;
 
 /** Taille d'un rayon de Schwarzschild en unités de scène (le disque par défaut fait ~3,5 unités). */
-export const WORLD_PER_RS = 0.25;
+const WORLD_PER_RS = 0.25;
 
 /** Table de couleurs du corps noir (linéaire), 1000 K → 40000 K. */
 function blackbodyLut(): THREE.DataTexture {

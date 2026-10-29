@@ -64,7 +64,7 @@ Claude : `output_config.effort` = `medium`, repli serveur en cas de refus (`fall
 `noKey`, `providerAuth`, `providerRateLimit`, `providerFailed`, `refused`. Le statut ne fait aucun appel payant et
 ne renvoie jamais de clé. **En démo, jamais d'IA payante** (statut filtré, fournisseur forcé à Ollama).
 **Une seule source d'IA à la fois** (demande d'Hugo : « un choix clair », pas l'impression d'avoir les deux) : onglets
-Local / Claude / ChatGPT en haut du prompt (`#ai-source-tabs`, `renderAi` dans `main.ts`), choix mémorisé
+Local / Claude / ChatGPT en haut du prompt (`#ai-source-tabs`, `Prompt.render` dans `src/app/prompt.ts`), choix mémorisé
 (`astra.aiSource`, modèle par source `astra.model.<source>`). Sous l'onglet : seulement les modèles de cette source ;
 Local indisponible → encart « L'IA locale n'est pas prête » (cause, Télécharger / Installer, boutons « Utiliser Claude /
 ChatGPT » qui changent d'onglet) ; IA hébergée sans clé → champ de la clé à la place du prompt ; avec clé →
@@ -90,8 +90,15 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false` ;
   `llmChat` aiguille vers Ollama, `claude.ts` ou `openai.ts`). File d'attente (`AiQueue`) pour Ollama seulement.
 - `src/ui/` : composants d'interface hors éditeurs (autocomplétion `@`, panneau « Dans la scène », encart « IA indisponible »).
-- `src/editors/` : un éditeur par type (`Editor` dans `types.ts`) : rendu, exports, textes d'UI. `main.ts` est générique
-  (un état par type, onglets, bibliothèque, prompt, exports).
+- `src/main.ts` + `src/app/` : **l'interface autour du rendu**. `main.ts` ne garde que le cœur partagé (éditeurs,
+  objet en cours de chaque onglet `states`, `setObject`, `switchEditor`, `confirmDiscard`, `libraryChanged`, qualité,
+  langue, démarrage) et l'objet `App` (`src/app/types.ts`) passé aux modules, qui n'appellent que lui :
+  `library.ts` (colonne Bibliothèque, recherche, sélection, enregistrer / copie / nouveau), `prompt.ts` (source de
+  l'IA, modèles, clés, historique, envoi), `scene.ts` (vues : panneau « Dans la scène », « + Ajouter », reprise des
+  originaux, catalogue « @ »), `children.ts` (édition d'une lune ou d'un compagnon), `background.ts` (fond partagé),
+  `importer.ts` (fiche JSON, glisser-déposer), `exports.ts` (menu Exporter), `demo.ts` (session invitée). Outils
+  d'interface communs : `src/ui/dom.ts` (`$`, `storage`, `toast`, `busy`, `thumbnail`), `src/ui/icons.ts`.
+- `src/editors/` : un éditeur par type (`Editor` dans `types.ts`) : rendu, exports, textes d'UI ; prompt d'une vue dans `viewCompose.ts`.
 - `src/i18n/` : langues. `fr.ts` est la source des textes (le type `MessageKey` en dérive), `en.ts` doit avoir toutes les
   clés (vérifié par TypeScript). Les libellés des paramètres restent en français dans `shared/*.ts` et sont traduits
   dans `spec.<langue>.ts` par chemin (`planet.terrain.size`). Pour une nouvelle langue : `xx.ts` + `spec.xx.ts`, l'inscrire
@@ -150,9 +157,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   d'inclinaison, précalculée selon sa taille et **pas recalculée si sa fiche ne change pas** (`key`) ;
   `pickMoon` (rayon/sphère, une lune cachée par la planète n'est pas prise). Interface : section « Lunes » des
   réglages (`src/ui/moonsPanel.ts`, section `extra` de `ControlsPanel`, curseurs `rangeRow`) ; « Modifier » ou clic
-  sur la lune dans la vue → `openMoon` : boîte `choose` (enregistrer la planète / continuer / annuler), puis l'onglet
-  Planètes affiche la lune (bandeau `#moon-banner`, « ← Retour ») ; la planète attend dans `moonEdit` et reprend la
-  lune au retour (`closeMoon`). Enregistrer pendant l'édition d'une lune = retour puis enregistrement de la planète.
+  sur la lune dans la vue → `Children.open('moon', i)` : boîte `choose` (enregistrer la planète / continuer / annuler), puis l'onglet
+  Planètes affiche la lune (bandeau `#moon-banner`, « ← Retour ») ; la planète attend dans `Children.current` et reprend la
+  lune au retour (`Children.close`). Enregistrer pendant l'édition d'une lune = retour puis enregistrement de la planète.
   Quitter autrement (bibliothèque, nouveau, import) passe par `confirmDiscard`, qui compte la planète en attente.
   L'IA ne voit pas les lunes : une retouche par prompt les garde (`generate` remet celles de la fiche actuelle).
   Distances rapprochées pour le cadrage ; l'éditeur recule la caméra quand une lune apparaît. GLB : nœuds `lune_N`.
@@ -194,11 +201,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   masquée (il redessine le fond) ; les étoiles du système qui passent derrière lui sont cachées et déformées
   (`lensTargets`, voir le trou noir). Dans les vues, orbites figées
   (`frozen`, position de départ) ; GLB : nœuds `compagnon_N` (trous noirs non exportés). Édition : section
-  « Système » (`src/ui/companionsPanel.ts`) ; « Modifier » ou clic → `openChild('companion', i)`. **Édition d'un
-  enfant généralisée** (`childEdit` dans `main.ts`, lunes et compagnons) : un trou noir compagnon s'ouvre dans
+  « Système » (`src/ui/companionsPanel.ts`) ; « Modifier » ou clic → `Children.open('companion', i)`. **Édition d'un
+  enfant généralisée** (`src/app/children.ts`, lunes et compagnons) : un trou noir compagnon s'ouvre dans
   l'onglet Trous noirs, dont l'objet affiché attend dans `displaced` ; changer d'onglet (`switchEditor`, quel qu'il soit)
   rend l'enfant à son parent : un compagnon resté en attente dans l'onglet Étoiles bloquait en silence « Modifier »
-  d'une lune (`openChild` refuse une seconde édition ; signalé par Hugo).
+  d'une lune (`Children.open` refuse une seconde édition ; signalé par Hugo).
 - `src/render/blackhole/` : lancer de rayons courbés (Schwarzschild, Rs = 1, `WORLD_PER_RS` = 0,25 unité de scène).
   Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
   faible analytique au-delà. Pour qu'il n'y ait pas de couture sur la limite de la sphère, un rayon qui y entre reçoit
@@ -280,7 +287,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - **Réglages « Dans l'image »** des vues (demande d'Hugo, `src/ui/sceneControls.ts`, section `extra` comme les
   lunes) : position horizontale, verticale et taille à l'écran de chaque objet (rien pour les astéroïdes, décor
   autour de la caméra) ; note : la taille règle aussi la distance. **Rayon réel répercuté** : quand une copie
-  reprend un original dont le rayon a changé (reprise automatique `syncScene`, « Rétablir »), elle garde sa
+  reprend un original dont le rayon a changé (reprise automatique `Scene.sync`, « Rétablir »), elle garde sa
   distance et sa taille à l'écran suit (`rescaledSize`, `physicalRadiusKm` dans `shared/view.ts` : planète, étoile,
   disque du trou noir, galaxie) ; avant, agrandir une planète ne changeait rien dans la vue. Les retouches non
   enregistrées dans l'onglet de l'objet ne passent pas dans la vue (c'est une copie) : « Ouvrir » depuis la vue,
@@ -302,7 +309,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   enregistré », curseurs des réglages).
 - **Ajout à la main** (demande d'Hugo : ne pas devoir passer par le prompt pour mettre des objets) : bouton
   « + Ajouter » du panneau « Dans la scène » → menu `AddMenu` (`src/ui/addMenu.ts` : bibliothèque relue, recherche
-  `filterByName`, vignette, type ; « Depuis un fichier… »). `putInView` (`main.ts`) : une skybox remplace le fond ;
+  `filterByName`, vignette, type ; « Depuis un fichier… »). `Scene.put` (`src/app/scene.ts`) : une skybox remplace le fond ;
   un objet est copié avec son lien (fiche validée par `sanitize` avant `linkTo` : il apparaît « bibliothèque ») et
   prend une place libre (`freePlacement` / `addElement` dans `shared/view.ts`, purs et testés : centre, puis places
   candidates sans recouvrement ; un seul champ d'astéroïdes, le nouveau remplace l'ancien ; 8 objets au plus), puis
@@ -310,11 +317,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   déposer) pendant une vue demande « Ajouter à la vue » ou « Ouvrir dans l'onglet ». « Retirer » par objet
   (`removeElement`, recale `lightFrom`). Icônes au trait aussi dans le menu Paramètres (langue, qualité, thème,
   mises à jour ; `data-icon` sur un conteneur, le texte dans un `span data-i18n` : `textContent` l'effacerait).
-- **Panneau « Dans la scène »** des vues (`src/ui/scenePanel.ts`, câblé dans `main.ts`) : le fond et chaque objet, avec
+- **Panneau « Dans la scène »** des vues (`src/ui/scenePanel.ts`, logique dans `src/app/scene.ts`) : le fond et chaque objet, avec
   son état par rapport à la bibliothèque (`shared/link.ts`). Chaque copie garde `sourceId`, `sourceUpdatedAt` (date de
   l'original copié) et `sourceHash` (empreinte des paramètres copiés). `linkStatus` : `new` (pas d'original),
   `missing` (supprimé), `linked` (identique), `modified` (retouché dans la vue), `outdated` (copie intacte et original
-  changé). Les copies `outdated` sont **reprises automatiquement** (`syncScene`, à l'affichage de l'onglet Vues, après
+  changé). Les copies `outdated` sont **reprises automatiquement** (`Scene.sync`, à l'affichage de l'onglet Vues, après
   un prompt, au chargement d'une vue) ; une copie retouchée n'est jamais écrasée. Enregistrer / Tout enregistrer
   écrit l'objet dans la bibliothèque (sans vignette), Rétablir remet l'original, Ouvrir passe dans l'onglet du type.
   Retouche par prompt (« ajoute des anneaux à A ») : le modèle de composition reprend l'élément et met une instruction
@@ -356,17 +363,17 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   par `OLLAMA_RECOMMENDED`), serveur injoignable. Toujours : « Ouvrir les réglages » (curseurs et dé marchent sans IA).
   Le statut est revérifié quand la fenêtre reprend le focus.
 - **Enregistrer une copie** (demande d'Hugo : partir d'un objet existant, le retoucher, l'enregistrer sous un autre
-  nom) : flèche « ▾ » soudée au bouton Enregistrer (`#save-more`, menu `#save-menu`) ou Ctrl+Maj+S → `saveCopy`
-  (`main.ts`) : nom demandé par `askText` (`src/ui/dialog.ts` ; `window.prompt` n'existe pas dans Electron), « <nom>
+  nom) : flèche « ▾ » soudée au bouton Enregistrer (`#save-more`, menu `#save-menu`) ou Ctrl+Maj+S → `Library.saveCopy`
+  (`src/app/library.ts`) : nom demandé par `askText` (`src/ui/dialog.ts` ; `window.prompt` n'existe pas dans Electron), « <nom>
   (copie) » proposé, puis id remis à nul et `save()` : nouvel identifiant, la copie devient l'objet affiché, l'original
   n'est jamais réécrit (test e2e). Retouches non enregistrées, lunes et compagnons partent dans la copie ; pendant
   l'édition d'un enfant, c'est le parent qui est copié.
 - **Recherche et sélection multiple** dans la bibliothèque (demande d'Hugo) : champ « Rechercher… » (nom contenant
   tous les mots, accents ignorés, `filterByName` dans `src/ui/librarySearch.ts`, logique pure testée ; Échap vide) et
   bouton « Sélectionner » : cases à cocher, Maj+clic = plage (`toggleSelection`), « Tout » / « Aucun » sur les
-  objets **affichés** par la recherche, « Supprimer » après confirmation (`removeEntries`, qui passe par
+  objets **affichés** par la recherche, « Supprimer » après confirmation (`Library.remove`, qui passe par
   `libraryChanged` comme une suppression simple). Recherche et sélection repartent de zéro en changeant d'onglet ;
-  la liste lue est gardée (`libraryEntries`) : taper ne relit pas le serveur.
+  la liste lue est gardée (`Library.entries`) : taper ne relit pas le serveur.
 - Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
   remplace par un vrai nom.
 - Prompt des vues : autocomplétion des noms de la bibliothèque (`src/ui/autocomplete.ts`, logique pure testée) :
@@ -379,8 +386,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.
   Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue. C'est une copie lue au choix : enregistrer
-  ou supprimer une skybox passe par `libraryChanged` (`main.ts`), qui met le fond à jour aussitôt (avant, il
-  gardait l'ancienne version, signalé par Hugo). Les vues reprennent leurs copies à l'affichage (`syncScene`) sans
+  ou supprimer une skybox passe par `libraryChanged` (`main.ts`, puis `Background.libraryChanged`), qui met le fond à jour aussitôt (avant, il
+  gardait l'ancienne version, signalé par Hugo). Les vues reprennent leurs copies à l'affichage (`Scene.sync`) sans
   devenir « non enregistrées » (reprise automatique, pas une retouche).
 - Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
 - Shaders : dans des branches ou boucles divergentes, lire les textures avec `textureLod(..., 0.0)` (dérivées implicites

@@ -1,6 +1,7 @@
 import { t, type MessageKey } from '../i18n/index.ts';
 import type { Suggestion } from './autocomplete.ts';
 import { filterByName } from './librarySearch.ts';
+import { thumbnail } from './dom.ts';
 
 /**
  * Menu « + Ajouter » du panneau « Dans la scène » : les objets de la bibliothèque (recherche par nom,
@@ -66,10 +67,7 @@ export class AddMenu {
       const b = Object.assign(document.createElement('button'), { type: 'button' });
       b.dataset.id = entry.id;
       b.dataset.type = entry.type;
-      const img = entry.thumb
-        ? Object.assign(document.createElement('img'), { src: entry.thumb, alt: '' })
-        : Object.assign(document.createElement('span'), { className: 'noimg' });
-      if (img instanceof HTMLImageElement) img.addEventListener('error', () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'noimg' })));
+      const img = thumbnail(entry.thumb);
       const type = entry.type === 'skybox' ? t('scene.addSkybox') : t(`type.${entry.type}` as MessageKey);
       b.append(
         img,

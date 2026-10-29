@@ -5,7 +5,7 @@ import { applyIcons, icon } from './icons.ts';
 // ---------------------------------------------------------------- thème
 
 const THEME_KEY = 'astra.theme';
-export const THEMES: Theme[] = ['dark', 'light', 'system'];
+const THEMES: Theme[] = ['dark', 'light', 'system'];
 const systemDark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 
 /** Pont avec l'application de bureau (Electron) ; absent dans un navigateur. */
@@ -20,7 +20,7 @@ export function savedTheme(): Theme {
 }
 
 /** Thème effectif (`system` suit le réglage du système, et ses changements). */
-export const resolveTheme = (theme: Theme, prefersDark: boolean): 'dark' | 'light' => (theme === 'system' ? (prefersDark ? 'dark' : 'light') : theme);
+const resolveTheme = (theme: Theme, prefersDark: boolean): 'dark' | 'light' => (theme === 'system' ? (prefersDark ? 'dark' : 'light') : theme);
 
 export function applyTheme(theme: Theme) {
   const resolved = resolveTheme(theme, systemDark?.matches ?? true);

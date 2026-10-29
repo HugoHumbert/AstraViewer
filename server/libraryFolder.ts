@@ -177,7 +177,7 @@ export class LibraryFolder {
  * Boîte de dialogue « Choisir un dossier » de Windows, par PowerShell (`npm run dev` dans un
  * navigateur ; l'application de bureau a la sienne). Renvoie le dossier choisi, ou null si on annule.
  */
-export function pickFolder(start: string, description: string): Promise<string | null> {
+function pickFolder(start: string, description: string): Promise<string | null> {
   if (process.platform !== 'win32') return Promise.resolve(null);
   const encoded = Buffer.from(folderPickerScript(start, description), 'utf16le').toString('base64');
   return new Promise((done, reject) => {
@@ -193,7 +193,7 @@ export function pickFolder(start: string, description: string): Promise<string |
 }
 
 /** Script PowerShell de la boîte : écrit le dossier choisi (en UTF-8), rien si on annule. */
-export function folderPickerScript(start: string, description: string): string {
+function folderPickerScript(start: string, description: string): string {
   // Fenêtre invisible au premier plan comme propriétaire : sinon la boîte peut s'ouvrir derrière le navigateur.
   return `
 Add-Type -AssemblyName System.Windows.Forms

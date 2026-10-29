@@ -1,6 +1,7 @@
 import type { LinkStatus } from '../../shared/link.ts';
 import { t, type MessageKey } from '../i18n/index.ts';
 import { icon } from './icons.ts';
+import { thumbnail } from './dom.ts';
 
 /** Une ligne du panneau : le fond (index -1) ou un élément de la vue. */
 export interface SceneRow {
@@ -57,10 +58,7 @@ export class ScenePanel {
       const li = document.createElement('li');
       li.dataset.index = String(row.index);
       li.dataset.status = row.status;
-      const img = row.thumb
-        ? Object.assign(document.createElement('img'), { src: row.thumb, alt: '' })
-        : Object.assign(document.createElement('span'), { className: 'noimg' });
-      if (img instanceof HTMLImageElement) img.addEventListener('error', () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'noimg' })));
+      const img = thumbnail(row.thumb);
       const text = document.createElement('div');
       text.className = 'scene-text';
       text.append(

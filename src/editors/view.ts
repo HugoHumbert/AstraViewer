@@ -1,9 +1,7 @@
 import * as THREE from 'three';
-import { specs, type ComposeResponse } from '../../shared/registry.ts';
-import { sanitize, type Params } from '../../shared/spec.ts';
-import type { ViewElement, ViewParams, ViewScene } from '../../shared/view.ts';
-import { linkTo, NO_LINK, type SourceLink } from '../../shared/link.ts';
-import { api } from '../api.ts';
+import { specs } from '../../shared/registry.ts';
+import type { Params } from '../../shared/spec.ts';
+import type { ViewParams } from '../../shared/view.ts';
 import { planetTextureWidth, RADIUS, ViewStage } from '../render/view/ViewStage.ts';
 import { placementOf, VIEW_ASPECT } from '../render/view/layout.ts';
 import { MoveTool } from '../render/view/MoveTool.ts';
@@ -13,7 +11,8 @@ import { buildSystemExport } from '../export/star.ts';
 import { AsteroidField } from '../render/asteroids/AsteroidField.ts';
 import type { AsteroidsParams } from '../../shared/asteroids.ts';
 import { editorTexts, type Editor, type EditorContext, type ExportOption, type PromptRequest } from './types.ts';
-import { t, type MessageKey } from '../i18n/index.ts';
+import { t } from '../i18n/index.ts';
+import { composeView } from './viewCompose.ts';
 
 /** Vue composée : une skybox et des objets placés à l'écran, créée et modifiée par prompt. */
 export class ViewEditor implements Editor {
@@ -154,100 +153,9 @@ export class ViewEditor implements Editor {
     Object.assign(this.frame.style, { width: `${w}px`, height: `${h}px`, left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px` });
   }
 
-  // ---------------------------------------------------------------- prompt
-
-  /**
-   * Composition par l'IA, puis création des objets manquants avec le générateur de leur type.
-   * `progress` reçoit l'étape en cours (pour l'indicateur d'attente).
-   */
-  async prompt(req: PromptRequest, progress: (text: string) => void): Promise<{ name: string; params: Params }> {
-    const current = req.current.params as unknown as ViewParams;
-    const hasCurrent = current.scene.elements.length > 0;
-    progress(t('view.composing', { model: req.model }));
-    const res = await api.compose({
-      prompt: req.prompt,
-      provider: req.provider,
-      model: req.model,
-      nameIsPlaceholder: req.current.name === this.texts.newName,
-      history: req.history,
-      current: hasCurrent
-        ? {
-            name: req.current.name,
-            skybox: current.scene.skybox.name,
-            skyboxSourceId: current.scene.skybox.sourceId,
-            elements: current.scene.elements.map((e) => ({ type: e.type, name: e.name, x: e.x, y: e.y, size: e.size, sourceId: e.sourceId })),
-            lightFrom: current.scene.lightFrom,
-            fov: current.camera.fov,
-            light: current.light,
-          }
-        : undefined,
-    });
-
-    const toCreate =
-      res.elements.filter((e) => e.description || e.edit).length + (res.skybox.description || res.skybox.edit ? 1 : 0);
-    let step = 0;
-    const create = async (type: string, description: string, label: string) => {
-      step++;
-      progress(t('view.creating', { step, total: toCreate, name: label }));
-      const g = await api.generate({
-        type,
-        prompt: description,
-        provider: req.provider,
-        model: req.model,
-        // Vraie création (pas une modification de l'objet par défaut : la « lune » serait une Terre retouchée).
-      });
-      return { name: label, params: g.params as Params };
-    };
-    // Retouche d'un objet repris : modification par son générateur (la graine est gardée), nom inchangé.
-    const edit = async (type: string, source: { name: string; params: Params }, instruction: string) => {
-      step++;
-      progress(t('view.editing', { step, total: toCreate, name: source.name }));
-      const g = await api.generate({
-        type,
-        prompt: instruction,
-        provider: req.provider,
-        model: req.model,
-        current: { name: source.name, params: source.params },
-      });
-      return g.params as Params;
-    };
-
-    const skybox = await this.resolveSkybox(res, current, create);
-    if (res.skybox.edit && !res.skybox.description) skybox.params = await edit('skybox', skybox, res.skybox.edit);
-    const elements: ViewElement[] = [];
-    for (const e of res.elements) {
-      e.label ||= t(`type.${e.type}` as MessageKey);
-      let source: { name: string; params: Params } & SourceLink;
-      if (e.library) {
-        const params = e.library.params as Params;
-        source = { name: e.library.name, params, ...linkTo(e.library.id, e.library.updatedAt, params) };
-      } else if (e.keep >= 0 && current.scene.elements[e.keep]?.type === e.type) {
-        source = { ...current.scene.elements[e.keep] };
-      } else source = { ...(await create(e.type, e.description ?? e.label, e.label)), ...NO_LINK };
-      // Le lien est gardé : la copie retouchée apparaît « modifiée » par rapport à l'original.
-      if (e.edit && !e.description) source.params = await edit(e.type, source, e.edit);
-      elements.push({ ...source, type: e.type as ViewElement['type'], x: e.x, y: e.y, size: e.size });
-    }
-    // Une étoile n'éclaire la scène que si l'IA la désigne ; sinon la lumière suit la direction réglée.
-    const lightFrom = elements[res.lightFrom]?.type === 'star' ? res.lightFrom : -1;
-
-    const scene: ViewScene = { skybox, elements, lightFrom };
-    const params = sanitize(this.spec, { camera: res.camera, light: res.light, scene });
-    return { name: res.name || req.current.name, params };
-  }
-
-  private async resolveSkybox(
-    res: ComposeResponse,
-    current: ViewParams,
-    create: (type: string, description: string, label: string) => Promise<{ name: string; params: Params }>,
-  ): Promise<ViewScene['skybox']> {
-    const s = res.skybox;
-    if (s.library) {
-      const params = s.library.params as Params;
-      return { name: s.library.name, params, ...linkTo(s.library.id, s.library.updatedAt, params) };
-    }
-    if (s.keep || !s.description) return { ...current.scene.skybox };
-    return { ...(await create('skybox', s.description, t('view.skyName'))), ...NO_LINK };
+  /** Composition par l'IA, puis création des objets manquants (voir `viewCompose.ts`). */
+  prompt(req: PromptRequest, progress: (text: string) => void): Promise<{ name: string; params: Params }> {
+    return composeView(req, progress, this.texts.newName);
   }
 
   // ---------------------------------------------------------------- exports

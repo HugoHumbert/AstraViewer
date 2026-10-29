@@ -134,7 +134,7 @@ async function ollamaModels(): Promise<string[]> {
 }
 
 /** Appel à Ollama avec une sortie JSON imposée par un schéma. */
-export async function ollamaChat(model: string, system: string, user: string, schema: object, temperature: number): Promise<unknown> {
+async function ollamaChat(model: string, system: string, user: string, schema: object, temperature: number): Promise<unknown> {
   const res = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
