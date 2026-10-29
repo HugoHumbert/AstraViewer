@@ -145,7 +145,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
   Avant, l'atmosphère se dessinait toujours par-dessus.
-- `src/render/sky/` : ciel (densité d'étoiles par défaut 0,3 : 0,15 paraissait vide à Hugo ; halo des étoiles
+- `src/render/sky/` : ciel (densité d'étoiles par défaut 0,3 : 0,15 paraissait vide à Hugo ; voie lactée
+  0,55 par défaut, 0,8 était trop visible pour lui ; halo des étoiles
   brillantes : profil d'éblouissement dont rayon et intensité croissent avec `stars.glow`, éteint avant une cellule
   de la couche brillante pour ne jamais être coupé ; avant, 0 et 1 se distinguaient à peine). Fond diffus (voie lactée, nébuleuses, galaxies) précalculé en panorama HalfFloat ;
   **étoiles évaluées à la résolution de l'image finale** (nettes à l'écran comme à l'export). Le canal alpha du fond

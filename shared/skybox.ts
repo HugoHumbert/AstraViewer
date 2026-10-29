@@ -22,7 +22,7 @@ export const skyboxSpec: ObjectSpec = {
     {
       key: 'milkyWay', label: 'Voie lactée',
       fields: [
-        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 0.8, doc: 'Brightness of the galactic band; 0 = none' },
+        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 0.55, doc: 'Brightness of the galactic band; 0 = none, 0.4-0.7 typical (discreet backdrop), 1.5+ = dominant' },
         { type: 'number', key: 'width', label: 'Largeur', min: 0.03, max: 0.6, step: 0.005, default: 0.16, doc: 'Angular width of the band' },
         { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: -90, max: 90, step: 1, default: 25, doc: 'Tilt of the band relative to the horizon, degrees' },
         { type: 'number', key: 'rotation', label: 'Rotation (°)', min: 0, max: 360, step: 1, default: 40, doc: 'Where the bright galactic core sits around the horizon, degrees' },
