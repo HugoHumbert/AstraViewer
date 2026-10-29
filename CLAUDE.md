@@ -105,11 +105,24 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   mémorisé). Si le navigateur masque le nom de la carte (Firefox, Brave, anti-pistage), `benchmarkGpu` mesure la
   puissance au démarrage (~0,1 s ; RTX 5080 ≈ 0,2 ms, rendu logiciel ≈ 26 ms ; seuils 1,5 et 8 ms). Le PC d'Hugo
   était détecté « moyenne » faute de nom de carte. Ne jamais tester `mobile` dans le code de rendu : passer par `ctx.quality()` / `ctx.exports()`.
+  `bloomScale` : halo lumineux affiché à demi-résolution en basse et moyenne qualité (image quasi identique,
+  vérifié ; ≈ 10 % d'une image en rendu logiciel), plein en haute et toujours plein dans les captures.
+  **Passe d'optimisation (2026-10-29)** : sur la RTX 5080 l'affichage est léger partout (0,2 ms de processeur, la
+  carte attend) ; mesurer plutôt en rendu logiciel (`--use-angle=swiftshader`, fenêtre 1000×650, résolution
+  dynamique coupée) pour classer les coûts : le ciel (étoiles calculées à chaque pixel) domine (≈ 30 ms sur 48), le
+  trou noir est 4× plus cher que le reste. Essayés sans gain mesurable, donc pas gardés : ciel dessiné après les
+  objets opaques avec test de profondeur, saut des cellules d'étoiles hors de portée du halo, matrices de rotation
+  des couches en uniformes, pas plus longs du trou noir loin de l'horizon (mesures à ±6 %).
   Mesures sur RTX 5080 (écran densité 2) : planète 235 / 1339 / 3709 i/s en haute / moyenne / basse ; en rendu
   logiciel (SwiftShader, pire qu'un petit portable) tout reste utilisable (9 à 46 i/s) et sans erreur.
 - `src/render/viewer.ts` : renderer, caméra (`orbit` pour les objets, `inside` pour les skyboxes), post-traitement.
 - `src/render/planet/` : shaders précalculés en textures équirectangulaires (`bake.ts`), atmosphère par diffusion
   Rayleigh/Mie (lancer de rayons), anneaux et ombre analytique des anneaux (`ringShadow.ts`).
+  **Précalcul seulement si besoin** : `PlanetObject.update` ne refait les textures que si leurs paramètres ou leur
+  largeur changent (`bakeKey` : graine, type, relief, océans, sol, glace, lave, nuages, tempêtes, gaz, villes) ;
+  atmosphère, anneaux, orientation et lunes se retouchent sans précalcul (avant : 4096 px à chaque curseur). Un
+  précalcul fait ailleurs (export GLB) appelle `forgetBake`. Ombre portée (`castShadow`) seulement avec des anneaux,
+  seuls à la recevoir (planète et lunes s'y projettent) : sinon une carte d'ombre 2048² rendue à chaque image.
   Répartition des terres (`terrain.north`, `terrain.equator`) : décalage **du niveau de la mer** par latitude (canal B
   de la cible de hauteur, `gSea` dans `surface.frag`) ; l'altitude reste comptée depuis le plus haut des deux niveaux,
   sinon les terres déplacées deviennent des sommets enneigés. Sans océan (seuil -10), l'altitude se compte depuis

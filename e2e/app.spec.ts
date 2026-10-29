@@ -1444,3 +1444,34 @@ test('enregistrer une copie : nouvel objet sous un autre nom, l’original n’e
   expect(puts).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test('planète : textures refaites seulement si elles changent, ombre portée seulement avec des anneaux', async ({ page }) => {
+  await open(page);
+  await page.waitForTimeout(500);
+  const probe = () =>
+    page.evaluate(() => {
+      const planet = window.astra.planet;
+      const w = window as any;
+      if (!w.__bakes) {
+        w.__bakes = 0;
+        const bake = planet.baker.bake.bind(planet.baker);
+        planet.baker.bake = (...a: any[]) => (w.__bakes++, bake(...a));
+      }
+      return { bakes: w.__bakes, shadow: planet.surface.castShadow };
+    });
+  const change = (fn: string) =>
+    page.evaluate((fn) => {
+      const p = structuredClone(window.astra.state.params);
+      new Function('p', fn)(p);
+      window.astra.setParams(p);
+    }, fn);
+  const start = await probe();
+  expect(start.shadow).toBe(false);
+  // Atmosphère, anneaux, inclinaison : pas de nouveau précalcul.
+  await change('p.atmosphere.density = 0.9; p.orientation.tilt = 30; p.rings.enabled = true');
+  await expect.poll(async () => (await probe()).shadow).toBe(true);
+  expect((await probe()).bakes).toBe(start.bakes);
+  // Le relief change les textures.
+  await change('p.terrain.mountains = 0.9');
+  await expect.poll(async () => (await probe()).bakes).toBeGreaterThan(start.bakes);
+});

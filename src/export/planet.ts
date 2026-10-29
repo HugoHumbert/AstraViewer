@@ -44,6 +44,8 @@ export async function toGlb(root: THREE.Object3D): Promise<Blob> {
 export function buildPlanetExport(planet: PlanetObject, name: string, width: number): { root: THREE.Group; dispose: () => void } {
   const p: PlanetParams = planet.params;
   planet.baker.bake(p, width);
+  // Le précalculateur est maintenant à la résolution de l'export : le prochain aperçu le refera.
+  planet.forgetBake();
   const created: THREE.Texture[] = [];
   const tex = (layer: Layer, srgb: boolean) => {
     const t = new THREE.CanvasTexture(planet.baker.toCanvas(layer));

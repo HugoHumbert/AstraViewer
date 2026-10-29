@@ -26,6 +26,8 @@ export class PlanetObject extends THREE.Group {
   private moonGroup = new THREE.Group();
   private moons: { object: PlanetObject; key: string; radius: number }[] = [];
   params!: PlanetParams;
+  /** Paramètres des textures précalculées (voir `update`). */
+  private bakeKey = '';
 
   constructor(private renderer: THREE.WebGLRenderer) {
     super();
@@ -37,7 +39,7 @@ export class PlanetObject extends THREE.Group {
 
     this.surface = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), new THREE.MeshStandardMaterial({ metalness: 0, fog: false }));
     // La planète projette son ombre sur les anneaux ; l'ombre des anneaux est calculée dans le shader.
-    this.surface.castShadow = true;
+    // Projection activée seulement s'il y a des anneaux (voir `update`).
     addRingShadow(this.surface.material, this.ringUniforms, true);
     this.spin.add(this.surface);
 
@@ -85,7 +87,13 @@ export class PlanetObject extends THREE.Group {
   /** Recalcule les textures (largeur de l'équirectangulaire) et met à jour les matériaux. */
   update(p: PlanetParams, width: number) {
     this.params = p;
-    this.baker.bake(p, width);
+    // Textures refaites seulement si ce qu'elles dessinent a changé : l'atmosphère, les anneaux,
+    // l'orientation ou une lune se retouchent sans tout recalculer (avant : 4096 px à chaque curseur).
+    const bakeKey = JSON.stringify([width, p.seed, p.kind, p.terrain, p.ocean, p.land, p.ice, p.lava, p.clouds, p.storms, p.gas, p.gasStorms, p.cities]);
+    if (bakeKey !== this.bakeKey) {
+      this.baker.bake(p, width);
+      this.bakeKey = bakeKey;
+    }
     const b = this.baker;
 
     const m = this.surface.material;
@@ -111,6 +119,10 @@ export class PlanetObject extends THREE.Group {
     this.updateAtmosphere(p);
     this.updateRings(p);
     this.updateMoons(p, width);
+    // L'ombre portée ne sert qu'aux anneaux (la planète et ses lunes s'y projettent) : sans anneaux, pas
+    // de rendu de la carte d'ombre à chaque image (environ 10 % d'une image sur une petite machine).
+    this.surface.castShadow = p.rings.enabled;
+    for (const m of this.moons) m.object.surface.castShadow = p.rings.enabled;
     this.tilt.rotation.z = THREE.MathUtils.degToRad(p.orientation.tilt);
   }
 
@@ -175,6 +187,11 @@ export class PlanetObject extends THREE.Group {
   /** Lunes exportables, avec leur placement (repère de l'équateur, planète de rayon 1). */
   get moonParts() {
     return this.moons.map((m) => ({ object: m.object, radius: m.radius }));
+  }
+
+  /** Après un précalcul fait ailleurs (export), les textures de la planète devront être refaites. */
+  forgetBake() {
+    this.bakeKey = '';
   }
 
   /** Après un précalcul fait ailleurs (export), les lunes devront être recalculées. */

@@ -97,6 +97,7 @@ export class Viewer {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3.2);
   readonly sunDir = new THREE.Vector3(1, 0, 0);
   private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
   readonly sky: Sky;
   private mode: CameraMode = 'orbit';
   /** Vol libre : vitesse (unités par seconde) et touches enfoncées. */
@@ -166,7 +167,7 @@ export class Viewer {
       samples: Math.min(this.profile.msaa, this.renderer.capabilities.maxSamples),
     });
     this.composer = new EffectComposer(this.renderer, target);
-    addScenePasses(this.composer, this.scene, this.camera, new THREE.Vector2(256, 256));
+    this.bloom = addScenePasses(this.composer, this.scene, this.camera, new THREE.Vector2(256, 256));
     this.composer.addPass(new OutputPass());
 
     // Vue intérieure (skybox) : la molette change le champ de vision. Vol libre : elle fait avancer.
@@ -348,6 +349,10 @@ export class Viewer {
     if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
+    // Halo lumineux calculé à plus basse résolution sur les petites machines (image quasi identique,
+    // ≈ 13 % d'une image en moins) ; les captures ont leur propre chaîne, en pleine résolution.
+    const bloom = this.renderer.getPixelRatio() * this.profile.bloomScale;
+    if (this.profile.bloomScale !== 1) this.bloom.setSize(Math.round(w * bloom), Math.round(h * bloom));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
