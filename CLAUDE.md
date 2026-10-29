@@ -156,6 +156,13 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `src/render/star/` : photosphère animée en direct (Worley pour la granulation, taches, assombrissement centre-bord),
   couronne et effets de lentille sur des panneaux face caméra (`halo.glsl`). Couleur = corps noir de la température.
   Les intensités sont calibrées pour que le disque ne sature pas à la luminosité 1 (au-delà de 1,5, il devient blanc).
+  Granulation par défaut 0,2 (0,6 marbrait trop la surface pour Hugo). **Éruptions** (`eruptions.*`, demande d'Hugo) :
+  vrais arcs 3D (`src/render/star/eruptions.ts`), enfants de la photosphère (ils tournent avec elle, cachés derrière
+  le disque par le test de profondeur) ; placement pur et testé `eruptionLoops` (latitudes actives 10° à 40°, pieds
+  plutôt est-ouest). Chaque arc = 7 brins torsadés et ondulés + une gaine diffuse (`aGlow`), plasma qui s'écoule par
+  paquets, plus chaud aux pieds ; géométrie refaite seulement si `eruptionKey` change. Flashs : pieds envoyés à la
+  photosphère (`uFeet`, 24 au plus), rubans brillants qui palpitent, aussi dans la texture exportée. GLB : maillage
+  émissif `eruptions`. Premiers essais trop fins (fil de fer d'un pixel) : juger sur une capture à distance normale.
 - `src/render/blackhole/` : lancer de rayons courbés (Schwarzschild, Rs = 1, `WORLD_PER_RS` = 0,25 unité de scène).
   Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
   faible analytique au-delà. Pour qu'il n'y ait pas de couture sur la limite de la sphère, un rayon qui y entre reçoit

@@ -92,9 +92,23 @@ test('le mode étoile s’affiche sans erreur et exporte un GLB', async ({ page 
   await page.waitForTimeout(800);
   const s = await viewStats(page);
   expect(s.mean).toBeGreaterThan(10);
+  // Éruptions : arcs présents par défaut, absents à 0, exportés dans le GLB.
+  const arcs = () => page.evaluate(() => {
+    const e = window.astra.editors.star.star.eruptions;
+    return e.visible ? e.geometry.getAttribute('position').count : 0;
+  });
+  expect(await arcs()).toBeGreaterThan(0);
   await page.click('#export-btn');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb-4k"]')]);
   expect(dl.suggestedFilename()).toMatch(/\.glb$/);
+  const bytes = await readFile((await dl.path())!);
+  expect(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')).toContain('"eruptions"');
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.eruptions.count = 0;
+    window.astra.setParams(p);
+  });
+  await expect.poll(arcs).toBe(0);
   expect(errors).toEqual([]);
 });
 

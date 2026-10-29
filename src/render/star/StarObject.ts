@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { blackbody, type StarParams } from '../../../shared/star.ts';
+import { blackbody, eruptionLoops, type StarParams } from '../../../shared/star.ts';
+import { eruptionGeometry, eruptionKey, eruptionMaterial, MAX_FEET } from './eruptions.ts';
 import { seedVector } from '../planet/bake.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
 import starSrc from './glsl/star.glsl?raw';
@@ -80,6 +81,9 @@ export class StarObject extends THREE.Group {
   private surface: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private corona: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private lens: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  /** Arcs d'éruption (géométrie refaite seulement quand `eruptionKey` change). */
+  readonly eruptions: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private eruptionKey = '';
   private time = 0;
   params!: StarParams;
 
@@ -93,6 +97,9 @@ export class StarObject extends THREE.Group {
       uTime: { value: 0 }, uBrightness: { value: 1 }, uLimb: { value: 0.6 },
       uCorona: { value: 1 }, uCoronaSize: { value: 2.5 }, uStreamers: { value: 0 }, uProminences: { value: 0 },
       uGlow: { value: 0 }, uSpikes: { value: 0 }, uStreak: { value: 0 },
+      uFeet: { value: Array.from({ length: MAX_FEET }, () => new THREE.Vector3()) }, uFeetCount: { value: 0 },
+      uFlash: { value: 0 }, uFlashSize: { value: 0.03 },
+      uEruptColor: { value: new THREE.Color() }, uEruptIntensity: { value: 1 },
     };
     this.uniforms = u;
 
@@ -101,6 +108,11 @@ export class StarObject extends THREE.Group {
       new THREE.ShaderMaterial({ vertexShader: SURFACE_VERTEX, fragmentShader: expand(SURFACE_FRAGMENT), uniforms: u }),
     );
     this.add(this.surface);
+
+    // Arcs d'éruption : enfants de la photosphère, ils tournent avec elle.
+    this.eruptions = new THREE.Mesh(new THREE.BufferGeometry(), eruptionMaterial(u));
+    this.eruptions.renderOrder = 0.5;
+    this.surface.add(this.eruptions);
 
     const halo = (kind: number, extent: number, order: number) => {
       const m = new THREE.Mesh(
@@ -141,14 +153,38 @@ export class StarObject extends THREE.Group {
     u.uGlow.value = p.flare.glow;
     u.uSpikes.value = p.flare.spikes;
     u.uStreak.value = p.flare.streak;
+    this.updateEruptions(p);
     this.corona.material.uniforms.uExtent.value = Math.max(p.corona.size * 1.3, 1.6);
     this.corona.visible = p.corona.intensity > 0 || p.corona.prominences > 0;
     this.lens.visible = p.flare.glow > 0 || p.flare.spikes > 0 || p.flare.streak > 0;
   }
 
+  private updateEruptions(p: StarParams) {
+    const e = p.eruptions;
+    const u = this.uniforms;
+    u.uEruptColor.value.set(e.color);
+    u.uEruptIntensity.value = e.intensity;
+    u.uFlash.value = e.flash;
+    u.uFlashSize.value = 0.012 + 0.012 * e.thickness + 0.04 * e.span;
+    const key = eruptionKey(p.seed, e);
+    if (key === this.eruptionKey) return;
+    this.eruptionKey = key;
+    const loops = eruptionLoops(p);
+    loops.forEach((l, i) => {
+      u.uFeet.value[2 * i].set(...l.a);
+      u.uFeet.value[2 * i + 1].set(...l.b);
+    });
+    u.uFeetCount.value = Math.min(MAX_FEET, loops.length * 2);
+    this.eruptions.geometry.dispose();
+    this.eruptions.geometry = eruptionGeometry(loops, e.thickness, p.seed) ?? new THREE.BufferGeometry();
+    this.eruptions.visible = loops.length > 0;
+  }
+
   /** Rayon englobant pour cadrer la caméra. */
   get extent(): number {
-    return this.params ? Math.max(1.5, this.params.corona.size) : 2.5;
+    if (!this.params) return 2.5;
+    const arcs = this.params.eruptions.count > 0 ? 1 + this.params.eruptions.height * 1.4 : 0;
+    return Math.max(1.5, this.params.corona.size, arcs);
   }
 
   tick(dt: number) {

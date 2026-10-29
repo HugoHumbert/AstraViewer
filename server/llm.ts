@@ -42,7 +42,8 @@ HINTS.skybox = `Art direction hints:
 HINTS.star = `Art direction hints:
 - Temperature drives the color: red dwarf 2800-3500, orange 4000-5000, Sun-like 5500-6000, white 7500-10000, blue 15000-40000. Keep look.tint #ffffff unless the user asks for an unnatural color (a vivid tint replaces the physical color).
 - Red dwarfs: small, many spots, active flares. Giants and supergiants: big cellSize (2-3), large corona.
-- A calm, realistic star: streamers 0.3-0.5, prominences 0.2-0.4, glow 0.4-0.8, spikes 0, streak 0.
+- A calm, realistic star: streamers 0.3-0.5, prominences 0.2-0.4, eruptions.count 2-3, glow 0.4-0.8, spikes 0, streak 0.
+- Solar flares / eruptions / active or angry star: eruptions.count 5-10, height 0.5-1, flash 0.7-1; a quiet star: eruptions.count 0-1.
 - Cinematic sci-fi look: glow around 1, optional spikes 4 or 6, optional anamorphic streak 0.3-0.6.`;
 
 HINTS.blackhole = `Art direction hints:

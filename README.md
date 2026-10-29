@@ -72,7 +72,7 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
 
 - **Planets**: terrain, oceans, clouds, cyclones, ice caps, city lights, craters, gas giants with storms, rings,
   atmosphere, and up to 5 nearby moons (each one a full planet you can edit).
-- **Stars**: animated surface, corona and lens effects, colour from temperature.
+- **Stars**: animated surface, solar flares (3D plasma arcs), corona and lens effects, colour from temperature.
 - **Black holes**: gravitational lensing of the background, accretion disc.
 - **Asteroid fields**: a scene you fly through (drag to look, WASD/ZQSD to move).
 - **Skyboxes**: Milky Way, nebulae, galaxies, stars.
@@ -88,7 +88,7 @@ The quality adapts to your graphics card (selector in the header), from a small 
 | Planet | PNG 1080p / 4K | the view, 8K textures and 2× supersampling |
 | Planet | GLB 4K / 8K | sphere + textures (colour, normals, roughness, emission), clouds, rings. 1 unit = 1 planet radius |
 | Star | PNG 1080p / 4K | the view (surface, corona, lens effects) |
-| Star | GLB | emissive sphere, 4K texture |
+| Star | GLB | emissive sphere, 4K texture, flare arcs |
 | Black hole | PNG 1080p / 4K | the view, lensing included (cannot be exported in 3D) |
 | Asteroids | PNG 1080p / 4K | the view |
 | Asteroids | GLB | one block of the field (to tile), instanced rocks (EXT_mesh_gpu_instancing, Blender 3.6+) |

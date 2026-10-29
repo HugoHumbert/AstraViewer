@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { starColor, type StarObject } from '../render/star/StarObject.ts';
 
 /**
- * Groupe exportable d'une étoile : sphère émissive (photosphère figée). La couronne et les effets
- * de lentille sont des effets de rendu : leurs paramètres partent dans les extras glTF.
+ * Groupe exportable d'une étoile : sphère émissive (photosphère figée) et arcs d'éruption émissifs.
+ * La couronne et les effets de lentille sont des effets de rendu : leurs paramètres partent dans les
+ * extras glTF.
  */
 export function buildStarExport(star: StarObject, name: string, width: number): { root: THREE.Group; dispose: () => void } {
   const p = star.params;
@@ -24,6 +25,22 @@ export function buildStarExport(star: StarObject, name: string, width: number): 
   const root = new THREE.Group();
   root.name = name;
   root.add(mesh);
+  let arcs: THREE.Mesh | null = null;
+  if (star.eruptions.visible) {
+    arcs = new THREE.Mesh(
+      star.eruptions.geometry.clone().deleteAttribute('aPhase').deleteAttribute('aGlow'),
+      new THREE.MeshStandardMaterial({
+        name: `${name}_eruptions`,
+        color: 0x000000,
+        emissive: new THREE.Color(p.eruptions.color),
+        emissiveIntensity: p.eruptions.intensity * p.look.brightness,
+        roughness: 1,
+        metalness: 0,
+      }),
+    );
+    arcs.name = 'eruptions';
+    root.add(arcs);
+  }
   root.userData = {
     astraviewer: {
       type: 'star',
@@ -40,6 +57,10 @@ export function buildStarExport(star: StarObject, name: string, width: number): 
       tex.dispose();
       mat.dispose();
       mesh.geometry.dispose();
+      if (arcs) {
+        arcs.geometry.dispose();
+        (arcs.material as THREE.Material).dispose();
+      }
     },
   };
 }
