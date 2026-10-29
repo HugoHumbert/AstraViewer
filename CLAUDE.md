@@ -297,7 +297,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   la scène, d'où qu'on regarde, puis `placementOf` (`layout.ts`) reconvertit le centre en x, y, taille du cadre
   (bornés, arrondis au millième ; ignoré s'il passe derrière la caméra du cadrage). Écouteurs en phase de capture
   pour couper les contrôles de la caméra avant eux. La poignée est dans `Viewer.overlay`, dessinée après le
-  post-traitement : ni bloom ni présence dans les captures. Fin du geste → `ViewEditor.onEdited` (état, « non
+  post-traitement : ni bloom ni présence dans les captures. Elle se dessine avec `setRenderTarget(null)` explicite : après un
+  export PNG, la dernière cible utilisée était hors écran et la poignée disparaissait (signalé par Hugo ; test e2e). Fin du geste → `ViewEditor.onEdited` (état, « non
   enregistré », curseurs des réglages).
 - **Ajout à la main** (demande d'Hugo : ne pas devoir passer par le prompt pour mettre des objets) : bouton
   « + Ajouter » du panneau « Dans la scène » → menu `AddMenu` (`src/ui/addMenu.ts` : bibliothèque relue, recherche

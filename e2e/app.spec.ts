@@ -1566,6 +1566,21 @@ test('vues : mode Objets, choisir un objet et le glisser dans l’image (poigné
   await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements[0].size)).toBeLessThan(0.36);
   expect(await page.evaluate(() => window.astra.state.params.scene.elements[0].x)).toBeCloseTo(-0.2, 1);
   expect(await page.evaluate(() => window.astra.viewer.camera.position.toArray())).toEqual(cam);
+  // Poignée toujours dessinée après un export PNG (la capture laissait le rendu sur une cible hors écran).
+  const redPixels = async () => page.evaluate(async (b64) => {
+    const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(bmp, 0, 0);
+    const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+    let red = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 80 && d[i + 2] < 80) red++;
+    return red;
+  }, (await page.locator('.view-frame').screenshot()).toString('base64'));
+  expect(await redPixels()).toBeGreaterThan(30);
+  await page.evaluate(() => window.astra.editors.view.export('png-1080', 'essai'));
+  await page.waitForTimeout(200);
+  expect(await redPixels()).toBeGreaterThan(30);
   // Les curseurs des réglages suivent.
   await page.click('.tabs button[data-tab="manual"]');
   const section = page.locator('details.scene-elements');

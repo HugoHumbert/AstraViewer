@@ -379,6 +379,8 @@ export class Viewer {
     // Aides d'édition (poignées) : par-dessus l'image, hors post-traitement et jamais dans les captures.
     if (this.overlay.children.some((o) => o.visible)) {
       const r = this.renderer;
+      // Toujours vers l'écran : après une capture, la dernière cible utilisée n'est plus l'écran (poignée invisible).
+      r.setRenderTarget(null);
       r.autoClear = false;
       r.clearDepth();
       r.render(this.overlay, this.camera);
