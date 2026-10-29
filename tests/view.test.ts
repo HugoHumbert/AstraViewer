@@ -101,12 +101,50 @@ describe('modification d’une vue : réutilisation des objets', () => {
     expect(matchCurrent([p('star', 'Soleil rouge')], current)).toEqual([2]);
   });
 
+  it('« une planète » demande une nouvelle planète ; « la planète » reprend celle de la vue', () => {
+    const one = [{ type: 'planet', name: 'Terre bleue' }];
+    expect(matchCurrent([p('planet', 'Planète rouge')], one, 'une planète rouge derrière un trou noir')).toEqual([-1]);
+    expect(matchCurrent([p('planet', 'Planète rouge')], one, 'a big red planet')).toEqual([-1]);
+    expect(matchCurrent([p('planet', 'Planète rouge')], one, 'la planète doit être derrière le trou noir')).toEqual([0]);
+  });
+
   it('ne réutilise pas deux fois le même objet', () => {
     expect(matchCurrent([p('planet', 'Lune grise'), p('planet', 'Autre lune grise')], current)).toEqual([1, -1]);
   });
 });
 
-import { defaultLightSide } from '../server/compose.ts';
+import { asksNew, defaultLightSide, enforceBehind, namesItem } from '../server/compose.ts';
+
+describe('demandes de nouvel objet et profondeur', () => {
+  it('article indéfini ou « nouveau » devant le nom du type', () => {
+    expect(asksNew('une grosse planète rouge', 'planet')).toBe(true);
+    expect(asksNew('ajoute un trou noir', 'blackhole')).toBe(true);
+    expect(asksNew('another small moon', 'planet')).toBe(true);
+    expect(asksNew('la planète à gauche', 'planet')).toBe(false);
+    expect(asksNew('une planète rouge', 'star')).toBe(false);
+    expect(asksNew('sur un fond presque sans étoile', 'skybox')).toBe(true);
+    expect(asksNew('garde le fond', 'skybox')).toBe(false);
+  });
+
+  it('une demande nomme un objet par ses mots entiers', () => {
+    expect(namesItem('la planète "Terre bleue" au centre', 'Terre bleue')).toBe(true);
+    expect(namesItem('ajoute des anneaux à A', 'A')).toBe(true);
+    expect(namesItem('une planète rouge avec un disque', 'A')).toBe(false);
+    expect(namesItem('une planète rouge', 'Terre bleue')).toBe(false);
+  });
+
+  it('« A derrière B » : A plus petit que B et en partie caché par lui', () => {
+    const els = [{ x: -0.2, y: 0.1, size: 0.4 }, { x: 0.8, y: -0.6, size: 0.5 }];
+    enforceBehind(els, [-1, 0]);
+    expect(els[1].size).toBeCloseTo(0.24);
+    expect(Math.hypot((els[1].x - els[0].x) * 16 / 9, els[1].y - els[0].y)).toBeCloseTo(0.24);
+    expect(els[0]).toEqual({ x: -0.2, y: 0.1, size: 0.4 }); // B ne bouge pas
+    // Déjà derrière et assez près : seulement la taille si besoin.
+    const near = [{ x: 0, y: 0, size: 0.5 }, { x: 0.05, y: 0, size: 0.1 }];
+    enforceBehind(near, [-1, 0]);
+    expect(near[1]).toEqual({ x: 0.05, y: 0, size: 0.1 });
+  });
+});
 
 describe('côté de la lumière par défaut', () => {
   it('objet principal à droite : lumière depuis la gauche, et inversement', () => {

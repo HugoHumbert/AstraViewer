@@ -113,7 +113,9 @@ export interface ComposeRequest {
   current?: {
     name: string;
     skybox: string;
-    elements: { type: string; name: string; x: number; y: number; size: number }[];
+    /** Original (bibliothèque) du fond et des éléments copiés : le modèle peut les désigner par leur id. */
+    skyboxSourceId?: string | null;
+    elements: { type: string; name: string; x: number; y: number; size: number; sourceId?: string | null }[];
     lightFrom: number;
     fov: number;
     light?: { azimuth: number; elevation: number };

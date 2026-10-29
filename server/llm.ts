@@ -34,10 +34,13 @@ const HINTS: Record<string, string> = {
 HINTS.skybox = `Art direction hints:
 - A skybox is the distant background of a space scene: stars, the band of our galaxy (milky way), nebulae, distant galaxies.
 - Keep background near black. Stars: density 0.2-0.35 usually; 0.5+ only for very rich skies or near a galactic core.
-- Nebula palettes: emission nebulae are red/pink hydrogen (#c8325a) with teal oxygen (#2fb8a8) and gold cores; reflection nebulae are blue (#3a5bd9); dark nebulae use high dust.
+- Colors the user names come first: "a red nebula" means color1, color2 and color3 all in reds, pinks or oranges (e.g. #c8325a, #8a1f3c, #ff7a4a), no teal or blue. Only when no color is given: emission nebulae are red/pink hydrogen with teal oxygen (#2fb8a8) and gold cores; reflection nebulae are blue (#3a5bd9); dark nebulae use high dust.
+- A requested nebula is never below amount 0.3 (it would not be visible). One nebula on an otherwise dark or empty sky: nebula amount 0.35-0.5, brightness 0.7-1; amount 0.7+ fills the whole sky with gas.
 - Cinematic sci-fi skies (Mass Effect, Star Citizen) favor one or two strong nebula colors with contrast, wisps 0.4-0.7, some dust.
 - If the user wants an empty, lonely sky: nebula amount 0, milky way intensity low.
-- Milky way intensity 0 if the description does not mention a galaxy band and wants a clean sky.`;
+- Milky way intensity 0 if the description does not mention a galaxy band and wants a clean sky.
+- Distant galaxies (galaxies.count): 0 unless the description mentions galaxies; they are bright blobs.
+- Almost no stars / starless / empty sky: stars.density 0.02-0.08, milky way intensity 0, galaxies.count 0.`;
 
 HINTS.star = `Art direction hints:
 - Temperature drives the color: red dwarf 2800-3500, orange 4000-5000, Sun-like 5500-6000, white 7500-10000, blue 15000-40000. Keep look.tint #ffffff unless the user asks for an unnatural color (a vivid tint replaces the physical color).

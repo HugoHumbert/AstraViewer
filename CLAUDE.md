@@ -70,7 +70,7 @@ Local indisponible → encart « L'IA locale n'est pas prête » (cause, Téléc
 ChatGPT » qui changent d'onglet) ; IA hébergée sans clé → champ de la clé à la place du prompt ; avec clé →
 état (« Clé enregistrée (…WXYZ) », Changer) et mention « facturé par … ». Premier lancement : Local si Ollama
 marche, sinon une IA hébergée déjà configurée. En démo, pas d'onglets.
-Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>`) (`scripts/bench-llm.ts`, 17 cas vérifiables × 2). Résultats
+Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>`) (`scripts/bench-llm.ts`, 19 cas vérifiables × 2 ; le 2026-10-29, qwen3:8b et qwen3:14b 38/38 avec les deux demandes d'Hugo sur les vues). Résultats
 du 2026-10-27 sur RTX 5080 : qwen3:8b 34/34 en 4,0 s, qwen3:14b 34/34 en 5,9 s, gemma3:4b 29/34, qwen3:4b 26/34 (3 s ;
 échouent sur les retouches nuancées et les vues). **qwen3:8b est le modèle recommandé** (`RECOMMENDED_MODEL`, 5,2 Go) ;
 le modèle par défaut reste `OLLAMA_MODEL` s'il est installé, sinon le recommandé, sinon le premier trouvé.
@@ -257,7 +257,22 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   ses éléments à chaque fiche (taille → résolution des textures sans reconstruction) et ne refait le fond que s'il
   change (sauf en revenant sur l'onglet). La vue repart toujours de son point de vue ; en la quittant, la lumière du
   panneau et le champ de vision sont rétablis. Mots détectés avec `wordsRegex` (lettres accentuées : `\b`
-  ne les connaît pas). Cadrage : `placeOnScreen` (distance par l'angle apparent d'une vraie sphère), cadre 16:9 imposé
+  ne les connaît pas). **Corrections après les essais d'Hugo** (« une planète rouge derrière un trou noir… ») :
+  (1) **nouvel objet** : `asksNew` (article indéfini, « nouveau », « autre » avant le nom du type, fond compris) ;
+  un élément de la vue « gardé » mais retouché, rebaptisé ou seul de son type dans la réponse devient un objet à
+  créer (`fresh`, que `matchCurrent` ne rattache plus), décrit par le modèle, sinon par la demande ; (2) un objet de la
+  **bibliothèque** n'est pris que si la demande le **nomme** (`namesItem`, mots entiers) : sinon le modèle prenait
+  une Terre bleue « qui convient » et la retouchait en rouge ; (3) un `libraryId` qui est l'original d'une copie de la
+  vue (`sourceId`, envoyé par le client) reprend la **copie** (retouches comprises) : une planète rendue rouge
+  redevenait bleue ; (4) **fond** : décrit par la demande, le nouveau fond l'emporte sur un `keep` ; « un fond… »
+  donne un nouveau fond même si le modèle proposait une retouche ; (5) **profondeur** : la distance vient de la
+  taille (plus petit = plus loin), le modèle la mettait plus grande « derrière » ; champ `behind` (index de
+  l'élément devant), le serveur impose taille ≤ 0,6 × et centre à moins de 0,6 rayon (`enforceBehind`) ; (6) taches
+  lumineuses, voie lactée, galaxies lointaines = le fond, pas une retouche de planète ; libellés techniques
+  (« planet-1 ») remplacés par le nom du type. Générateur de ciel : couleurs demandées d'abord (une nébuleuse rouge
+  sans turquoise : l'exemple de palette était recopié), nébuleuse demandée ≥ 0,3, galaxies lointaines à 0 sauf
+  demande, « presque sans étoiles » = densité 0,02-0,08. Limite : la nébuleuse peut tomber hors du cadre (sa
+  position dépend de la graine du fond). Cas ajoutés au banc d'essai. Cadrage : `placeOnScreen` (distance par l'angle apparent d'une vraie sphère), cadre 16:9 imposé
   (`Viewer.composition` élargit le champ si la fenêtre est plus étroite, export exact). Textures des planètes selon
   leur taille à l'écran (`planetTextureWidth`), recalculées en haute résolution pour les exports PNG. Export GLB de
   scène : planètes, étoiles, bloc d'astéroïdes, caméra, lumière (`KHR_lights_punctual`) ; skybox en HDR à part ;

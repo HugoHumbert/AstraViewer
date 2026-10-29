@@ -183,6 +183,144 @@ describe('composition de vue', () => {
   });
 });
 
+describe('composition de vue : demandes signalées par Hugo', () => {
+  const current = {
+    name: 'Vue 1', skybox: 'Ciel par défaut', skyboxSourceId: null,
+    elements: [{ type: 'planet', name: 'Terre bleue', x: 0.4, y: 0, size: 0.6, sourceId: 'terre-1' }],
+    lightFrom: -1, fov: 45, light: { azimuth: 60, elevation: 15 },
+  };
+  const prompt = "une planète rouge derrière un trou noir avec un disque d'accrétion bleu. Sur un fond presque sans étoile, mais avec une nebuleuse rouge";
+
+  it('« une planète rouge derrière un trou noir » : nouvelle planète, plus petite et cachée en partie, nouveau fond', async () => {
+    // Réponse réelle de qwen3:14b : planète à créer, plus grande que le trou noir ; fond décrit mais « keep ».
+    fakeOllama({
+      name: 'Vue 1',
+      skybox: { libraryId: '', keep: true, description: 'A dark, almost starless sky with a faint red nebula', edit: '' },
+      elements: [
+        { type: 'blackhole', label: 'Trou noir', libraryId: '', keep: -1, description: 'black hole, blue disk', edit: '', x: -0.2, y: 0.1, size: 0.4, behind: -1 },
+        { type: 'planet', label: 'Planète rouge', libraryId: '', keep: -1, description: 'large red planet', edit: '', x: 0.1, y: -0.2, size: 0.5, behind: 0 },
+      ],
+      lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+    });
+    try {
+      const res = await call('POST', '/api/llm/compose', { prompt, provider: 'ollama', model: 't', current });
+      const [bh, planet] = res.body.elements;
+      expect(planet.keep).toBe(-1); // pas la Terre bleue de la vue
+      expect(planet.description).toBe('large red planet');
+      expect(planet.size).toBeLessThan(bh.size); // plus petite = plus loin
+      const d = Math.hypot((planet.x - bh.x) * 16 / 9, planet.y - bh.y);
+      expect(d).toBeLessThanOrEqual(bh.size * 0.6 + 1e-9); // en partie cachée par le trou noir
+      expect(res.body.skybox).toMatchObject({ keep: false, description: 'A dark, almost starless sky with a faint red nebula' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('objet de la bibliothèque non nommé par la demande : on crée celui qui est décrit, sans retoucher l’objet', async () => {
+    await call('PUT', '/api/library/planet/terre-2', { name: 'Terre bleue', params: { seed: 5 } });
+    fakeOllama({
+      name: 'Vue 2',
+      skybox: { libraryId: '', keep: false, description: 'red nebula', edit: '' },
+      elements: [{ type: 'planet', label: 'Planète rouge', libraryId: 'terre-2', keep: -1, description: '', edit: 'make it red', x: 0, y: 0, size: 0.3, behind: -1 }],
+      lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+    });
+    try {
+      const res = await call('POST', '/api/llm/compose', { prompt: 'une planète rouge', provider: 'ollama', model: 't' });
+      expect(res.body.elements[0]).toMatchObject({ library: null, edit: null, description: 'Planète rouge. make it red' });
+      fakeOllama({
+        name: 'Vue 2',
+        skybox: { libraryId: '', keep: false, description: 'red nebula', edit: '' },
+        elements: [{ type: 'planet', label: 'Terre bleue', libraryId: 'terre-2', keep: -1, description: '', edit: '', x: 0, y: 0, size: 0.3, behind: -1 }],
+        lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+      });
+      const named = await call('POST', '/api/llm/compose', { prompt: 'la planète "Terre bleue" au centre', provider: 'ollama', model: 't' });
+      expect(named.body.elements[0].library.name).toBe('Terre bleue');
+    } finally {
+      vi.unstubAllGlobals();
+      await call('DELETE', '/api/library/planet/terre-2');
+    }
+  });
+
+  it('« une planète rouge » : la planète de la vue gardée mais rebaptisée par le modèle devient une nouvelle planète', async () => {
+    // Réponse réelle de qwen3:8b : keep 0 sur la planète A, rebaptisée « Planète Rouge », sans retouche.
+    fakeOllama({
+      name: 'Vue 3',
+      skybox: { libraryId: '', keep: false, description: 'red nebula', edit: '' },
+      elements: [
+        { type: 'blackhole', label: 'Trou Noir', libraryId: '', keep: -1, description: 'blue disk', edit: '', x: 0, y: 0, size: 1, behind: -1 },
+        { type: 'planet', label: 'Planète Rouge', libraryId: '', keep: 0, description: '', edit: '', x: 0.34, y: 0, size: 0.6, behind: -1 },
+        { type: 'planet', label: 'A', libraryId: '', keep: 0, description: '', edit: '', x: 0.5, y: 0.5, size: 0.2, behind: -1 },
+      ],
+      lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+    });
+    try {
+      const res = await call('POST', '/api/llm/compose', { prompt, provider: 'ollama', model: 't', current: { ...current, elements: [{ type: 'planet', name: 'A', x: 0.4, y: 0, size: 0.6 }] } });
+      expect(res.body.elements[1]).toMatchObject({ keep: -1, description: 'Planète Rouge' });
+      // « A » garde son nom : c'est bien la planète de la vue.
+      expect(res.body.elements[2].keep).toBe(0);
+      // Réponse réelle de qwen3:14b : la planète A gardée et retouchée en rouge.
+      fakeOllama({
+        name: 'Vue 3',
+        skybox: { libraryId: '', keep: false, description: 'red nebula', edit: '' },
+        elements: [{ type: 'planet', label: 'A', libraryId: '', keep: 0, description: '', edit: 'Make the planet a deep red color', x: 0.4, y: 0, size: 0.45, behind: -1 }],
+        lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+      });
+      const edited = await call('POST', '/api/llm/compose', { prompt, provider: 'ollama', model: 't', current: { ...current, elements: [{ type: 'planet', name: 'A', x: 0.4, y: 0, size: 0.6 }] } });
+      expect(edited.body.elements[0]).toMatchObject({ keep: -1, edit: null, description: 'Make the planet a deep red color' });
+      // Autre réponse réelle : A gardée telle quelle, seule planète de la réponse → c'est la planète demandée.
+      fakeOllama({
+        name: 'Vue 3',
+        skybox: { libraryId: '', keep: false, description: 'red nebula', edit: '' },
+        elements: [{ type: 'planet', label: 'A', libraryId: '', keep: 0, description: '', edit: '', x: 0.4, y: 0, size: 0.27, behind: -1 }],
+        lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+      });
+      const plain = await call('POST', '/api/llm/compose', { prompt, provider: 'ollama', model: 't', current: { ...current, elements: [{ type: 'planet', name: 'A', x: 0.4, y: 0, size: 0.6 }] } });
+      expect(plain.body.elements[0]).toMatchObject({ keep: -1, description: prompt });
+      // « ajoute une planète rouge » : A et une nouvelle planète dans la réponse → A est gardée.
+      fakeOllama({
+        name: 'Vue 3',
+        skybox: { libraryId: '', keep: true, description: '', edit: '' },
+        elements: [
+          { type: 'planet', label: 'A', libraryId: '', keep: 0, description: '', edit: '', x: 0.4, y: 0, size: 0.6, behind: -1 },
+          { type: 'planet', label: 'Planète rouge', libraryId: '', keep: -1, description: 'red planet', edit: '', x: -0.5, y: 0.3, size: 0.2, behind: -1 },
+        ],
+        lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+      });
+      const add = await call('POST', '/api/llm/compose', { prompt: 'ajoute une planète rouge', provider: 'ollama', model: 't', current: { ...current, elements: [{ type: 'planet', name: 'A', x: 0.4, y: 0, size: 0.6 }] } });
+      expect(add.body.elements.map((e: { keep: number }) => e.keep)).toEqual([0, -1]);
+      // Même réponse, fond retouché au lieu d'être recréé : « un fond… » en demande un nouveau.
+      fakeOllama({
+        name: 'Vue 3',
+        // Réponse réelle de qwen3:14b : fond de la bibliothèque, « keep », description et retouche à la fois.
+        skybox: { libraryId: 'ciel-test', keep: true, description: '', edit: 'almost no stars, a large red nebula' },
+        elements: [],
+        lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+      });
+      const sky = await call('POST', '/api/llm/compose', { prompt, provider: 'ollama', model: 't', current });
+      expect(sky.body.skybox).toMatchObject({ keep: false, description: 'almost no stars, a large red nebula', edit: null });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('un objet de la bibliothèque déjà dans la vue : la copie retouchée est reprise, pas l’original', async () => {
+    await call('PUT', '/api/library/planet/terre-1', { name: 'Terre bleue', params: { seed: 5 } });
+    fakeOllama({
+      name: 'Vue 1',
+      skybox: { libraryId: '', keep: true, description: '', edit: '' },
+      elements: [{ type: 'planet', label: 'Planète rouge', libraryId: 'terre-1', keep: -1, description: '', edit: '', x: 0, y: 0, size: 0.3, behind: -1 }],
+      lightFrom: -1, camera: { fov: 45 }, light: { azimuth: 60, elevation: 15 },
+    });
+    try {
+      const res = await call('POST', '/api/llm/compose', { prompt: 'mets la planète au centre', provider: 'ollama', model: 't', current });
+      expect(res.body.elements[0]).toMatchObject({ keep: 0, library: null });
+    } finally {
+      vi.unstubAllGlobals();
+      await call('DELETE', '/api/library/planet/terre-1');
+    }
+  });
+});
+
 describe('IA indisponible', () => {
   it('distingue Ollama absent et Ollama sans modèle', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('fetch failed'); }));

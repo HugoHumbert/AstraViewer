@@ -108,7 +108,8 @@ export class ViewEditor implements Editor {
         ? {
             name: req.current.name,
             skybox: current.scene.skybox.name,
-            elements: current.scene.elements.map((e) => ({ type: e.type, name: e.name, x: e.x, y: e.y, size: e.size })),
+            skyboxSourceId: current.scene.skybox.sourceId,
+            elements: current.scene.elements.map((e) => ({ type: e.type, name: e.name, x: e.x, y: e.y, size: e.size, sourceId: e.sourceId })),
             lightFrom: current.scene.lightFrom,
             fov: current.camera.fov,
             light: current.light,

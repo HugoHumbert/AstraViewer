@@ -47,6 +47,14 @@ const cases = [
   comp('déplace la planète A à gauche', (r) => el(r, 'A')?.keep === 0 && el(r, 'A').x < 0 && !el(r, 'A').edit && el(r, 'B')?.keep === 1, cur([A, B])),
   comp('rends le trou noir B plus lumineux', (r) => !!el(r, 'B')?.edit && el(r, 'B')?.keep === 1 && !el(r, 'A')?.edit && el(r, 'A')?.keep === 0, cur([A, B])),
   comp('supprime le soleil', (r) => r.elements.length === 1 && r.elements[0].keep === 0, cur([A, SUN])),
+  // Demandes d'Hugo (2026-10-29) : une NOUVELLE planète (pas la planète A retouchée), derrière le trou noir
+  // (plus petite, en partie cachée), nouveau fond ; puis, sur la vue obtenue, « la planète derrière » sans la retoucher.
+  comp("une planète rouge derrière un trou noir avec un disque d'accrétion bleu. Sur un fond presque sans étoile, mais avec une nebuleuse rouge", (r) => {
+    const p = r.elements.find((e: P) => e.type === 'planet');
+    const bh = r.elements.find((e: P) => e.type === 'blackhole');
+    return !!p && !!bh && p.keep === -1 && !p.edit && p.size < bh.size && Math.hypot((p.x - bh.x) * 16 / 9, p.y - bh.y) <= bh.size * 0.61 && !r.skybox.keep;
+  }, cur([A])),
+  comp('la planète A doit être placée derrière le trou noir B', (r) => el(r, 'A')?.keep === 0 && !el(r, 'A')?.edit && el(r, 'A').size < el(r, 'B').size && el(r, 'B')?.keep === 1, cur([A, B])),
   comp("une géante gazeuse à droite qui occupe la moitié de l'écran, et une petite lune en haut à gauche", (r) => {
     const ps = r.elements.filter((e: P) => e.type === 'planet');
     return ps.length === 2 && ps.some((e: P) => e.x > 0.1 && e.size >= 0.35) && ps.some((e: P) => e.x < -0.1 && e.y > 0.1 && e.size < 0.3);

@@ -18,11 +18,13 @@ Element types:
 - galaxy: a whole galaxy seen from far away (spiral, barred, elliptical, irregular); its size is the galaxy's diameter. Usually distant and fairly small (0.1-0.5) unless asked, as a majestic backdrop.
 - asteroids: an asteroid field AROUND the camera (environment); x, y, size are ignored. At most one.
 For every element and for the skybox, choose ONE source:
-- libraryId: an existing object from the user's library (exact id from the catalog) when the user names it or when it clearly fits;
+- libraryId: an existing object from the user's library (exact id from the catalog), only when the request NAMES it;
 - keep: index of an element of the current shot to keep as is (for modifications), else -1;
 - description: otherwise, a precise English description of the object to create (colors, mood, features), for a separate generator.
 Leave unused sources empty ("" or -1).
 To change how an element LOOKS (for example "add rings to A", "make the moon redder", "more clouds"), reuse it (keep or libraryId) and write the change in "edit" as a short English instruction for the object generator. Use "edit" only for elements the request wants changed; otherwise "edit" = "". Moving or resizing on screen is not an edit (change x, y, size).
+The skybox holds everything far away: stars, the milky way band and its bright core, distant galaxies, nebulae. A request about them (fewer stars, "no big bright spot", a red nebula) is a skybox change, never an edit of a planet or star.
+Depth: every element's distance comes from its size on screen: a SMALLER element is FARTHER away. When the request puts an element behind another ("a planet behind the black hole", "a moon behind the planet"), set its "behind" to the index of the element in front (in this list); it will be made smaller and moved to be partly hidden by it. Otherwise "behind" = -1.
 Composition: follow the user's placement words literally (left, right, top, "a large part of the screen"...). Otherwise use the rule of thirds, leave breathing room, avoid overlapping centers, put bigger objects in front.
 Light: by default lightFrom = -1 and the light comes from light.azimuth (0 = from the camera, front-lit; 90 = from the right; -90 = from the left; 180 = backlit, only a rim of light) and light.elevation. Three-quarter light (azimuth 40-70 or -40 to -70) shows the objects best; light the main object from the side of the frame center (main object on the right of the frame: negative azimuth, from the left; on the left: positive azimuth), so its lit face is visible. Set lightFrom to a star's index only when the user asks for that star to light the scene.
 Modifications: when there is a current shot, reuse EVERY current element the request does not ask to remove, with keep = its index (and adjust x, y, size only if asked), and keep the skybox (skybox.keep = true) unless the request is about the background.
@@ -56,8 +58,9 @@ const SCHEMA = {
           x: { type: 'number', minimum: -VIEW_LIMITS.x, maximum: VIEW_LIMITS.x },
           y: { type: 'number', minimum: -VIEW_LIMITS.y, maximum: VIEW_LIMITS.y },
           size: { type: 'number', minimum: VIEW_LIMITS.sizeMin, maximum: VIEW_LIMITS.sizeMax },
+          behind: { type: 'integer', minimum: -1, maximum: VIEW_LIMITS.elements - 1, description: 'Index in this list of the element this one is behind (farther, partly hidden by it), or -1' },
         },
-        required: ['type', 'label', 'libraryId', 'keep', 'description', 'edit', 'x', 'y', 'size'],
+        required: ['type', 'label', 'libraryId', 'keep', 'description', 'edit', 'x', 'y', 'size', 'behind'],
       },
     },
     lightFrom: { type: 'integer', minimum: -1, maximum: VIEW_LIMITS.elements - 1 },
@@ -80,7 +83,67 @@ function wordsRegex(words: string[]): RegExp {
 }
 
 /** Mots qui désignent le fond dans une demande (on ne recrée la skybox d'une vue que s'ils apparaissent). */
-const SKY_WORDS = wordsRegex(['fond', 'ciel', 'skybox', 'n[ée]buleuse\\p{L}*', 'voie lact[ée]e', 'background', 'sky', 'nebula\\p{L}*', 'milky way', 'backdrop']);
+const SKY_WORDS = wordsRegex(['fond', 'ciel', 'skybox', 'n[ée]buleuse\\p{L}*', 'voie lact[ée]e', '[ée]toiles', 'galaxies', 't[âa]ches? lumineuses?', 'background', 'sky', 'nebula\\p{L}*', 'milky way', 'backdrop', 'stars']);
+
+/**
+ * La demande nomme cet objet de la bibliothèque (son nom, ou tous ses mots significatifs). Sans cela, le
+ * modèle prenait un objet « qui convient » et le retouchait (une Terre bleue rendue rouge) au lieu de
+ * créer celui qui était décrit (signalé par Hugo).
+ */
+export function namesItem(prompt: string, name: string): boolean {
+  // Mots entiers (un nom court comme « A » n'est pas « trouvé » dans « avec ») ; suite de mots du nom.
+  const tokens = (x: string) => normalized(x).split(/[^a-z0-9]+/).filter(Boolean);
+  const n = tokens(name);
+  const p = tokens(prompt);
+  if (n.length && p.some((_, i) => n.every((w, k) => p[i + k] === w))) return true;
+  const w = words(name);
+  return w.size > 0 && [...w].every((x) => words(prompt).has(x));
+}
+
+/** Noms des types d'éléments dans une demande (français et anglais). */
+const TYPE_NOUNS: Record<string, string> = {
+  planet: 'plan[èe]te|lune|planet|moon',
+  star: '[ée]toile|soleil|star|sun',
+  blackhole: 'trou noir|black hole',
+  galaxy: 'galaxie|galaxy',
+  asteroids: 'ast[ée]ro[ïi]des?|asteroids?',
+  skybox: 'fond|ciel|skybox|background|sky|backdrop',
+};
+
+/**
+ * La demande parle d'un NOUVEL élément de ce type (« une planète rouge », « a new star ») et non de
+ * celui de la vue (« la planète ») : article indéfini ou « nouveau », « autre », jusqu'à deux mots
+ * avant le nom.
+ */
+export function asksNew(prompt: string, type: string): boolean {
+  const noun = TYPE_NOUNS[type];
+  if (!noun) return false;
+  return new RegExp(`(?<![\\p{L}])(un|une|a|an|des|nouvel\\p{L}*|nouveau|autre|another|new)\\s+(\\p{L}+\\s+){0,2}(${noun})(?![\\p{L}])`, 'iu').test(prompt);
+}
+
+/**
+ * « A derrière B » : A plus petit que B (donc plus loin, la distance venant de la taille à l'écran) et
+ * assez près de son centre pour être en partie caché. Le modèle donne seulement `behind` ; on ne lui
+ * demande pas de faire ce calcul (il mettait la planète plus grande, donc devant). Coordonnées : x de
+ * -1 à 1 sur la largeur, y de -1 à 1 sur la hauteur, size = diamètre / hauteur.
+ */
+export function enforceBehind(elements: { x: number; y: number; size: number }[], behind: number[], aspect = 16 / 9) {
+  behind.forEach((j, i) => {
+    const a = elements[i];
+    const b = elements[j];
+    if (!a || !b || i === j) return;
+    a.size = Math.min(a.size, b.size * 0.6);
+    // Distance des centres en unités de y (hauteur = 2) ; rayon de B dans ces unités = b.size.
+    const dx = (a.x - b.x) * aspect;
+    const dy = a.y - b.y;
+    const d = Math.hypot(dx, dy);
+    const max = b.size * 0.6;
+    if (d > max) {
+      a.x = b.x + (a.x - b.x) * (max / d);
+      a.y = b.y + dy * (max / d);
+    }
+  });
+}
 
 /** Mots qui parlent de l'éclairage : s'ils sont absents, on choisit nous-mêmes le côté de la lumière. */
 const LIGHT_WORDS = wordsRegex(['lumi[eè]re\\p{L}*', '[ée]clair\\p{L}*', 'soleil', 'contre-jour', 'ombre\\p{L}*', 'light\\p{L}*', 'lit', 'backlit', 'shadow\\p{L}*', 'sun']);
@@ -121,14 +184,16 @@ function similarity(a: string, b: string): number {
  * nous-mêmes, pour chaque élément proposé, l'élément actuel de même type au nom le plus proche.
  */
 export function matchCurrent(
-  proposed: { type: string; label: string; keep: number; libraryId: string }[],
+  proposed: { type: string; label: string; keep: number; libraryId: string; fresh?: boolean }[],
   current: { type: string; name: string }[],
   prompt = '',
 ): number[] {
   const replacing = REPLACE_WORDS.test(prompt);
+  const fresh = (type: string) => replacing || asksNew(prompt, type);
   const used = new Set(proposed.map((p) => p.keep).filter((k) => k >= 0));
   return proposed.map((p) => {
-    if (p.keep >= 0 || p.libraryId) return p.keep;
+    // `fresh` : nouvel objet décidé plus haut (la demande en décrit un autre), à ne pas rattacher.
+    if (p.keep >= 0 || p.libraryId || p.fresh) return p.keep;
     let best = -1;
     let score = 0.5;
     current.forEach((c, i) => {
@@ -137,7 +202,9 @@ export function matchCurrent(
       if (s >= score) { best = i; score = s; }
     });
     // Un seul élément de ce type de part et d'autre : c'est forcément lui (sauf demande de remplacement).
-    if (best < 0 && !replacing) {
+    // Pas si la demande parle d'un nouvel objet (« une planète rouge ») : sinon la planète de la vue
+    // était reprise d'office au lieu d'en créer une (signalé par Hugo).
+    if (best < 0 && !fresh(p.type)) {
       const sameType = current.map((c, i) => [c, i] as const).filter(([c, i]) => c.type === p.type && !used.has(i));
       if (sameType.length === 1 && proposed.filter((q) => q.type === p.type).length === 1) best = sameType[0][1];
     }
@@ -208,15 +275,42 @@ export async function composeView(
   };
 
   const currentElements = req.current?.elements ?? [];
-  const proposed = (Array.isArray(raw.elements) ? raw.elements.slice(0, VIEW_LIMITS.elements) : [])
+  const rawElements: unknown[] = Array.isArray(raw.elements) ? raw.elements.slice(0, VIEW_LIMITS.elements) : [];
+  const proposed = rawElements
     // Index d'origine conservé : `lightFrom` désigne un élément de la liste brute du modèle.
     .map((e: any, rawIndex: number) => ({ e, rawIndex }))
     .filter(({ e }: any) => VIEW_ELEMENT_TYPES.includes(e?.type))
     .map(({ e, rawIndex }: any) => {
       let keep = Math.round(num(e.keep, -1, currentElements.length - 1, -1));
+      let libraryId = known(e.type, str(e.libraryId)) ? str(e.libraryId) : '';
+      const libName = catalog[e.type]?.find((i) => i.id === libraryId)?.name ?? '';
+      let description = str(e.description);
+      let fresh = false;
+      // Objet de la bibliothèque déjà dans la vue : on reprend la copie de la vue (avec ses retouches),
+      // pas l'original (une planète rendue rouge redevenait comme avant, signalé par Hugo).
+      const copy = libraryId ? currentElements.findIndex((c) => c.type === e.type && c.sourceId === libraryId) : -1;
+      if (copy >= 0) {
+        keep = copy;
+        libraryId = '';
+      } else if (libraryId && !namesItem(req.prompt, libName)) {
+        // Objet de la bibliothèque que la demande ne nomme pas : on crée celui qui est décrit.
+        libraryId = '';
+        description ||= [str(e.label), str(e.edit)].filter(Boolean).join('. ');
+      }
+      const kept = currentElements[keep];
+      const renamed = !!kept && similarity(str(e.label), kept.name) < 0.5;
+      const onlyOfType = rawElements.filter((x: any) => x?.type === e.type).length === 1;
+      if (keep >= 0 && !libraryId && copy < 0 && kept && asksNew(req.prompt, e.type) && !namesItem(req.prompt, kept.name) && (!!str(e.edit) || renamed || onlyOfType)) {
+        // « une planète rouge » sans nommer celle de la vue : l'élément « gardé » (retouché, rebaptisé, ou
+        // seul de son type dans la réponse) est en fait l'objet décrit, à créer (sinon la planète A était
+        // reprise telle quelle ou retouchée). Sans description du modèle, la demande elle-même la donne.
+        keep = -1;
+        fresh = true;
+        description ||= [renamed ? str(e.label) : '', str(e.edit)].filter(Boolean).join('. ') || req.prompt;
+      }
       // On ne reprend qu'un élément du même type (sinon ses paramètres seraient lus comme ceux d'un autre type).
       if (keep >= 0 && currentElements[keep]?.type !== e.type) keep = -1;
-      return { ...e, rawIndex, label: str(e.label), libraryId: known(e.type, str(e.libraryId)) ? str(e.libraryId) : '', keep };
+      return { ...e, rawIndex, label: str(e.label), libraryId, keep, description, fresh };
     });
   const matched = req.current ? preferCurrent(proposed, currentElements, catalog) : proposed;
   const keeps = req.current ? matchCurrent(matched, currentElements, req.prompt) : proposed.map(() => -1);
@@ -228,8 +322,9 @@ export async function composeView(
     const r = await resolve(type, e, keep);
     elements.push({
       type,
-      // Libellé vide : le client met le nom du type dans la langue de l'interface.
-      label: str(e.label).slice(0, 80),
+      // Libellé vide : le client met le nom du type dans la langue de l'interface (aussi à la place
+      // des libellés techniques que donnent parfois les modèles, « planet-1 »).
+      label: /^[a-z]+[-_ ]?\d*$/i.test(str(e.label)) && VIEW_ELEMENT_TYPES.some((t) => str(e.label).toLowerCase().startsWith(t)) ? '' : str(e.label).slice(0, 80),
       x: num(e.x, -VIEW_LIMITS.x, VIEW_LIMITS.x, 0),
       y: num(e.y, -VIEW_LIMITS.y, VIEW_LIMITS.y, 0),
       size: num(e.size, VIEW_LIMITS.sizeMin, VIEW_LIMITS.sizeMax, 0.3),
@@ -240,10 +335,28 @@ export async function composeView(
       edit: r.description ? null : str(e.edit) || null,
     });
   }
+  // « Derrière » : index de la liste brute du modèle, recalé sur les éléments retenus.
+  enforceBehind(
+    elements,
+    matched.map((e: { behind?: unknown }) => proposed.findIndex((p: { rawIndex: number }) => p.rawIndex === Math.round(num(e.behind, -1, 99, -1)))),
+  );
   const sky = raw.skybox ?? {};
-  // Vue modifiée : le fond ne change que si la demande en parle.
-  const keepSky = !!req.current && (sky.keep === true || !SKY_WORDS.test(req.prompt) || !!str(sky.edit));
-  const skyRes = keepSky && !known('skybox', str(sky.libraryId)) ? { keep: true } : await resolve('skybox', sky, false);
+  // Vue modifiée : le fond ne change que si la demande en parle (ou le retouche). Quand elle le décrit,
+  // la description l'emporte sur un « keep » du modèle (il gardait l'ancien fond tout en décrivant le nouveau).
+  const sameSky = !!req.current?.skyboxSourceId && str(sky.libraryId) === req.current.skyboxSourceId;
+  // « sur un fond presque sans étoiles… » : un nouveau fond, pas une retouche de l'ancien (qui gardait
+  // ses galaxies et sa grosse tache lumineuse, signalé par Hugo). La retouche proposée sert de description.
+  if (!sameSky && asksNew(req.prompt, 'skybox') && (str(sky.description) || str(sky.edit))) {
+    sky.description = str(sky.description) || str(sky.edit);
+    sky.edit = '';
+    sky.keep = false;
+  }
+  // Un fond de la bibliothèque n'est pris que si la demande le nomme.
+  const skyLib = catalog.skybox?.find((i) => i.id === str(sky.libraryId));
+  if (skyLib && !namesItem(req.prompt, skyLib.name)) sky.libraryId = '';
+  const describesSky = !!str(sky.description) || (!!str(sky.libraryId) && known('skybox', str(sky.libraryId)));
+  const keepSky = !!req.current && (sameSky || !!str(sky.edit) || !SKY_WORDS.test(req.prompt) || !describesSky);
+  const skyRes = keepSky ? { keep: true } : await resolve('skybox', sky, false);
   return {
     // Nom vide : le client garde le nom actuel (texte traduit côté interface).
     name: str(raw.name).slice(0, 80),
