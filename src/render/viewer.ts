@@ -92,6 +92,8 @@ function addScenePasses(composer: EffectComposer, scene: THREE.Scene, camera: TH
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  /** Aides d'édition dessinées par-dessus l'image (poignées de déplacement), jamais exportées. */
+  readonly overlay = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(35, 1, 0.01, 2000);
   readonly controls: OrbitControls;
   readonly sun = new THREE.DirectionalLight(0xffffff, 3.2);
@@ -374,6 +376,14 @@ export class Viewer {
     this.sky.position.copy(this.camera.position);
     this.updatePixelAngle(this.container.clientHeight * this.renderer.getPixelRatio());
     this.composer.render();
+    // Aides d'édition (poignées) : par-dessus l'image, hors post-traitement et jamais dans les captures.
+    if (this.overlay.children.some((o) => o.visible)) {
+      const r = this.renderer;
+      r.autoClear = false;
+      r.clearDepth();
+      r.render(this.overlay, this.camera);
+      r.autoClear = true;
+    }
   }
 
   /**

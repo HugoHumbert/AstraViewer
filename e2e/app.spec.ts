@@ -1529,3 +1529,53 @@ test('vues : curseurs de position et de taille par objet ; un rayon changé dans
   expect(await page.evaluate(() => window.astra.state.params.scene.elements[0].size)).toBeCloseTo(1.6, 5);
   expect(errors).toEqual([]);
 });
+
+test('vues : mode Objets, choisir un objet et le glisser dans l’image (poignée à flèches)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.route(/\/api\/library\/(planet|star|blackhole|galaxy|asteroids|skybox|view)(\/[^/]+)?$/, (route) => route.fulfill({ json: [] }));
+  await open(page);
+  await page.click('.modes button[data-type="view"]');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.scene.elements = [{ type: 'planet', name: 'Tata', params: {}, x: 0.3, y: 0, size: 0.4, sourceId: null }];
+    window.astra.setParams(p);
+  });
+  await expect(page.locator('#view-tools')).toBeVisible();
+  await page.click('#view-tools [data-tool="objects"]');
+  await expect(page.locator('#view-tools [data-tool="objects"]')).toHaveClass(/active/);
+  const frame = (await page.locator('.view-frame').boundingBox())!;
+  const at = (x: number, y: number) => ({ x: frame.x + ((x + 1) / 2) * frame.width, y: frame.y + ((1 - y) / 2) * frame.height });
+  // Saisie à côté du centre (la poignée y est dessinée), glissement vers la gauche.
+  const start = at(0.3, -0.2);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  const end = at(-0.2, -0.2);
+  await page.mouse.move(end.x, end.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator('#view-tools .view-selected')).toHaveText('Tata');
+  const e = await page.evaluate(() => window.astra.state.params.scene.elements[0]);
+  expect(e.x).toBeCloseTo(-0.2, 1);
+  expect(e.y).toBeCloseTo(0, 1);
+  expect(e.size).toBeCloseTo(0.4, 1);
+  expect(await page.evaluate(() => window.astra.state.dirty)).toBe(true);
+  // Molette sur l'objet : il recule (plus petit à l'écran), à la même place ; la caméra ne bouge pas.
+  const cam = await page.evaluate(() => window.astra.viewer.camera.position.toArray());
+  await page.mouse.move(end.x, end.y);
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 100);
+  await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements[0].size)).toBeLessThan(0.36);
+  expect(await page.evaluate(() => window.astra.state.params.scene.elements[0].x)).toBeCloseTo(-0.2, 1);
+  expect(await page.evaluate(() => window.astra.viewer.camera.position.toArray())).toEqual(cam);
+  // Les curseurs des réglages suivent.
+  await page.click('.tabs button[data-tab="manual"]');
+  const section = page.locator('details.scene-elements');
+  if (!(await section.evaluate((d) => (d as HTMLDetailsElement).open))) await section.locator('summary').click();
+  expect(Number(await section.locator('.moon-card input[type=number]').nth(0).inputValue())).toBeCloseTo(-0.2, 1);
+  await page.screenshot({ path: 'test-results/view-move-tool.png' });
+  // Clic dans le vide : plus d'objet choisi ; retour au mode Caméra.
+  const empty = at(0.8, 0.7);
+  await page.mouse.click(empty.x, empty.y);
+  await expect(page.locator('#view-tools .view-selected')).toBeHidden();
+  await page.click('#view-tools [data-tool="camera"]');
+  expect(errors).toEqual([]);
+});

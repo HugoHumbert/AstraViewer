@@ -83,7 +83,9 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
 - **Asteroid fields**: a scene you fly through (drag to look, WASD/ZQSD to move).
 - **Skyboxes**: Milky Way, nebulae, galaxies, stars.
 - **Views**: compose a shot by prompt ("the skybox Toto, and on the right the planet Tata filling much of the
-  screen"); type `@` to insert the name of a saved object.
+  screen"); type `@` to insert the name of a saved object. Then fine-tune: switch to "Objects" mode (top right of
+  the view) to click an object and drag it, use the wheel to push it farther or closer, or follow the arrows of its
+  handle; or use the "In the image" sliders in Settings.
 
 The quality adapts to your graphics card (selector in the header), from a small laptop to a high-end desktop.
 

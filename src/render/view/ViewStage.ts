@@ -23,7 +23,7 @@ type Built =
   | { kind: 'asteroids'; element: ViewElement; object: AsteroidField };
 
 /** Rayon de référence des objets d'une vue (unités de scène) : seule la distance change avec la taille. */
-const RADIUS = 1;
+export const RADIUS = 1;
 
 /**
  * Largeur des textures d'une planète selon sa taille dans une image de `imageHeight` pixels de haut
@@ -208,6 +208,30 @@ export class ViewStage extends THREE.Group {
     }
     // Le trou noir redessine tout le fond (déformé) : la skybox directe est alors masquée.
     v.sky.visible = !this.hasBlackhole;
+  }
+
+  /** Centre de l'élément `i` (repère du cadrage) ; null pour le champ d'astéroïdes, décor sans position. */
+  centerOf(i: number): THREE.Vector3 | null {
+    const b = this.built[i];
+    if (!b || b.kind === 'asteroids') return null;
+    return (b.kind === 'blackhole' ? b.object.frame.position : b.object.position).clone();
+  }
+
+  /** Élément touché par le rayon (sphère de référence de chaque objet), le plus proche ; -1 sinon. */
+  pick(ray: THREE.Ray): number {
+    let best = -1;
+    let dist = Infinity;
+    const hit = new THREE.Vector3();
+    this.built.forEach((_, i) => {
+      const c = this.centerOf(i);
+      if (!c || !ray.intersectSphere(new THREE.Sphere(c, RADIUS), hit)) return;
+      const d = hit.distanceTo(ray.origin);
+      if (d < dist) {
+        dist = d;
+        best = i;
+      }
+    });
+    return best;
   }
 
   /** Planètes de la vue, pour les exports haute définition. */

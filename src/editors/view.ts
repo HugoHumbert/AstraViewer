@@ -4,8 +4,9 @@ import { sanitize, type Params } from '../../shared/spec.ts';
 import type { ViewElement, ViewParams, ViewScene } from '../../shared/view.ts';
 import { linkTo, NO_LINK, type SourceLink } from '../../shared/link.ts';
 import { api } from '../api.ts';
-import { planetTextureWidth, ViewStage } from '../render/view/ViewStage.ts';
-import { VIEW_ASPECT } from '../render/view/layout.ts';
+import { planetTextureWidth, RADIUS, ViewStage } from '../render/view/ViewStage.ts';
+import { placementOf, VIEW_ASPECT } from '../render/view/layout.ts';
+import { MoveTool } from '../render/view/MoveTool.ts';
 import { fileName, buildPlanetExport, toGlb } from '../export/planet.ts';
 import { buildSystemExport } from '../export/star.ts';
 import { AsteroidField } from '../render/asteroids/AsteroidField.ts';
@@ -33,7 +34,11 @@ export class ViewEditor implements Editor {
 
   readonly stage: ViewStage;
   private frame: HTMLElement;
+  private tools: HTMLElement;
+  private move: MoveTool;
   private params: ViewParams | null = null;
+  /** Fiche modifiée à la souris (fin d'un déplacement d'objet) : à reporter dans l'état et les réglages. */
+  onEdited: (params: Params) => void = () => {};
 
   constructor(private ctx: EditorContext) {
     this.stage = new ViewStage(ctx.viewer, ctx.quality);
@@ -45,6 +50,38 @@ export class ViewEditor implements Editor {
       this.placeFrame();
     });
     this.frame = document.querySelector<HTMLElement>('.view-frame')!;
+    this.move = new MoveTool(ctx.viewer, this.stage, (i, center, done) => this.moveElement(i, center, done), (i) => this.showSelection(i));
+    this.tools = document.querySelector<HTMLElement>('#view-tools')!;
+    for (const b of this.tools.querySelectorAll<HTMLButtonElement>('[data-tool]')) b.addEventListener('click', () => this.setTool(b.dataset.tool as 'camera' | 'objects'));
+    this.tools.querySelector('#view-reframe')!.addEventListener('click', () => ctx.viewer.resetFly());
+  }
+
+  /** Caméra : la souris fait regarder ; Objets : elle choisit et déplace les objets de la vue. */
+  setTool(tool: 'camera' | 'objects') {
+    for (const b of this.tools.querySelectorAll<HTMLButtonElement>('[data-tool]')) b.classList.toggle('active', b.dataset.tool === tool);
+    this.frame.parentElement!.dataset.tool = tool;
+    this.move.setActive(tool === 'objects');
+  }
+
+  /** Nouveau centre d'un objet déplacé à la souris : converti en position et taille dans le cadre. */
+  private moveElement(i: number, center: THREE.Vector3, done: boolean) {
+    const p = this.params;
+    const e = p?.scene.elements[i];
+    if (!p || !e) return;
+    const place = placementOf(center, RADIUS, p.camera.fov);
+    // Arrondi : des valeurs lisibles dans les réglages.
+    if (place) for (const k of ['x', 'y', 'size'] as const) e[k] = Math.round(place[k] * 1000) / 1000;
+    this.stage.update(p);
+    // La poignée revient sur l'objet (bornes du cadre, objet passé derrière la caméra).
+    this.move.refresh();
+    if (done) this.onEdited(p as unknown as Params);
+  }
+
+  private showSelection(i: number) {
+    const e = this.params?.scene.elements[i];
+    const label = this.tools.querySelector<HTMLElement>('.view-selected')!;
+    label.hidden = !e;
+    label.textContent = e ? e.name : '';
   }
 
   activate() {
@@ -58,6 +95,8 @@ export class ViewEditor implements Editor {
     v.sun.castShadow = false;
     this.stage.visible = true;
     this.frame.hidden = false;
+    this.tools.hidden = false;
+    this.setTool('camera');
   }
 
   deactivate() {
@@ -65,6 +104,8 @@ export class ViewEditor implements Editor {
     this.stage.release();
     this.ctx.viewer.sun.castShadow = true;
     this.frame.hidden = true;
+    this.tools.hidden = true;
+    this.move.setActive(false);
   }
 
   qualityChanged() {
@@ -75,6 +116,8 @@ export class ViewEditor implements Editor {
     const first = !this.params;
     this.params = params as unknown as ViewParams;
     this.stage.update(this.params);
+    this.move.refresh();
+    this.showSelection(this.move.selected);
     if (first) this.ctx.viewer.resetFly();
   }
 

@@ -256,7 +256,8 @@ button.icon { padding: 2px 8px; }
   font-size: 13px;
 }
 .stage-btn[hidden] { display: none; }
-.fly-hint {
+.fly-hint,
+.move-hint {
   position: absolute;
   right: 10px;
   bottom: 10px;
@@ -270,6 +271,29 @@ button.icon { padding: 2px 8px; }
   pointer-events: none;
 }
 .stage[data-camera='fly'] .fly-hint { display: block; }
+.stage[data-tool='objects'] .fly-hint { display: none; }
+.stage[data-camera='fly'][data-tool='objects'] .move-hint { display: block; }
+/* Vues : choix entre regarder (caméra) et déplacer les objets. */
+.view-tools {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 4;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px;
+  background: var(--overlay);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.view-tools[hidden] { display: none; }
+.view-tools button { background: transparent; border-color: transparent; }
+.view-tools button.active { background: var(--panel-2); color: var(--accent-2); box-shadow: 0 0 0 1px var(--line); }
+.view-selected { padding: 0 8px; color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-selected[hidden] { display: none; }
 #gpu-lost {
   position: absolute;
   inset: 0;

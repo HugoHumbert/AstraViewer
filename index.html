@@ -87,7 +87,14 @@
         </details>
         <div class="view-frame" hidden></div>
         <button id="randomize" class="stage-btn" data-i18n-title="random.title" data-i18n-aria="random.title">🎲 <span data-i18n="random.label"></span></button>
+        <div id="view-tools" class="view-tools" hidden>
+          <button data-tool="camera" data-i18n-title="viewTool.cameraTitle">🎥 <span data-i18n="viewTool.camera"></span></button>
+          <button data-tool="objects" data-i18n-title="viewTool.objectsTitle">✥ <span data-i18n="viewTool.objects"></span></button>
+          <button id="view-reframe" data-i18n-title="viewTool.reframeTitle">⟲ <span data-i18n="viewTool.reframe"></span></button>
+          <span class="view-selected" hidden></span>
+        </div>
         <div class="fly-hint" data-i18n="stage.flyHint"></div>
+        <div class="move-hint" data-i18n="viewTool.hint"></div>
         <div id="drop-hint" hidden><span data-i18n="stage.drop"></span></div>
         <div id="demo-gate" hidden>
           <div class="brand">Astra<span>Viewer</span></div>

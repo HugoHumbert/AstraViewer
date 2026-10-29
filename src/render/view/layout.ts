@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VIEW_LIMITS } from '../../../shared/view.ts';
 
 /** Format de composition des vues : le cadrage est pensé en 16:9 (exports 1080p et 4K). */
 export const VIEW_ASPECT = 16 / 9;
@@ -19,7 +20,7 @@ export function placeOnScreen(x: number, y: number, size: number, radius: number
   return dir.multiplyScalar(distance);
 }
 
-/** Inverse (pour les tests) : position à l'écran et taille apparente d'une sphère. */
+/** Inverse de `placeOnScreen` : position à l'écran et taille apparente d'une sphère. */
 export function projectSphere(center: THREE.Vector3, radius: number, fovDeg: number, aspect = VIEW_ASPECT) {
   const t = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2);
   const d = center.length();
@@ -36,4 +37,19 @@ export function lightDirection(azimuthDeg: number, elevationDeg: number): THREE.
   const el = THREE.MathUtils.degToRad(elevationDeg);
   // 0° : depuis la caméra (+z) ; 90° : depuis la droite (+x) ; 180° : depuis l'arrière-plan (-z).
   return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
+}
+
+/**
+ * Place dans le cadre (bornée comme une fiche de vue) d'un objet de rayon `radius` centré en `center`,
+ * pour le déplacement à la souris ; null s'il passe derrière la caméra du cadrage.
+ */
+export function placementOf(center: THREE.Vector3, radius: number, fovDeg: number, aspect = VIEW_ASPECT) {
+  if (center.z > -radius * 0.5) return null;
+  const s = projectSphere(center, radius, fovDeg, aspect);
+  const clamp = THREE.MathUtils.clamp;
+  return {
+    x: clamp(s.x, -VIEW_LIMITS.x, VIEW_LIMITS.x),
+    y: clamp(s.y, -VIEW_LIMITS.y, VIEW_LIMITS.y),
+    size: clamp(s.size, VIEW_LIMITS.sizeMin, VIEW_LIMITS.sizeMax),
+  };
 }

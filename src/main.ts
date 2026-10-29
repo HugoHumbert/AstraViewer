@@ -91,6 +91,12 @@ const editors: Record<string, Editor> = {
   skybox: new SkyboxEditor(ctx),
   view: new ViewEditor(ctx),
 };
+// Objet d'une vue déplacé à la souris : comme un curseur des réglages.
+(editors.view as ViewEditor).onEdited = (params) => {
+  states.view.params = params;
+  markDirty();
+  panels.view.set(params);
+};
 
 // ---------------------------------------------------------------- état (un objet en cours par type)
 
@@ -370,7 +376,8 @@ function renderChildBanner() {
     if (hit) openChild(hit.kind, hit.index);
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (e.buttons) return;
+    // Vues : le curseur est celui de l'outil de déplacement.
+    if (e.buttons || editor.type === 'view') return;
     const hit = childUnder(e);
     canvas.style.cursor = hit ? 'pointer' : '';
     canvas.title = hit ? t(hit.kind === 'moon' ? 'moon.clickToEdit' : 'companion.clickToEdit') : '';

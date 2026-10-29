@@ -285,6 +285,17 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   disque du trou noir, galaxie) ; avant, agrandir une planète ne changeait rien dans la vue. Les retouches non
   enregistrées dans l'onglet de l'objet ne passent pas dans la vue (c'est une copie) : « Ouvrir » depuis la vue,
   enregistrer, revenir. Rubrique « Général » des réglages masquée quand le type n'a pas de champ de premier niveau.
+- **Déplacement à la souris** (demande d'Hugo) : barre `#view-tools` en haut à droite de la vue, « Caméra » (la
+  souris regarde, par défaut) / « Objets » / « Cadrage » (`resetFly` : retour au point de vue, celui des exports).
+  Mode Objets (`src/render/view/MoveTool.ts`) : clic = choisir (`ViewStage.pick`, sphère de rayon `RADIUS`), glisser
+  l'objet = le déplacer dans le plan face à la caméra, molette sur l'objet choisi = l'éloigner ou le rapprocher le
+  long de la ligne caméra-objet, poignée `TransformControls` (axes du cadrage ; bleu = profondeur), Échap ou clic
+  dans le vide = désélectionner ; glisser dans le vide et le clavier font toujours voler la caméra. On déplace dans
+  la scène, d'où qu'on regarde, puis `placementOf` (`layout.ts`) reconvertit le centre en x, y, taille du cadre
+  (bornés, arrondis au millième ; ignoré s'il passe derrière la caméra du cadrage). Écouteurs en phase de capture
+  pour couper les contrôles de la caméra avant eux. La poignée est dans `Viewer.overlay`, dessinée après le
+  post-traitement : ni bloom ni présence dans les captures. Fin du geste → `ViewEditor.onEdited` (état, « non
+  enregistré », curseurs des réglages).
 - **Panneau « Dans la scène »** des vues (`src/ui/scenePanel.ts`, câblé dans `main.ts`) : le fond et chaque objet, avec
   son état par rapport à la bibliothèque (`shared/link.ts`). Chaque copie garde `sourceId`, `sourceUpdatedAt` (date de
   l'original copié) et `sourceHash` (empreinte des paramètres copiés). `linkStatus` : `new` (pas d'original),
