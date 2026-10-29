@@ -1577,5 +1577,14 @@ test('vues : mode Objets, choisir un objet et le glisser dans l’image (poigné
   await page.mouse.click(empty.x, empty.y);
   await expect(page.locator('#view-tools .view-selected')).toBeHidden();
   await page.click('#view-tools [data-tool="camera"]');
+  // « Revenir au cadrage » n'apparaît que si la caméra a quitté le point de vue de la vue.
+  await expect(page.locator('#view-reframe')).toBeHidden();
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('KeyW');
+  await expect(page.locator('#view-reframe')).toBeVisible();
+  await page.locator('#view-tools').screenshot({ path: 'test-results/view-tools.png' });
+  await page.click('#view-reframe');
+  await expect(page.locator('#view-reframe')).toBeHidden();
   expect(errors).toEqual([]);
 });

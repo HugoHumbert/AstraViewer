@@ -291,6 +291,11 @@ button.icon { padding: 2px 8px; }
 }
 .view-tools[hidden] { display: none; }
 .view-tools button { background: transparent; border-color: transparent; }
+.view-modes { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--panel); }
+.view-modes-label { padding: 0 4px 0 6px; color: var(--muted); }
+/* N'apparaît que si la caméra a quitté le point de vue de la vue (celui des exports). */
+.view-tools .view-reframe { margin-left: 6px; border-color: var(--accent); color: var(--accent-2); }
+.view-tools .view-reframe[hidden] { display: none; }
 .view-tools button.active { background: var(--panel-2); color: var(--accent-2); box-shadow: 0 0 0 1px var(--line); }
 .view-selected { padding: 0 8px; color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-selected[hidden] { display: none; }

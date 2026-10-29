@@ -35,6 +35,7 @@ export class ViewEditor implements Editor {
   readonly stage: ViewStage;
   private frame: HTMLElement;
   private tools: HTMLElement;
+  private reframe!: HTMLButtonElement;
   private move: MoveTool;
   private params: ViewParams | null = null;
   /** Fiche modifiée à la souris (fin d'un déplacement d'objet) : à reporter dans l'état et les réglages. */
@@ -48,12 +49,20 @@ export class ViewEditor implements Editor {
       if (!this.stage.visible) return;
       this.stage.tick(dt);
       this.placeFrame();
+      this.reframe.hidden = this.atFraming();
     });
     this.frame = document.querySelector<HTMLElement>('.view-frame')!;
     this.move = new MoveTool(ctx.viewer, this.stage, (i, center, done) => this.moveElement(i, center, done), (i) => this.showSelection(i));
     this.tools = document.querySelector<HTMLElement>('#view-tools')!;
     for (const b of this.tools.querySelectorAll<HTMLButtonElement>('[data-tool]')) b.addEventListener('click', () => this.setTool(b.dataset.tool as 'camera' | 'objects'));
-    this.tools.querySelector('#view-reframe')!.addEventListener('click', () => ctx.viewer.resetFly());
+    this.reframe = this.tools.querySelector<HTMLButtonElement>('#view-reframe')!;
+    this.reframe.addEventListener('click', () => ctx.viewer.resetFly());
+  }
+
+  /** La caméra est au point de vue de la vue (origine, regard vers -z), celui des exports. */
+  private atFraming(): boolean {
+    const cam = this.ctx.viewer.camera;
+    return cam.position.lengthSq() < 1e-3 && cam.getWorldDirection(new THREE.Vector3()).z < -0.99999;
   }
 
   /** Caméra : la souris fait regarder ; Objets : elle choisit et déplace les objets de la vue. */

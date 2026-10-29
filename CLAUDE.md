@@ -285,8 +285,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   disque du trou noir, galaxie) ; avant, agrandir une planète ne changeait rien dans la vue. Les retouches non
   enregistrées dans l'onglet de l'objet ne passent pas dans la vue (c'est une copie) : « Ouvrir » depuis la vue,
   enregistrer, revenir. Rubrique « Général » des réglages masquée quand le type n'a pas de champ de premier niveau.
-- **Déplacement à la souris** (demande d'Hugo) : barre `#view-tools` en haut à droite de la vue, « Caméra » (la
-  souris regarde, par défaut) / « Objets » / « Cadrage » (`resetFly` : retour au point de vue, celui des exports).
+- **Déplacement à la souris** (demande d'Hugo) : barre `#view-tools` en haut à droite de la vue, « Déplacer : la
+  caméra (par défaut) / les objets », et « ↺ Revenir au cadrage » (`resetFly`), affiché **seulement** quand la caméra
+  a quitté le point de vue de la vue (`atFraming`) : les exports partent de la caméra telle qu'elle est. Avant,
+  « Caméra » et « Cadrage » côte à côte se confondaient (signalé par Hugo).
   Mode Objets (`src/render/view/MoveTool.ts`) : clic = choisir (`ViewStage.pick`, sphère de rayon `RADIUS`), glisser
   l'objet = le déplacer dans le plan face à la caméra, molette sur l'objet choisi = l'éloigner ou le rapprocher le
   long de la ligne caméra-objet, poignée `TransformControls` (axes du cadrage ; bleu = profondeur), Échap ou clic
