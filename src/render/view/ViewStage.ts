@@ -6,7 +6,7 @@ import type { BlackholeParams } from '../../../shared/blackhole.ts';
 import type { AsteroidsParams } from '../../../shared/asteroids.ts';
 import type { SkyboxParams } from '../../../shared/skybox.ts';
 import { PlanetObject } from '../planet/PlanetObject.ts';
-import { StarObject } from '../star/StarObject.ts';
+import { StarSystem } from '../star/StarSystem.ts';
 import { BlackholeObject } from '../blackhole/BlackholeObject.ts';
 import { AsteroidField } from '../asteroids/AsteroidField.ts';
 import type { Viewer } from '../viewer.ts';
@@ -15,7 +15,7 @@ import { lightDirection, placeOnScreen, VIEW_ASPECT } from './layout.ts';
 
 type Built =
   | { kind: 'planet'; element: ViewElement; object: PlanetObject; width: number }
-  | { kind: 'star'; element: ViewElement; object: StarObject }
+  | { kind: 'star'; element: ViewElement; object: StarSystem }
   | { kind: 'blackhole'; element: ViewElement; object: BlackholeObject }
   | { kind: 'asteroids'; element: ViewElement; object: AsteroidField };
 
@@ -75,6 +75,7 @@ export class ViewStage extends THREE.Group {
       this.viewer.sky.update(p.scene.skybox.params as unknown as SkyboxParams, q.skyPanorama);
       // En ciel direct, le trou noir n'utilise pas sa capture.
       if (!q.skyLive) for (const b of this.built) if (b.kind === 'blackhole') this.captureBlackholeSky(b.object);
+      for (const b of this.stars) b.object.refreshSky();
     }
     this.viewer.composition = { fov: p.camera.fov, aspect: VIEW_ASPECT };
   }
@@ -93,10 +94,12 @@ export class ViewStage extends THREE.Group {
           break;
         }
         case 'star': {
-          const object = new StarObject(this.viewer.renderer);
+          // L'étoile et ses compagnons, orbites figées : le cadrage de la vue ne bouge pas.
+          const object = new StarSystem(this.viewer, this.quality);
+          object.frozen = true;
           object.update(element.params as unknown as StarParams);
           this.built.push({ kind: 'star', element, object });
-          this.add(object);
+          this.add(object, object.overlay);
           break;
         }
         case 'blackhole': {
@@ -117,7 +120,7 @@ export class ViewStage extends THREE.Group {
         }
       }
     }
-    this.hasBlackhole = this.built.some((b) => b.kind === 'blackhole');
+    this.hasBlackhole = this.built.some((b) => b.kind === 'blackhole' || (b.kind === 'star' && b.object.hasBlackhole));
   }
 
   /** Place chaque objet pour qu'il tombe à sa position et à sa taille dans le cadre. */
@@ -178,7 +181,7 @@ export class ViewStage extends THREE.Group {
           b.object.tick(dt, star ? star.clone().sub(b.object.position).normalize() : dir);
           break;
         case 'star':
-          b.object.tick(dt);
+          b.object.tick(dt, v.camera);
           break;
         case 'blackhole':
           b.object.tick(dt, v.camera);
@@ -234,14 +237,8 @@ export class ViewStage extends THREE.Group {
   private disposeObjects() {
     for (const b of this.built) {
       this.remove(b.object);
-      if (b.kind === 'star') {
-        b.object.traverse((o) => {
-          if (o instanceof THREE.Mesh) {
-            o.geometry.dispose();
-            (o.material as THREE.Material).dispose();
-          }
-        });
-      } else b.object.dispose();
+      if (b.kind === 'star') this.remove(b.object.overlay);
+      b.object.dispose();
     }
     this.built = [];
   }

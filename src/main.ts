@@ -8,10 +8,14 @@ import { DISPLAY_PROFILES, QUALITY_LEVELS, exportProfile, gpuLabel, gpuNameRecog
 import { benchmarkGpu } from './render/benchmark.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { moonsSection } from './ui/moonsPanel.ts';
+import { companionsSection } from './ui/companionsPanel.ts';
 import { choose } from './ui/dialog.ts';
 import { LibraryFolderPanel } from './ui/libraryFolder.ts';
 import { applyTheme, savedTheme, SettingsMenu } from './ui/settings.ts';
 import { newMoon } from '../shared/moons.ts';
+import { newCompanion } from '../shared/companions.ts';
+import { starSpec, type StarParams } from '../shared/star.ts';
+import { blackholeSpec, type BlackholeParams } from '../shared/blackhole.ts';
 import { planetSpec, type PlanetParams } from '../shared/planet.ts';
 import { download, fileName } from './export/planet.ts';
 import type { Editor } from './editors/types.ts';
@@ -74,9 +78,10 @@ try {
 let backgroundParams = defaults(skyboxSpec) as unknown as SkyboxParams;
 const ctx = { viewer, quality: () => display, exports: () => viewer.exportProfile, exposure: () => light.exposure, background: () => backgroundParams };
 const planetEditor = new PlanetEditor(ctx);
+const starEditor = new StarEditor(ctx);
 const editors: Record<string, Editor> = {
   planet: planetEditor,
-  star: new StarEditor(ctx),
+  star: starEditor,
   blackhole: new BlackholeEditor(ctx),
   asteroids: new AsteroidsEditor(ctx),
   skybox: new SkyboxEditor(ctx),
@@ -102,15 +107,28 @@ let editor: Editor = editors.planet;
 const state = () => states[editor.type];
 
 /**
- * Édition d'une lune : l'onglet Planètes affiche la lune comme une planète ; la planète d'origine
- * (et sa caméra) attend ici, et reprend la lune modifiée au retour.
+ * Édition d'un astre « enfant » : une lune (affichée comme une planète dans l'onglet Planètes) ou un
+ * compagnon d'étoile (onglet Étoiles, ou Trous noirs pour un trou noir). L'objet parent (et sa caméra)
+ * attend ici, et reprend l'enfant modifié au retour. Un enfant ouvert dans un autre onglet que son
+ * parent y remplace l'objet affiché, qui attend dans `displaced` et revient au retour.
  */
-interface MoonEdit {
+type ChildKind = 'moon' | 'companion';
+interface ChildEdit {
+  kind: ChildKind;
+  parentType: string;
+  childType: string;
   index: number;
   parent: { id: string | null; name: string; params: Params; dirty: boolean; history: HistoryEntry[] };
+  displaced: State | null;
   camera: [number, number, number];
 }
-let moonEdit: MoonEdit | null = null;
+let childEdit: ChildEdit | null = null;
+/** Un enfant est ouvert dans l'onglet `type`. */
+const editingChild = (type = editor.type) => childEdit?.childType === type;
+const PARENT_OF: Record<ChildKind, string> = { moon: 'planet', companion: 'star' };
+/** Liste des enfants d'une fiche parente (lunes ou compagnons). */
+const childrenOf = (kind: ChildKind, params: Params) =>
+  (kind === 'moon' ? (params as unknown as PlanetParams).moons : (params as unknown as StarParams).companions) as { name: string; kind?: string; params: unknown }[];
 
 // ---------------------------------------------------------------- recalcul du rendu
 
@@ -150,10 +168,23 @@ let draftTimer: number | undefined;
 const panels: Record<string, ControlsPanel> = {};
 const moonSection = moonsSection(() => panels.planet, {
   create: (planet) => newMoon(planet, defaults(planetSpec) as unknown as PlanetParams, t('moon.defaultName', { n: planet.moons.length + 1 }), Math.floor(Math.random() * 100000)),
-  edit: (i) => openMoon(i),
+  edit: (i) => openChild('moon', i),
 });
+const companionSection = companionsSection(() => panels.star, {
+  create: (star, kind) => {
+    const n = star.companions.length + 1;
+    const seed = Math.floor(Math.random() * 100000);
+    return kind === 'star'
+      ? newCompanion(star, 'star', defaults(starSpec) as unknown as StarParams, t('companion.defaultStar', { n }), seed)
+      : newCompanion(star, 'blackhole', defaults(blackholeSpec) as unknown as BlackholeParams, t('companion.defaultBlackhole', { n }), seed);
+  },
+  edit: (i) => openChild('companion', i),
+});
+// Sections hors curseurs : lunes d'une planète, compagnons d'une étoile (absentes quand on édite un enfant).
+const sections: Record<string, typeof moonSection> = { planet: moonSection, star: companionSection };
 for (const e of Object.values(editors)) {
-  const extra = e.type === 'planet' ? (params: Params, change: (p: Params, k: ChangeKind, r?: boolean) => void) => (moonEdit ? null : moonSection(params, change)) : undefined;
+  const section = sections[e.type];
+  const extra = section ? (params: Params, change: (p: Params, k: ChangeKind, r?: boolean) => void) => (editingChild(e.type) ? null : section(params, change)) : undefined;
   panels[e.type] = new ControlsPanel(e.spec, (params, kind: ChangeKind) => {
     states[e.type].params = params;
     markDirty();
@@ -188,7 +219,7 @@ function setObject(id: string | null, name: string, params: Params, dirty: boole
 nameInput.addEventListener('input', () => {
   state().name = nameInput.value;
   markDirty();
-  if (moonEdit) renderMoonBanner();
+  if (childEdit) renderChildBanner();
 });
 
 for (const btn of document.querySelectorAll<HTMLButtonElement>('.tabs button')) {
@@ -221,95 +252,124 @@ async function busy<T>(text: string, fn: () => Promise<T>): Promise<T> {
 }
 
 function confirmDiscard(type = editor.type) {
-  const parentDirty = type === 'planet' && !!moonEdit?.parent.dirty;
+  // Enfant ouvert dans l'onglet de son parent : le parent, mis de côté, serait perdu lui aussi.
+  const parentDirty = editingChild(type) && childEdit!.parentType === type && childEdit!.parent.dirty;
   if ((states[type].dirty || parentDirty) && !confirm(t('confirm.discard'))) return false;
-  // On quitte l'objet affiché : l'édition de lune en cours est abandonnée.
-  if (type === 'planet' && moonEdit) {
-    moonEdit = null;
-    renderMoonBanner();
+  // On quitte l'objet affiché : l'édition de l'enfant en cours est abandonnée.
+  if (editingChild(type)) {
+    childEdit = null;
+    renderChildBanner();
   }
   return true;
 }
 
-// ---------------------------------------------------------------- lunes
+// ---------------------------------------------------------------- lunes et compagnons
 
-/** Ouvre une lune de la planète affichée dans l'éditeur ; propose d'abord d'enregistrer la planète. */
-async function openMoon(index: number) {
-  if (editor.type !== 'planet' || moonEdit) return;
+/** Ouvre une lune ou un compagnon de l'objet affiché dans l'éditeur ; propose d'abord d'enregistrer le parent. */
+async function openChild(kind: ChildKind, index: number) {
+  const parentType = PARENT_OF[kind];
+  if (editor.type !== parentType || childEdit) return;
   const s = state();
-  const moon = (s.params as unknown as PlanetParams).moons[index];
-  if (!moon) return;
+  const child = childrenOf(kind, s.params)[index];
+  if (!child) return;
   if (s.dirty || s.id === null) {
-    const choice = await choose(t('moon.saveFirst', { name: s.name }), [
-      { value: 'save', label: t('moon.saveAndEdit'), primary: true },
+    const choice = await choose(t(kind === 'moon' ? 'moon.saveFirst' : 'companion.saveFirst', { name: s.name }), [
+      { value: 'save', label: t(kind === 'moon' ? 'moon.saveAndEdit' : 'companion.saveAndEdit'), primary: true },
       { value: 'edit', label: t('moon.editWithoutSaving') },
       { value: 'cancel', label: t('moon.cancel') },
     ]);
     if (choice === null || choice === 'cancel') return;
     if (choice === 'save' && !(await save())) return;
   }
+  // Une lune est une planète ; un compagnon, une étoile ou un trou noir.
+  const childType = kind === 'moon' ? 'planet' : child.kind!;
   const cam = viewer.camera.position;
-  moonEdit = { index, parent: { id: s.id, name: s.name, params: structuredClone(s.params), dirty: s.dirty, history: s.history }, camera: [cam.x, cam.y, cam.z] };
-  s.history = [];
+  childEdit = {
+    kind,
+    parentType,
+    childType,
+    index,
+    parent: { id: s.id, name: s.name, params: structuredClone(s.params), dirty: s.dirty, history: s.history },
+    displaced: childType === parentType ? null : states[childType],
+    camera: [cam.x, cam.y, cam.z],
+  };
+  if (childType === parentType) {
+    s.history = [];
+    setObject(null, child.name, child.params as Params, false);
+  } else {
+    states[childType] = { id: null, name: child.name, params: child.params as Params, dirty: false, history: [] };
+    switchEditor(childType);
+  }
   renderHistory();
-  setObject(null, moon.name, moon.params as unknown as Params, false);
-  // La lune est affichée comme une planète : on la regarde de près.
-  viewer.camera.position.setLength(4.2);
+  // L'enfant est affiché seul : on le regarde de près.
+  viewer.camera.position.setLength({ planet: 4.2, star: 5.5, blackhole: 12 }[childType] ?? 5);
   viewer.controls.update();
-  renderMoonBanner();
+  renderChildBanner();
 }
 
-/** Revient à la planète, avec la lune telle qu'elle a été modifiée. */
-function closeMoon() {
-  if (!moonEdit) return;
-  const s = state();
-  const { parent, index, camera } = moonEdit;
-  const params = structuredClone(parent.params) as unknown as PlanetParams;
-  const moon = params.moons[index];
-  if (moon) {
-    moon.name = s.name.trim() || moon.name;
-    moon.params = structuredClone(s.params) as unknown as PlanetParams;
+/** Revient au parent, avec l'enfant tel qu'il a été modifié. */
+function closeChild() {
+  if (!childEdit) return;
+  const { kind, parentType, childType, parent, index, displaced, camera } = childEdit;
+  const child = states[childType];
+  const params = structuredClone(parent.params);
+  const item = childrenOf(kind, params)[index];
+  if (item) {
+    item.name = child.name.trim() || item.name;
+    item.params = structuredClone(child.params);
   }
-  const changed = s.dirty;
-  moonEdit = null;
-  s.history = parent.history;
-  setObject(parent.id, parent.name, params as unknown as Params, parent.dirty || changed);
+  const changed = child.dirty;
+  childEdit = null;
+  // L'objet que l'enfant avait remplacé dans son onglet y revient.
+  if (displaced) states[childType] = displaced;
+  if (editor.type !== parentType) switchEditor(parentType);
+  state().history = parent.history;
+  setObject(parent.id, parent.name, params, parent.dirty || changed);
   viewer.camera.position.set(...camera);
   viewer.controls.update();
   renderHistory();
-  renderMoonBanner();
+  renderChildBanner();
 }
 
-function renderMoonBanner() {
+function renderChildBanner() {
   const banner = $('#moon-banner');
-  banner.hidden = !(moonEdit && editor.type === 'planet');
-  if (banner.hidden || !moonEdit) return;
+  banner.hidden = !(childEdit && editingChild());
+  if (banner.hidden || !childEdit) return;
+  const name = state().name;
+  const parent = childEdit.parent.name;
   banner.replaceChildren(
-    Object.assign(document.createElement('span'), { textContent: t('moon.banner', { moon: state().name, planet: moonEdit.parent.name }) }),
+    Object.assign(document.createElement('span'), {
+      textContent: childEdit.kind === 'moon' ? t('moon.banner', { moon: name, planet: parent }) : t('companion.banner', { name, star: parent }),
+    }),
   );
-  const back = Object.assign(document.createElement('button'), { className: 'primary small', textContent: t('moon.back', { planet: moonEdit.parent.name }) });
-  back.addEventListener('click', closeMoon);
+  const back = Object.assign(document.createElement('button'), { className: 'primary small', textContent: t('moon.back', { planet: parent }) });
+  back.addEventListener('click', closeChild);
   banner.append(back);
 }
 
-// Clic sur une lune dans la vue : elle s'ouvre dans l'éditeur (un glissement fait tourner la caméra).
+// Clic sur une lune ou un compagnon dans la vue : il s'ouvre dans l'éditeur (un glissement fait tourner la caméra).
 {
   const canvas = viewer.renderer.domElement;
   let down: { x: number; y: number; time: number } | null = null;
-  const moonUnder = (e: PointerEvent) => (editor.type === 'planet' && !moonEdit ? planetEditor.moonAt(e.clientX, e.clientY) : -1);
+  const childUnder = (e: PointerEvent): { kind: ChildKind; index: number } | null => {
+    if (childEdit) return null;
+    const index =
+      editor.type === 'planet' ? planetEditor.moonAt(e.clientX, e.clientY) : editor.type === 'star' ? starEditor.companionAt(e.clientX, e.clientY) : -1;
+    return index >= 0 ? { kind: editor.type === 'planet' ? 'moon' : 'companion', index } : null;
+  };
   canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, time: performance.now() }));
   canvas.addEventListener('pointerup', (e) => {
     const click = down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && performance.now() - down.time < 400;
     down = null;
     if (!click) return;
-    const i = moonUnder(e);
-    if (i >= 0) openMoon(i);
+    const hit = childUnder(e);
+    if (hit) openChild(hit.kind, hit.index);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (e.buttons) return;
-    const over = moonUnder(e) >= 0;
-    canvas.style.cursor = over ? 'pointer' : '';
-    canvas.title = over ? t('moon.clickToEdit') : '';
+    const hit = childUnder(e);
+    canvas.style.cursor = hit ? 'pointer' : '';
+    canvas.title = hit ? t(hit.kind === 'moon' ? 'moon.clickToEdit' : 'companion.clickToEdit') : '';
   });
 }
 
@@ -334,7 +394,7 @@ function showEditorUi() {
   $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
   buildExportMenu();
   renderHistory();
-  renderMoonBanner();
+  renderChildBanner();
 }
 
 function switchEditor(type: string) {
@@ -349,7 +409,13 @@ function switchEditor(type: string) {
   setObject(s.id, s.name, s.params, s.dirty);
   refreshLibrary();
 }
-for (const b of modeButtons) b.addEventListener('click', () => switchEditor(b.dataset.type!));
+for (const b of modeButtons) {
+  b.addEventListener('click', () => {
+    // Compagnon ouvert dans un autre onglet que son étoile : en partir le rend à son étoile.
+    if (childEdit && childEdit.childType !== childEdit.parentType && b.dataset.type !== childEdit.childType) closeChild();
+    switchEditor(b.dataset.type!);
+  });
+}
 
 // ---------------------------------------------------------------- bibliothèque
 
@@ -417,7 +483,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 
 /** Enregistre l'objet affiché ; renvoie vrai si c'est fait. */
 async function save(): Promise<boolean> {
-  if (editor.type === 'planet' && moonEdit) closeMoon();
+  if (editingChild()) closeChild();
   const s = state();
   const type = editor.type;
   const name = s.name.trim() || t('library.untitled');
@@ -446,7 +512,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('beforeunload', (e) => {
-  if (Object.values(states).some((s) => s.dirty) || moonEdit?.parent.dirty) e.preventDefault();
+  if (Object.values(states).some((s) => s.dirty) || childEdit?.parent.dirty) e.preventDefault();
 });
 
 $('#new').addEventListener('click', () => {
@@ -675,7 +741,7 @@ async function runPrompt() {
             model,
             current: { name: s.name, params: s.params },
             history,
-            randomizeSeed: s.id === null && !s.dirty && !moonEdit,
+            randomizeSeed: s.id === null && !s.dirty && !childEdit,
             nameIsPlaceholder: s.name === ed.texts.newName,
           }),
     );
@@ -700,7 +766,7 @@ $('#edit').addEventListener('click', runPrompt);
 $('#randomize').addEventListener('click', () => {
   // Un objet tout juste tiré et pas retouché peut être remplacé sans confirmation.
   const rolled = !!state().rolled;
-  if (editor.type === 'planet' && moonEdit) {
+  if (editingChild()) {
     if (state().dirty && !rolled && !confirm(t('confirm.discard'))) return;
     setObject(null, state().name, randomize(editor.spec, Math.random), true);
     state().rolled = true;
@@ -1072,9 +1138,12 @@ Object.assign(window, {
     editors,
     get state() { return state(); },
     get planet() { return planetEditor.planet; },
-    get moonEdit() { return moonEdit; },
-    openMoon,
-    closeMoon,
+    get moonEdit() { return childEdit?.kind === 'moon' ? childEdit : null; },
+    get childEdit() { return childEdit; },
+    openMoon: (i: number) => openChild('moon', i),
+    closeMoon: closeChild,
+    openChild,
+    closeChild,
     setParams: (p: Params) => setObject(state().id, state().name, p, true),
     switchEditor,
     refreshCatalog,

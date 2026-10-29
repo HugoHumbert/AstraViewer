@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { starColor, type StarObject } from '../render/star/StarObject.ts';
+import type { StarSystem } from '../render/star/StarSystem.ts';
 
 /**
  * Groupe exportable d'une étoile : sphère émissive (photosphère figée) et arcs d'éruption émissifs.
@@ -63,4 +64,25 @@ export function buildStarExport(star: StarObject, name: string, width: number): 
       }
     },
   };
+}
+
+/**
+ * Système d'une étoile : l'étoile principale et ses étoiles compagnes (nœuds `compagnon_N`, à leur
+ * place du moment). Un trou noir compagnon ne s'exporte pas (lancer de rayons), comme dans les vues.
+ */
+export function buildSystemExport(system: StarSystem, name: string, width: number): { root: THREE.Group; dispose: () => void } {
+  const main = buildStarExport(system.main, name, width);
+  // L'étoile principale tourne elle aussi autour du centre de masse (origine du système).
+  for (const o of main.root.children) o.position.copy(system.main.position);
+  const parts = [main];
+  for (const { index, object } of system.starCompanions) {
+    const c = system.params.companions[index];
+    const built = buildStarExport(object, c.name, Math.max(512, width / 2));
+    built.root.name = `compagnon_${index + 1}`;
+    built.root.position.copy(object.position);
+    built.root.scale.copy(object.scale);
+    main.root.add(built.root);
+    parts.push(built);
+  }
+  return { root: main.root, dispose: () => parts.forEach((p) => p.dispose()) };
 }

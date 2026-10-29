@@ -525,6 +525,9 @@ details.moons .moon-card { border: 1px solid var(--line); border-radius: var(--r
 .moon-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .moon-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.moon-add { width: 100%; margin: 6px 0; }
+/* Compagnons d'une étoile : deux boutons d'ajout côte à côte (étoile, trou noir). */
+.companion-add { display: flex; gap: 6px; }
+.companion-add button.moon-add { flex: 1; min-width: 0; }
 #moon-banner { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px;
   background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: 6px 10px; max-width: calc(100% - 32px); }
 #moon-banner span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

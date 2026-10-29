@@ -1,5 +1,7 @@
-import type { ObjectSpec } from './spec.ts';
+import { sanitize, type ObjectSpec } from './spec.ts';
 import { random } from './moons.ts';
+import { blackholeSpec, type BlackholeParams } from './blackhole.ts';
+import { sanitizeCompanions, type Companion } from './companions.ts';
 
 export const starSpec: ObjectSpec = {
   type: 'star',
@@ -70,7 +72,21 @@ export interface StarParams {
   corona: { intensity: number; size: number; streamers: number; prominences: number };
   eruptions: { count: number; height: number; span: number; thickness: number; intensity: number; flash: number; color: string };
   flare: { glow: number; spikes: number; streak: number };
+  /** Compagnons (système double ou triple), étoiles ou trous noirs complets : donnée hors curseurs (`extra`). */
+  companions: Companion[];
 }
+
+// Les compagnons étoiles passent par cette même spécification (définie après elle).
+starSpec.extra = {
+  key: 'companions',
+  default: () => [],
+  sanitize: (v) =>
+    sanitizeCompanions(
+      v,
+      (params) => sanitize(starSpec, params) as unknown as StarParams,
+      (params) => sanitize(blackholeSpec, params) as unknown as BlackholeParams,
+    ),
+};
 
 /**
  * Couleur d'un corps noir (sRGB, 0..1), approximation de Tanner Helland

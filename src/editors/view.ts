@@ -7,7 +7,7 @@ import { api } from '../api.ts';
 import { planetTextureWidth, ViewStage } from '../render/view/ViewStage.ts';
 import { VIEW_ASPECT } from '../render/view/layout.ts';
 import { fileName, buildPlanetExport, toGlb } from '../export/planet.ts';
-import { buildStarExport } from '../export/star.ts';
+import { buildSystemExport } from '../export/star.ts';
 import { AsteroidField } from '../render/asteroids/AsteroidField.ts';
 import type { AsteroidsParams } from '../../shared/asteroids.ts';
 import { editorTexts, type Editor, type EditorContext, type ExportOption, type PromptRequest } from './types.ts';
@@ -216,7 +216,7 @@ export class ViewEditor implements Editor {
         disposers.push(built.dispose);
       }
       for (const b of this.stage.stars) {
-        const built = buildStarExport(b.object, b.element.name, 2048);
+        const built = buildSystemExport(b.object, b.element.name, 2048);
         built.root.position.copy(b.object.position);
         built.root.scale.copy(b.object.scale);
         root.add(built.root);

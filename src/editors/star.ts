@@ -1,8 +1,10 @@
+import * as THREE from 'three';
 import { starSpec, type StarParams } from '../../shared/star.ts';
 import type { Params } from '../../shared/spec.ts';
-import { StarObject } from '../render/star/StarObject.ts';
+import type { StarObject } from '../render/star/StarObject.ts';
+import { StarSystem } from '../render/star/StarSystem.ts';
 import { fileName, toGlb } from '../export/planet.ts';
-import { buildStarExport } from '../export/star.ts';
+import { buildSystemExport } from '../export/star.ts';
 import { editorTexts, type Editor, type EditorContext, type ExportOption } from './types.ts';
 import { t } from '../i18n/index.ts';
 
@@ -22,36 +24,86 @@ export class StarEditor implements Editor {
   readonly usesLightDirection = false;
   readonly usesBackground = true;
 
-  readonly star: StarObject;
+  /** L'étoile et ses compagnons. */
+  readonly system: StarSystem;
   private params: StarParams | null = null;
+  private active = false;
 
   constructor(private ctx: EditorContext) {
-    this.star = new StarObject(ctx.viewer.renderer);
-    this.star.visible = false;
-    ctx.viewer.scene.add(this.star);
-    ctx.viewer.onTick((dt) => this.star.visible && this.star.tick(dt));
+    this.system = new StarSystem(ctx.viewer, ctx.quality);
+    this.system.visible = false;
+    this.system.overlay.visible = false;
+    ctx.viewer.scene.add(this.system, this.system.overlay);
+    ctx.viewer.onTick((dt) => {
+      if (!this.active) return;
+      this.system.tick(dt, ctx.viewer.camera);
+      // Un trou noir compagnon redessine tout le fond (déformé) : la skybox directe est alors masquée.
+      ctx.viewer.sky.visible = !this.system.hasBlackhole;
+    });
+  }
+
+  /** L'étoile principale. */
+  get star(): StarObject {
+    return this.system.main;
   }
 
   activate() {
-    this.ctx.viewer.setCameraMode('orbit', { min: 1.25, max: 40 });
-    this.star.visible = true;
+    this.ctx.viewer.setCameraMode('orbit', { min: 1.25, max: 80 });
+    this.active = true;
+    this.system.visible = true;
+    this.system.overlay.visible = true;
     this.ctx.viewer.sky.update(this.ctx.background(), this.ctx.quality().skyPanorama);
+    this.system.refreshSky();
   }
 
   deactivate() {
-    this.star.visible = false;
+    this.active = false;
+    this.system.visible = false;
+    this.system.overlay.visible = false;
+    this.ctx.viewer.sky.visible = true;
+  }
+
+  backgroundChanged() {
+    this.system.refreshSky();
+  }
+
+  qualityChanged() {
+    this.system.setQuality(this.ctx.quality());
   }
 
   update(params: Params) {
     const first = !this.params;
+    const before = this.params?.companions.length ?? 0;
     this.params = params as unknown as StarParams;
-    this.star.update(this.params);
-    if (first) this.ctx.viewer.fitDistance(this.star.extent);
+    this.system.update(this.params);
+    if (first) this.ctx.viewer.fitDistance(this.system.extent);
+    else if (this.params.companions.length > before) this.frameSystem();
   }
 
-  /** GLB : sphère émissive ; couronne et effets de lentille en extras (voir buildStarExport). */
+  /** Compagnon sous un point de l'écran (coordonnées de la page), ou -1. */
+  companionAt(clientX: number, clientY: number): number {
+    if (!this.active || !this.params?.companions.length) return -1;
+    const rect = this.ctx.viewer.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.ctx.viewer.camera);
+    return this.system.pick(ray.ray);
+  }
+
+  /** Un compagnon vient d'apparaître : on recule la caméra, si besoin, pour que tout le système tienne dans l'image. */
+  private frameSystem() {
+    const { camera, controls } = this.ctx.viewer;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const need = Math.min(controls.maxDistance, (this.system.extent * 1.1) / (tanV * Math.min(1, camera.aspect)) + 0.5);
+    if (camera.position.length() < need) {
+      camera.position.setLength(need);
+      controls.update();
+    }
+  }
+
+  /** GLB : sphères émissives (étoile et étoiles compagnes) ; couronne et effets de lentille en extras. */
   private async exportGlb(name: string, width: number): Promise<Blob> {
-    const built = buildStarExport(this.star, name, width);
+    const built = buildSystemExport(this.system, name, width);
     try {
       return await toGlb(built.root);
     } finally {
@@ -61,11 +113,13 @@ export class StarEditor implements Editor {
 
   async export(id: string, name: string) {
     const base = fileName(name);
+    // Un trou noir compagnon lance des rayons : pas de suréchantillonnage (comme l'éditeur des trous noirs).
+    const samples = this.system.hasBlackhole ? 1 : undefined;
     switch (id) {
       case 'png-1080':
-        return { blob: await this.ctx.viewer.capture(1920, 1080), filename: `${base}.png` };
+        return { blob: await this.ctx.viewer.capture(1920, 1080, samples), filename: `${base}.png` };
       case 'png-4k':
-        return { blob: await this.ctx.viewer.capture(3840, 2160), filename: `${base}_4k.png` };
+        return { blob: await this.ctx.viewer.capture(3840, 2160, samples), filename: `${base}_4k.png` };
       case 'glb-4k':
         return { blob: await this.exportGlb(name, 4096), filename: `${base}.glb` };
     }

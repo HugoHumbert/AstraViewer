@@ -7,6 +7,7 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 (références : Star Citizen, Mass Effect).
 
 - Types d'objets : planètes, étoiles, trous noirs, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
+- Systèmes d'étoiles : une étoile peut avoir 1 ou 2 compagnons (étoiles ou trous noirs) en orbite, comme les lunes.
 - Lunes : les **lunes proches** font partie de la planète (demandé par Hugo pour donner l'échelle) : ajoutées une à une
   (5 au plus), chacune est une planète complète qu'on ouvre dans l'éditeur. Une lune lointaine peut aussi être une
   planète placée dans une **vue** (pas de type « lune »).
@@ -163,6 +164,20 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   paquets, plus chaud aux pieds ; géométrie refaite seulement si `eruptionKey` change. Flashs : pieds envoyés à la
   photosphère (`uFeet`, 24 au plus), rubans brillants qui palpitent, aussi dans la texture exportée. GLB : maillage
   émissif `eruptions`. Premiers essais trop fins (fil de fer d'un pixel) : juger sur une capture à distance normale.
+  **Systèmes doubles ou triples** (demande d'Hugo, « à la manière des lunes ») : `params.companions` (donnée `extra`,
+  hors curseurs et hors schéma de l'IA, gardée par les retouches par prompt), au plus 2 compagnons, étoiles ou trous
+  noirs complets (`shared/companions.ts`, logique pure testée). Étoile compagne : vrais rayons (au plus celui de la
+  principale) ; trou noir : `size` = rayon de son disque en rayons de l'étoile (son horizon réel serait invisible).
+  Orbites autour du **centre de masse** (masse d'une étoile ≈ (T/5800)² corrigée pour les géantes, trou noir
+  10^massLog10 : un trou noir stellaire domine, les étoiles tournent autour de lui), vitesse de Kepler sur la distance
+  (40 s à 4 rayons, réglable, 0 = immobile), plan incliné. Rendu `StarSystem` (`src/render/star/`) : étoile
+  principale + compagnons ; les trous noirs vont dans `overlay`, ajouté à la racine de la scène (leur sphère suit la
+  caméra : repère non transformé exigé), seul leur `frame` suit le système. Avec un trou noir, la skybox directe est
+  masquée (il redessine le fond) ; il ne déforme pas les étoiles du système. Dans les vues, orbites figées
+  (`frozen`, position de départ) ; GLB : nœuds `compagnon_N` (trous noirs non exportés). Édition : section
+  « Système » (`src/ui/companionsPanel.ts`) ; « Modifier » ou clic → `openChild('companion', i)`. **Édition d'un
+  enfant généralisée** (`childEdit` dans `main.ts`, lunes et compagnons) : un trou noir compagnon s'ouvre dans
+  l'onglet Trous noirs, dont l'objet affiché attend dans `displaced` ; changer d'onglet rend le compagnon à son étoile.
 - `src/render/blackhole/` : lancer de rayons courbés (Schwarzschild, Rs = 1, `WORLD_PER_RS` = 0,25 unité de scène).
   Une sphère qui suit la caméra redessine **tout** le fond : rayons intégrés dans une sphère englobante, déviation
   faible analytique au-delà. Pour qu'il n'y ait pas de couture sur la limite de la sphère, un rayon qui y entre reçoit

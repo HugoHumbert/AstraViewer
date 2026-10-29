@@ -1135,3 +1135,75 @@ test('paramètres : langue, qualité et thème dans un menu ; thème clair mémo
   await page.click('#theme button[data-theme="dark"]');
   expect(errors).toEqual([]);
 });
+
+test('système d’étoiles : compagnons étoile et trou noir, orbites, ouverture et retour, GLB', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="star"]');
+  // Un trou noir déjà affiché dans son onglet doit y revenir après l'édition du compagnon.
+  await page.click('.modes button[data-type="blackhole"]');
+  await page.fill('#name', 'Mon trou noir');
+  await page.click('.modes button[data-type="star"]');
+  await page.click('.tabs button[data-tab="manual"]');
+  const section = page.locator('details.companions');
+  await section.locator('summary').click();
+  await section.getByRole('button', { name: '+ Étoile' }).click();
+  await section.getByRole('button', { name: '+ Trou noir' }).click();
+  await expect(section.locator('.moon-card')).toHaveCount(2);
+  await expect(section.locator('summary')).toHaveText('Système (2/2 compagnons)');
+  await expect(section.getByRole('button', { name: '+ Étoile' })).toBeDisabled();
+  // Rayon (ou taille) + distance, position, inclinaison, vitesse.
+  await expect(section.locator('.moon-card').first().locator('input[type=range]')).toHaveCount(5);
+
+  // Les astres tournent : la position du compagnon change avec le temps.
+  const where = () => page.evaluate(() => window.astra.editors.star.system.starCompanions[0].object.position.toArray());
+  const p0 = await where();
+  await page.waitForTimeout(800);
+  const p1 = await where();
+  expect(Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])).toBeGreaterThan(0.01);
+  expect(await page.evaluate(() => window.astra.editors.star.system.hasBlackhole)).toBe(true);
+
+  // Compagnon étoile : il s'ouvre dans l'onglet Étoiles, sans section de compagnons.
+  await section.locator('.moon-card').first().getByRole('button', { name: 'Modifier' }).click();
+  const dialog = page.locator('dialog.choose');
+  await dialog.getByRole('button', { name: 'Modifier sans enregistrer' }).click();
+  await expect(page.locator('#moon-banner')).toBeVisible();
+  await expect(page.locator('#name')).toHaveValue('Compagnon 1');
+  await expect(page.locator('details.companions')).toHaveCount(0);
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.temperature = 3000;
+    window.astra.setParams(p);
+  });
+  await page.locator('#moon-banner button').click();
+  await expect(page.locator('#moon-banner')).toBeHidden();
+  expect(await page.evaluate(() => window.astra.state.params.companions[0].params.temperature)).toBe(3000);
+
+  // Compagnon trou noir : il s'ouvre dans l'onglet Trous noirs, puis revient à l'étoile.
+  await page.locator('details.companions .moon-card').nth(1).getByRole('button', { name: 'Modifier' }).click();
+  await dialog.getByRole('button', { name: 'Modifier sans enregistrer' }).click();
+  await expect(page.locator('.modes button[data-type="blackhole"]')).toHaveClass(/active/);
+  await expect(page.locator('#name')).toHaveValue('Trou noir 2');
+  await expect(page.locator('#moon-banner')).toBeVisible();
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.disk.temperature = 9000;
+    window.astra.setParams(p);
+  });
+  // Changer d'onglet rend le compagnon à son étoile.
+  await page.click('.modes button[data-type="planet"]');
+  await page.click('.modes button[data-type="star"]');
+  await expect(page.locator('#moon-banner')).toBeHidden();
+  const back = await page.evaluate(() => ({ t: window.astra.state.params.companions[1].params.disk.temperature, dirty: window.astra.state.dirty }));
+  expect(back).toEqual({ t: 9000, dirty: true });
+  await page.click('.modes button[data-type="blackhole"]');
+  await expect(page.locator('#name')).toHaveValue('Mon trou noir');
+  await page.click('.modes button[data-type="star"]');
+
+  // GLB : l'étoile compagne est exportée (le trou noir, non).
+  await page.click('#export-btn');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb-4k"]')]);
+  const bytes = await readFile((await dl.path())!);
+  expect(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')).toContain('"compagnon_1"');
+  expect(errors).toEqual([]);
+});
