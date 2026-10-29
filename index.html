@@ -28,7 +28,14 @@
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25Zm17.7-10.2a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg>
         </label>
         <span id="dirty" data-i18n-title="header.unsaved">●</span>
-        <button id="save" class="primary" data-i18n="header.save"></button>
+        <!-- Enregistrer, et à côté « Enregistrer une copie… » (partir d'un objet existant sans l'écraser). -->
+        <div class="menu save-group">
+          <button id="save" class="primary" data-i18n="header.save"></button>
+          <button id="save-more" class="primary" data-i18n-title="header.saveMore" data-i18n-aria="header.saveMore">▾</button>
+          <div class="menu-items" id="save-menu" hidden>
+            <button id="save-copy" data-i18n="header.saveCopy" data-i18n-title="header.saveCopyTitle"></button>
+          </div>
+        </div>
         <button id="import-btn" data-i18n="header.import" data-i18n-title="header.importTitle"></button>
         <input id="import-file" type="file" accept=".json,application/json" hidden />
         <div class="menu">

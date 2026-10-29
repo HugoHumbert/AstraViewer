@@ -25,6 +25,7 @@ Apps → AstraViewer.
 
 - Your creations are stored in `Documents\AstraViewer\library`. You can pick another folder at the bottom of the
   library column ("Creations folder" → "Change…"), and move your creations there or leave them where they are.
+- To start from an existing object without overwriting it: arrow next to "Save" → "Save a copy…" (Ctrl+Shift+S).
 - The library column has a search box (by name) and a "Select" mode to delete several objects at once
   (Shift+click selects a range).
 - The app only accepts connections from your own computer.

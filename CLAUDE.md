@@ -294,6 +294,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   <modèle> » : `POST /api/llm/pull`, progression en NDJSON, **seul `RECOMMENDED_MODEL` peut être installé**, réglable
   par `OLLAMA_RECOMMENDED`), serveur injoignable. Toujours : « Ouvrir les réglages » (curseurs et dé marchent sans IA).
   Le statut est revérifié quand la fenêtre reprend le focus.
+- **Enregistrer une copie** (demande d'Hugo : partir d'un objet existant, le retoucher, l'enregistrer sous un autre
+  nom) : flèche « ▾ » soudée au bouton Enregistrer (`#save-more`, menu `#save-menu`) ou Ctrl+Maj+S → `saveCopy`
+  (`main.ts`) : nom demandé par `askText` (`src/ui/dialog.ts` ; `window.prompt` n'existe pas dans Electron), « <nom>
+  (copie) » proposé, puis id remis à nul et `save()` : nouvel identifiant, la copie devient l'objet affiché, l'original
+  n'est jamais réécrit (test e2e). Retouches non enregistrées, lunes et compagnons partent dans la copie ; pendant
+  l'édition d'un enfant, c'est le parent qui est copié.
 - **Recherche et sélection multiple** dans la bibliothèque (demande d'Hugo) : champ « Rechercher… » (nom contenant
   tous les mots, accents ignorés, `filterByName` dans `src/ui/librarySearch.ts`, logique pure testée ; Échap vide) et
   bouton « Sélectionner » : cases à cocher, Maj+clic = plage (`toggleSelection`), « Tout » / « Aucun » sur les

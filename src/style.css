@@ -141,6 +141,11 @@ button.icon { padding: 2px 8px; }
 .menu-items[hidden] { display: none; }
 .menu-items button { background: none; border: none; text-align: left; }
 .menu-items button:hover { background: var(--line); }
+/* Enregistrer + flèche du menu (Enregistrer une copie…), soudés. */
+.save-group { display: flex; }
+.save-group #save { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.save-group #save-more { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid rgb(0 0 0 / 0.25); padding-left: 8px; padding-right: 8px; }
+.ask-input { width: 100%; box-sizing: border-box; margin-bottom: 12px; }
 
 /* ---------------------------------------------------------------- disposition */
 .layout {

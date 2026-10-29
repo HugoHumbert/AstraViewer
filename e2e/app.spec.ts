@@ -1398,3 +1398,49 @@ test('bibliothèque : recherche par nom et suppression de plusieurs objets d’u
   expect(deleted).toHaveLength(2);
   expect(errors).toEqual([]);
 });
+
+test('enregistrer une copie : nouvel objet sous un autre nom, l’original n’est pas touché', async ({ page }) => {
+  const errors = collectErrors(page);
+  // Bibliothèque simulée (jamais celle de l'utilisateur).
+  const original = { id: 'terre-ab12', type: 'planet', name: 'Terre', version: 5, params: { ocean: { level: 0.2 } }, createdAt: 'a', updatedAt: 'b' };
+  const puts: { id: string; name: string; params: any }[] = [];
+  await page.route(/\/api\/library\/planet(\/[^/]+)?$/, (route) => {
+    const req = route.request();
+    const id = req.url().match(/\/api\/library\/planet\/([^/?]+)/)?.[1];
+    if (req.method() === 'PUT' && id) {
+      const body = req.postDataJSON();
+      puts.push({ id, name: body.name, params: body.params });
+      return route.fulfill({ json: { ...original, id, name: body.name, params: body.params } });
+    }
+    if (id) return route.fulfill({ json: original });
+    return route.fulfill({ json: [{ id: original.id, type: 'planet', name: 'Terre', updatedAt: 'b', thumb: null }, ...puts.map((p) => ({ id: p.id, type: 'planet', name: p.name, updatedAt: 'c', thumb: null }))] });
+  });
+  await open(page);
+  await page.locator('#library-list li', { hasText: 'Terre' }).click();
+  await expect(page.locator('#name')).toHaveValue('Terre');
+  // Retouche, puis « Enregistrer une copie… ».
+  await page.evaluate(() => {
+    const p = structuredClone(window.astra.state.params);
+    p.ocean.level = 0.7;
+    window.astra.setParams(p);
+  });
+  await page.click('#save-more');
+  await page.click('#save-copy');
+  const dialog = page.locator('dialog.choose');
+  await expect(dialog.locator('input')).toHaveValue('Terre (copie)');
+  await dialog.locator('input').fill('Terre océanique');
+  await dialog.getByRole('button', { name: 'Enregistrer la copie' }).click();
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0].id).not.toBe(original.id);
+  expect(puts[0].name).toBe('Terre océanique');
+  expect(puts[0].params.ocean.level).toBe(0.7);
+  await expect(page.locator('#name')).toHaveValue('Terre océanique');
+  expect(await page.evaluate(() => window.astra.state.id)).toBe(puts[0].id);
+  // Annuler la boîte (Ctrl+Maj+S) : rien n'est enregistré.
+  await page.keyboard.press('Control+Shift+S');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await page.waitForTimeout(300);
+  expect(puts).toHaveLength(1);
+  expect(errors).toEqual([]);
+});

@@ -9,7 +9,7 @@ import { benchmarkGpu } from './render/benchmark.ts';
 import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
 import { moonsSection } from './ui/moonsPanel.ts';
 import { companionsSection } from './ui/companionsPanel.ts';
-import { choose } from './ui/dialog.ts';
+import { askText, choose } from './ui/dialog.ts';
 import { LibraryFolderPanel } from './ui/libraryFolder.ts';
 import { applyTheme, savedTheme, SettingsMenu } from './ui/settings.ts';
 import { newMoon } from '../shared/moons.ts';
@@ -613,11 +613,40 @@ async function save(): Promise<boolean> {
   }
 }
 
+/**
+ * Enregistre une copie de l'objet affiché sous un autre nom : la copie (nouvel identifiant) devient
+ * l'objet affiché, l'original reste tel qu'il est dans la bibliothèque. Les retouches non
+ * enregistrées vont dans la copie. Pendant l'édition d'une lune ou d'un compagnon, c'est le parent
+ * qui est copié (avec elle).
+ */
+async function saveCopy(): Promise<boolean> {
+  if (editingChild()) closeChild();
+  const s = state();
+  const base = s.name.trim() || t('library.untitled');
+  const name = await askText(t('library.copyPrompt'), t('library.copyName', { name: base }), { ok: t('library.copySave'), cancel: t('moon.cancel') });
+  if (name === null) return false;
+  s.id = null;
+  s.name = name;
+  nameInput.value = name;
+  return save();
+}
+
 $('#save').addEventListener('click', save);
+const saveMenu = $('#save-menu');
+$('#save-more').addEventListener('click', (e) => {
+  e.stopPropagation();
+  saveMenu.hidden = !saveMenu.hidden;
+});
+document.addEventListener('click', () => (saveMenu.hidden = true));
+$('#save-copy').addEventListener('click', () => {
+  saveMenu.hidden = true;
+  saveCopy();
+});
 window.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    save();
+    if (e.shiftKey) saveCopy();
+    else save();
   }
 });
 window.addEventListener('beforeunload', (e) => {
