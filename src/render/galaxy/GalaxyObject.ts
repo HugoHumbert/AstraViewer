@@ -265,11 +265,6 @@ export class GalaxyObject extends THREE.Group {
     this.stars.visible = count > 0;
   }
 
-  /** Rayon englobant pour cadrer la caméra. */
-  get extent(): number {
-    return 1.1;
-  }
-
   tick(dt: number) {
     if (!this.params) return;
     this.time += dt;

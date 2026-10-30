@@ -51,7 +51,9 @@ export class GalaxyEditor implements Editor {
     const first = !this.params;
     this.params = params as unknown as GalaxyParams;
     this.galaxy.update(this.params);
-    if (first) this.ctx.viewer.fitDistance(this.galaxy.extent * 1.1);
+    // Au premier affichage, le disque (rayon 1) occupe presque toute la hauteur : plus loin, les bords
+    // pâles faisaient paraître la galaxie petite.
+    if (first) this.ctx.viewer.frameDistance(1, 0.9);
   }
 
   async export(id: string, name: string) {

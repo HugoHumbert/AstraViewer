@@ -245,7 +245,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   poussière rougit ce qu'elle traverse. Étoiles en points (`sampleGalaxyStars`, pur et testé) tirées d'après la carte
   relue en 256² (elles tombent sur les bras), assombries dans la poussière. Qualité : `galaxyMap`, `galaxySteps`
   (48 / 80 / 128) ; ≈ 7 ms par image en 1400×850 sur RTX 5080. Spirales : bras logarithmiques attachés au bout de la
-  barre. Exports PNG seulement (volume non exportable en GLB). Dans les vues : élément `galaxy`, taille = diamètre.
+  barre. Exports PNG seulement (volume non exportable en GLB). Cadrage de départ : disque (rayon 1) sur 90 % de la hauteur (`Viewer.frameDistance`) ; plus loin, ses bords pâles la faisaient paraître petite (avis d'Hugo). Dans les vues : élément `galaxy`, taille = diamètre.
   Pour juger une carte : `renderMap(n, true, couche)` à plat.
 - `src/render/asteroids/` : **décor dans lequel on se place** (demande d'Hugo : « pas un objet vu de l'extérieur »).
   Caméra en vol libre (`setCameraMode('fly')` : glisser pour regarder, ZQSD/WASD par `e.code`, A/E, Maj, molette).

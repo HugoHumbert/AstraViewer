@@ -319,6 +319,13 @@ export class Viewer {
     if (offset.length() < min) this.camera.position.copy(this.controls.target).add(offset.setLength(min));
   }
 
+  /** Place la caméra pour qu'une sphère de rayon `extent` remplisse `fill` de la hauteur de l'image. */
+  frameDistance(extent: number, fill: number) {
+    const d = extent / Math.sin(Math.atan(fill * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))));
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.camera.position.copy(this.controls.target).add(offset.setLength(d));
+  }
+
   /** Applique le cadrage imposé pour une image au format `aspect`. */
   private applyComposition(aspect: number) {
     if (!this.composition) return;
