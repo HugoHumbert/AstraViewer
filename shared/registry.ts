@@ -5,6 +5,7 @@ import { starSpec } from './star.ts';
 import { blackholeSpec } from './blackhole.ts';
 import { asteroidsSpec } from './asteroids.ts';
 import { galaxySpec } from './galaxy.ts';
+import { stationSpec } from './station.ts';
 import { makeViewSpec } from './view.ts';
 
 export const specs: Record<string, ObjectSpec> = {
@@ -13,6 +14,7 @@ export const specs: Record<string, ObjectSpec> = {
   blackhole: blackholeSpec,
   galaxy: galaxySpec,
   asteroids: asteroidsSpec,
+  station: stationSpec,
   skybox: skyboxSpec,
 };
 // La vue contient des objets des autres types : sa validation s'appuie sur leurs spécifications.

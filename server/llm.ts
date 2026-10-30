@@ -72,6 +72,15 @@ HINTS.asteroids = `Art direction hints:
 - Mining or debris cluster: shape cluster, metal 0.3-0.6, clumping high.
 - Keep sizeMax well below spacing and sizeMin well below sizeMax.`;
 
+HINTS.station = `Art direction hints:
+- A space station in orbit, seen from outside. Realistic stations (ISS, Mir, Tiangong): shape modular, fantasy 0-0.15, white/light grey hull, gold foil accents (#c49a45), big solar arrays (solar 0.7-1), radiators 0.5+, glow 0, few windows (0.1-0.3).
+- 2001 / von Braun wheel: shape wheel, rings 1-2, arms 3-6, fantasy 0.1-0.3, spin 0.3-0.6, windows 0.5-0.8.
+- Huge space colony (O'Neill, Interstellar's Cooper Station): shape cylinder, sizeM 8000-30000, rings 1-2, arms 3, windows 0.6+.
+- Sci-fi hub, Mass Effect or Star Citizen feel: shape spire or sphere, fantasy 0.5-0.9, darker or colored hull, strong accent color, glow 0.3-0.7 with a cyan, orange or purple glowColor, hangar true, docks 4-8.
+- Military or sinister station: dark grey hull (#3c4047), red glow, few windows, fantasy 0.6+.
+- Old, abandoned or derelict station: wear 0.8-1, windows 0-0.05, glow 0, beacons false, spin 0.
+- complexity 0.2-0.4 for a clean, simple look, 0.6-0.9 for a dense, detailed one.`;
+
 function systemPrompt(spec: ObjectSpec): string {
   return `You are the art director of AstraViewer, a tool that creates realistic yet artistic space scenery, in the visual style of Mass Effect and Star Citizen.
 You translate a description into the parameters of a procedural generator of type "${spec.type}" (${spec.label}).

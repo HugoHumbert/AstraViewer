@@ -6,7 +6,7 @@ Hugo prépare un court métrage ou un jeu vidéo sur le Surfer d'argent. AstraVi
 spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réaliste et artistique
 (références : Star Citizen, Mass Effect).
 
-- Types d'objets : planètes, étoiles, trous noirs, galaxies, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
+- Types d'objets : planètes, étoiles, trous noirs, galaxies, astéroïdes, skyboxes, stations spatiales (première ébauche) ; vaisseaux tout à la fin.
 - Systèmes d'étoiles : une étoile peut avoir 1 ou 2 compagnons (étoiles ou trous noirs) en orbite, comme les lunes.
 - Lunes : les **lunes proches** font partie de la planète (demandé par Hugo pour donner l'échelle) : ajoutées une à une
   (5 au plus), chacune est une planète complète qu'on ouvre dans l'éditeur. Une lune lointaine peut aussi être une
@@ -245,6 +245,20 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (48 / 80 / 128) ; ≈ 7 ms par image en 1400×850 sur RTX 5080. Spirales : bras logarithmiques attachés au bout de la
   barre. Exports PNG seulement (volume non exportable en GLB). Dans les vues : élément `galaxy`, taille = diamètre.
   Pour juger une carte : `renderMap(n, true, couche)` à plat.
+- `src/render/station/` + `shared/station.ts` : **stations spatiales** (demande d'Hugo, « première ébauche », du
+  réaliste au fantaisiste). Formes `wheel` (roue sur moyeu), `modular` (poutre et modules façon ISS), `cylinder`
+  (O'Neill : bandes de verre, miroirs, 1 ou 2 cylindres contrarotatifs), `spire` (aiguille, soucoupe et ponts),
+  `sphere` (noyau, anneaux, bras). Réglages : taille réelle (`sizeM`, pour l'échelle et le GLB), complexité (petits
+  détails, modules), fantaisie (ailerons, aiguilles, anneaux croisés), structure (anneaux, bras, allongement),
+  modules (panneaux solaires, radiateurs, ports, antennes, parabole, réservoirs, hangar), coque, lumières, rotation.
+  `stationLayout` (pur, testé) : arbre de formes simples (`StationNode` : boîte, cylindre éventuellement partiel,
+  tore dans le plan xz, sphère ; `dir` oriente l'axe y local ; `spin` = sous-arbre tournant ; `beacon` = feu),
+  déterministe selon la graine. `StationObject` : pièces fusionnées par matériau et par partie tournante, ramenées
+  dans un rayon de 1 ; motif de plaques, usure, hublots et cellules solaires **calculé dans le shader** dans le
+  repère de la station (`patterned`, triplanaire, effacé quand les plaques deviennent plus petites qu'un pixel),
+  pas de texture. Éclairage : soleil (ombres portées sur la station elle-même) + `HemisphereLight` d'appoint (le
+  métal sans carte d'environnement serait noir). GLB à taille réelle (1 unité = 1 m), matériaux simples. Pas encore
+  dans les vues.
 - `src/render/asteroids/` : **décor dans lequel on se place** (demande d'Hugo : « pas un objet vu de l'extérieur »).
   Caméra en vol libre (`setCameraMode('fly')` : glisser pour regarder, ZQSD/WASD par `e.code`, A/E, Maj, molette).
   Les rochers remplissent un bloc qui **se répète autour de la caméra dans le shader** (`wrapPoint`, uniformes
@@ -554,4 +568,4 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
 4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; ~~application de bureau~~ (installeur Windows, publié par GitHub Actions) ; script d'import
    Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)
-6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)
+6. ~~Stations spatiales~~ (première ébauche, 2026-10-30) · **En tout dernier** : vaisseaux

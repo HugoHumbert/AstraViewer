@@ -1,6 +1,6 @@
 # AstraViewer
 
-Generator of space scenery (planets, stars, black holes, galaxies, asteroid fields, skyboxes) and composed views, driven by
+Generator of space scenery (planets, stars, black holes, galaxies, asteroid fields, space stations, skyboxes) and composed views, driven by
 prompts or manual settings, with image and 3D model exports.
 
 Describe what you want ("a violet gas giant with turbulent bands and thin icy rings"): an AI picks the parameters,
@@ -81,6 +81,9 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
 - **Galaxies**: spiral, barred, elliptical or irregular, seen from outside: arms, bulge, dust lanes, star-forming
   regions, individual stars.
 - **Asteroid fields**: a scene you fly through (drag to look, WASD/ZQSD to move).
+- **Space stations** (first draft): wheel, modular (ISS-like), O'Neill cylinder, spire or sphere; size,
+  complexity, from realistic to fantastical, modules (solar panels, radiators, docking ports, antennas, dish,
+  tanks, hangar), lit windows, glowing strips, navigation lights, rotating habitats.
 - **Skyboxes**: Milky Way, nebulae, galaxies, stars.
 - **Views**: compose a shot by prompt ("the skybox Toto, and on the right the planet Tata filling much of the
   screen"); type `@` to insert the name of a saved object. Then fine-tune: switch to "Objects" mode (top right of
@@ -102,6 +105,8 @@ The quality adapts to your graphics card (selector in the header), from a small 
 | Galaxy | PNG 1080p / 4K | the view (volumetric, cannot be exported in 3D) |
 | Asteroids | PNG 1080p / 4K | the view |
 | Asteroids | GLB | one block of the field (to tile), instanced rocks (EXT_mesh_gpu_instancing, Blender 3.6+) |
+| Station | PNG 1080p / 4K | the view |
+| Station | GLB | the station at real size (1 unit = 1 metre), plain materials (the plating pattern is not exported) |
 | View | PNG 1080p / 4K | the framed image (16:9), planet textures in high resolution |
 | View | GLB | the scene: planets, stars, asteroids, camera and light (export the background as HDR) |
 | Skybox | HDR 8K (.hdr) | equirectangular HDR panorama: Blender World background, Unreal HDRI Backdrop |

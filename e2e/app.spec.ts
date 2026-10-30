@@ -1249,6 +1249,37 @@ test('galaxies : chaque forme s’affiche sans erreur, export PNG, galaxie dans 
   expect(errors).toEqual([]);
 });
 
+test('stations spatiales : chaque forme s’affiche sans erreur, exports PNG et GLB à taille réelle', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  await page.click('.modes button[data-type="station"]');
+  await page.waitForTimeout(800);
+  await expect(page.locator('#name')).toHaveValue('Nouvelle station');
+  const looks: number[] = [];
+  for (const shape of ['wheel', 'modular', 'cylinder', 'spire', 'sphere']) {
+    await page.evaluate((shape) => {
+      const p = structuredClone(window.astra.state.params);
+      p.shape = shape;
+      window.astra.setParams(p);
+    }, shape);
+    await page.waitForTimeout(400);
+    const s = await viewStats(page);
+    expect(s.std).toBeGreaterThan(3);
+    looks.push(s.mean);
+  }
+  expect(Math.max(...looks) - Math.min(...looks)).toBeGreaterThan(0.3);
+  await page.click('#export-btn');
+  const [png] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="png-1080"]')]);
+  expect(png.suggestedFilename()).toMatch(/\.png$/);
+  await page.click('#export-btn');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb"]')]);
+  const bytes = await readFile((await dl.path())!);
+  const json = bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8');
+  expect(json).toContain('"habitat"');
+  expect(json).toContain('"sizeM":450');
+  expect(errors).toEqual([]);
+});
+
 test('éruptions : aucune valeur aberrante avec l’anticrénelage (plus de flashs)', async ({ page }) => {
   await open(page);
   await page.click('.modes button[data-type="star"]');
