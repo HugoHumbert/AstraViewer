@@ -247,7 +247,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   `uWrap*`) : champ répété en x/y/z, ceinture en x/z (couche d'épaisseur donnée), amas fini. Réglage principal :
   l'**espacement** (distance moyenne entre voisins) ; la qualité réduit la profondeur visible, jamais la densité
   (`blockOf`). Le regroupement est une somme de sinusoïdes périodiques (pas de couture). Brume (`FogExp2`) et
-  rétrécissement près du bord du bloc cachent la répétition. 12 formes (`VARIANTS`) en 3 niveaux de détail,
+  rétrécissement près du bord du bloc cachent la répétition. 12 formes (`VARIANTS`) en 3 niveaux de détail ; nature de
+  chaque forme par `variantKinds` (ordre mélangé selon la graine : glace depuis le début, métal depuis la fin, l'une ne
+  prend jamais les rochers de l'autre ; avant, augmenter la glace changeait les rochers métalliques, signalé par Hugo),
   instanciées, en cache. Relief fin au rendu (`patchRockMaterial`). Ombres portées coupées (inutiles à cette
   échelle). Export GLB = un bloc, tous ses rochers (`EXT_mesh_gpu_instancing`), taille de tuile dans les extras.
 - **Vues** (`shared/view.ts`, `server/compose.ts`, `src/editors/view.ts`, `src/render/view/`) : une fiche = caméra

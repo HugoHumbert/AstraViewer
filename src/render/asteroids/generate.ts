@@ -27,15 +27,36 @@ export interface Placement {
 
 const hex = (h: string) => new THREE.Color().setStyle(h, THREE.SRGBColorSpace);
 
+/**
+ * Nature de chaque forme (roche, glace, métal). Le nombre de formes de glace et de métal suit les
+ * proportions ; lesquelles dépend de la graine. La glace prend les formes depuis le début d'un ordre
+ * mélangé, le métal depuis la fin : changer l'une ne touche pas l'autre (avant, glace puis métal se
+ * suivaient dans l'ordre des formes, et augmenter la glace changeait les rochers métalliques en glace).
+ */
+export function variantKinds(seed: number, ice: number, metal: number): RockKind[] {
+  const count = (from: number, to: number) => Array.from({ length: VARIANTS }, (_, i) => (i + 0.5) / VARIANTS).filter((u) => u >= from && u < to).length;
+  const nIce = count(0, ice);
+  const nMetal = count(ice, ice + metal);
+  const order = Array.from({ length: VARIANTS }, (_, i) => i);
+  const rand = rng(seed + 23);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const kinds: RockKind[] = Array(VARIANTS).fill('rock');
+  order.slice(0, nIce).forEach((v) => (kinds[v] = 'ice'));
+  order.slice(VARIANTS - nMetal).forEach((v) => (kinds[v] = 'metal'));
+  return kinds;
+}
+
 /** Tire les formes : nature (roche, glace, métal) selon les proportions, et couleurs. */
 export function makeVariants(p: AsteroidsParams): Variant[] {
   const rand = rng(p.seed + 11);
   const m = p.material;
+  const kinds = variantKinds(p.seed, m.ice, m.metal);
   const out: Variant[] = [];
   for (let i = 0; i < VARIANTS; i++) {
-    // Répartition déterministe : la part de glace et de métal se lit directement dans le nombre de formes.
-    const u = (i + 0.5) / VARIANTS;
-    const kind: RockKind = u < m.ice ? 'ice' : u < m.ice + m.metal ? 'metal' : 'rock';
+    const kind = kinds[i];
     const base = kind === 'ice' ? hex(m.iceColor) : kind === 'metal' ? hex(m.metalColor) : hex(m.rock1);
     const dark = kind === 'rock' ? hex(m.rock2) : base.clone().multiplyScalar(kind === 'ice' ? 0.75 : 0.55);
     // Variété : décalage de teinte et de luminosité par forme.

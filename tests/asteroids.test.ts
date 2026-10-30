@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaults } from '../shared/spec.ts';
 import { asteroidsSpec, type AsteroidsParams } from '../shared/asteroids.ts';
-import { blockOf, makeVariants, placeRocks, rockGeometry, rockSize, VARIANTS } from '../src/render/asteroids/generate.ts';
+import { blockOf, makeVariants, placeRocks, rockGeometry, rockSize, variantKinds, VARIANTS } from '../src/render/asteroids/generate.ts';
 
 const base = (patch: Partial<AsteroidsParams> = {}) => ({ ...(defaults(asteroidsSpec) as unknown as AsteroidsParams), ...patch });
 
@@ -92,6 +92,19 @@ describe('astéroïdes', () => {
     const kinds = makeVariants(base({ material: { ...base().material, ice: 0.5, metal: 0.25 } })).map((v) => v.kind);
     expect(kinds.filter((k) => k === 'ice')).toHaveLength(VARIANTS * 0.5);
     expect(kinds.filter((k) => k === 'metal')).toHaveLength(VARIANTS * 0.25);
+  });
+
+  it('glace et métal ne touchent pas les mêmes rochers, et dépendent de la graine', () => {
+    const set = (kinds: string[], k: string) => kinds.flatMap((x, i) => (x === k ? [i] : []));
+    const a = variantKinds(7, 0.25, 0.25);
+    // Plus de glace : le métal reste sur les mêmes formes (et inversement).
+    expect(set(variantKinds(7, 0.5, 0.25), 'metal')).toEqual(set(a, 'metal'));
+    expect(set(variantKinds(7, 0.25, 0.5), 'ice')).toEqual(set(a, 'ice'));
+    // Plus de glace : les formes de glace d'avant le restent.
+    expect(set(variantKinds(7, 0.5, 0.25), 'ice')).toEqual(expect.arrayContaining(set(a, 'ice')));
+    // Autre graine : d'autres formes.
+    const others = [1, 2, 3, 4, 5].map((s) => set(variantKinds(s, 0.25, 0.25), 'ice').join());
+    expect(new Set(others).size).toBeGreaterThan(1);
   });
 
   it('une forme de rocher est de rayon maximal 1, avec normales et couleurs valides', () => {
