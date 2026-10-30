@@ -141,6 +141,8 @@ export function rockGeometry(p: AsteroidsParams, v: Variant, detail: number): TH
         h += (bowl + rim) * c.depth * r.craters;
       }
     }
+    // Très irrégulier : le rayon ne doit jamais s'effondrer sur le centre (surface retournée).
+    h = Math.max(h, 0.2);
     heights[i] = h;
     d.multiplyScalar(h).multiply(stretch);
     pos.setXYZ(i, d.x, d.y, d.z);

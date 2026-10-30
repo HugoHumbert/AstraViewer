@@ -55,9 +55,9 @@ export const asteroidsSpec: ObjectSpec = {
       key: 'rocks', label: 'Rochers',
       fields: [
         { type: 'number', key: 'sizeMin', label: 'Taille minimale', min: 0.02, max: 5, step: 0.01, default: 0.1, doc: 'Smallest rock radius (scene units)' },
-        { type: 'number', key: 'sizeMax', label: 'Taille maximale', min: 0.2, max: 40, step: 0.1, default: 3, doc: 'Largest rock radius (scene units); keep it below the spacing' },
+        { type: 'number', key: 'sizeMax', label: 'Taille maximale', min: 0.2, max: 25, step: 0.1, default: 3, doc: 'Largest rock radius (scene units); keep it below the spacing' },
         { type: 'number', key: 'smallRatio', label: 'Proportion de petits', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How strongly small rocks dominate (natural fields: 0.5-0.8)' },
-        { type: 'number', key: 'irregularity', label: 'Irrégularité', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Lumpy, potato-like shapes; 0 = nearly spherical' },
+        { type: 'number', key: 'irregularity', label: 'Irrégularité', min: 0, max: 1.5, step: 0.01, default: 0.6, doc: 'Lumpy, potato-like shapes; 0 = nearly spherical, 1 = very lumpy, 1.5 = jagged, broken-looking' },
         { type: 'number', key: 'elongation', label: 'Allongement', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'How elongated the rocks are' },
         { type: 'number', key: 'craters', label: 'Cratères', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Impact craters on the rocks' },
       ],
