@@ -261,7 +261,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   du rocher à peine touché à l'entièrement recouvert), par plaques (`coverMask` : seuil au quantile d'un bruit, givre
   dans les creux, métal sur les reliefs) ; attribut de sommet `cover` lu à l'affichage pour la rugosité et la
   métallicité (`patchCoatFragment`), moyenne dans le matériau exporté,
-  instanciées, en cache. Relief fin au rendu (`patchRockMaterial`). Ombres portées coupées (inutiles à cette
+  instanciées, en cache. Relief fin au rendu (`patchRockMaterial`) : chaque octave du bruit apporte autant de pente que
+  la précédente, on ne garde donc que celles d'au moins 6 pixels (`rockFbm`/`rockRidged`, `lod` selon la taille du pixel
+  sur le rocher) et la rugosité monte là où la normale varie trop vite (anticrénelage du reflet) : avant, le métal
+  scintillait en points blancs isolés. Ombres portées coupées (inutiles à cette
   échelle). Export GLB = un bloc, tous ses rochers (`EXT_mesh_gpu_instancing`), taille de tuile dans les extras.
 - **Vues** (`shared/view.ts`, `server/compose.ts`, `src/editors/view.ts`, `src/render/view/`) : une fiche = caméra
   (fov), lumière (azimut/hauteur), et `scene` = skybox + éléments (type, paramètres **copiés**, x, y dans [-1, 1],
