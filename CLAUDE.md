@@ -166,6 +166,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
   Avant, l'atmosphère se dessinait toujours par-dessus.
+  **Atmosphère et anneaux** (signalé par Hugo) : l'atmosphère reçoit l'ombre des anneaux et atténue la part d'elle-même
+  située derrière un anneau (`ringTransmit` dans `RING_GLSL`, `ringShadow.ts`, partagé avec la surface) ; les anneaux
+  sont dessinés **avant** elle (ordre 2, atmosphère 3) : un anneau derrière la planète reste sous le halo. Avant,
+  l'ombre des anneaux disparaissait sous une atmosphère dense et l'anneau du fond coupait le halo.
 - `src/render/sky/` : ciel (densité d'étoiles par défaut 0,3 : 0,15 paraissait vide à Hugo ; voie lactée
   0,55 par défaut, 0,8 était trop visible pour lui ; halo des étoiles
   brillantes : profil d'éblouissement dont rayon et intensité croissent avec `stars.glow`, éteint avant une cellule

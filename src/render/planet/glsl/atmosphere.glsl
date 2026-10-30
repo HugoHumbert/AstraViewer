@@ -1,6 +1,9 @@
 // Diffusion simple (Rayleigh + Mie) dans une coquille sphérique, calculée par rayon.
 // La teinte de l'atmosphère sert de coefficient de diffusion : le ciel vu de l'espace
 // prend cette couleur, et la lumière transmise (couchers de soleil) la teinte complémentaire.
+// Anneaux (RING_GLSL, ajouté devant ce fichier) : leur ombre tombe sur l'atmosphère, et la part de
+// l'atmosphère située derrière un anneau est atténuée par lui. Les anneaux sont donc dessinés avant
+// l'atmosphère : un anneau derrière la planète reste ainsi sous le halo, qui est devant lui.
 
 //#vertex
 varying vec3 vWorld;
@@ -64,6 +67,10 @@ void main() {
     float along = dot(p, uSunDir);
     float axisDist = length(p - uSunDir * along);
     float lit = along > 0.0 ? 1.0 : smoothstep(0.97, 1.03, axisDist);
+    if (lit <= 0.0) continue;
+    float tS = t0 + (float(i) + 0.5) * ds;
+    // Ombre des anneaux, et anneaux entre la caméra et ce point (repère du monde).
+    lit *= ringTransmit(uCenter + p * uRadius, uSunDir, 1e9, 0.92) * ringTransmit(cameraPosition, rd, tS * uRadius, 1.0);
     if (lit <= 0.0) continue;
 
     float tl = max(raySphere(p, uSunDir, atm).y, 0.0);

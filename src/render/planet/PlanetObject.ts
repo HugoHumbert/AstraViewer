@@ -3,7 +3,7 @@ import type { PlanetParams } from '../../../shared/planet.ts';
 import { PlanetBaker } from './bake.ts';
 import { moonPlacement } from '../../../shared/moons.ts';
 import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
-import { addRingShadow, createRingShadowUniforms } from './ringShadow.ts';
+import { addRingShadow, createRingShadowUniforms, RING_GLSL } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
 
 const [atmVertex, atmFragment] = atmosphereSrc.split('//#fragment');
@@ -55,8 +55,9 @@ export class PlanetObject extends THREE.Group {
       new THREE.SphereGeometry(1, 96, 48),
       new THREE.ShaderMaterial({
         vertexShader: atmVertex,
-        fragmentShader: atmFragment,
+        fragmentShader: RING_GLSL + atmFragment,
         uniforms: {
+          ...this.ringUniforms,
           uCenter: { value: new THREE.Vector3() },
           uRadius: { value: 1 },
           uAtmRadius: { value: 1.05 },
@@ -72,7 +73,8 @@ export class PlanetObject extends THREE.Group {
         depthTest: false,
       }),
     );
-    this.atmosphere.renderOrder = 2;
+    // Après les anneaux (voir atmosphere.glsl).
+    this.atmosphere.renderOrder = 3;
     // Caméra hors de la coque : face avant avec test de profondeur, pour qu'un objet placé devant
     // (une lune, une autre planète) masque l'atmosphère. Caméra dans la coque : face arrière, sans test.
     this.atmosphere.onBeforeRender = (_r, _s, camera) => {
@@ -267,7 +269,7 @@ export class PlanetObject extends THREE.Group {
       mesh.rotateX(belt.tilt);
       mesh.userData.belt = belt;
       mesh.receiveShadow = true;
-      mesh.renderOrder = 3;
+      mesh.renderOrder = 2;
       this.rings.push(mesh);
       this.tilt.add(mesh);
     });

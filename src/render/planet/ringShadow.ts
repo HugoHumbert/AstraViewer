@@ -24,34 +24,47 @@ export function createRingShadowUniforms() {
 }
 export type RingShadowUniforms = ReturnType<typeof createRingShadowUniforms>;
 
-const FRAGMENT_HEADER = /* glsl */ `
-varying vec3 vRingWorld;
-varying vec3 vCityNormal;
-varying vec2 vCityUv;
+/**
+ * Anneaux en GLSL (repère du monde) : uniformes et transmission d'un rayon à travers les ceintures.
+ * Partagé par les matériaux de la planète (ombre) et par l'atmosphère (ombre et anneaux devant elle).
+ */
+export const RING_GLSL = /* glsl */ `
 uniform sampler2D uRingMap;
 uniform int uRingCount;
 uniform vec3 uRingCenter, uRingSunDir;
 uniform vec3 uRingNormals[${MAX_RINGS}];
 uniform float uRingInner[${MAX_RINGS}];
 uniform float uRingOuter[${MAX_RINGS}];
-uniform sampler2D uCityMap;
-uniform float uCityIntensity;
-float ringShadow() {
+// Part de lumière qui traverse les anneaux entre p et p + dir * tMax (dir unitaire).
+// shadow : part de l'opacité qui bloque (0,92 pour une ombre : les anneaux ne bloquent jamais tout).
+float ringTransmit(vec3 p, vec3 dir, float tMax, float shadow) {
   float light = 1.0;
   for (int i = 0; i < ${MAX_RINGS}; i++) {
     if (i >= uRingCount) break;
-    float denom = dot(uRingSunDir, uRingNormals[i]);
+    float denom = dot(dir, uRingNormals[i]);
     if (abs(denom) < 1e-4) continue;
-    float t = dot(uRingCenter - vRingWorld, uRingNormals[i]) / denom;
-    if (t <= 0.0) continue;
-    float r = length(vRingWorld + uRingSunDir * t - uRingCenter);
+    float t = dot(uRingCenter - p, uRingNormals[i]) / denom;
+    if (t <= 0.0 || t > tMax) continue;
+    float r = length(p + dir * t - uRingCenter);
     float u = (r - uRingInner[i]) / (uRingOuter[i] - uRingInner[i]);
     if (u < 0.0 || u > 1.0) continue;
     // Niveau explicite : on est dans une branche, les dérivées implicites y sont indéfinies.
     float v = (float(i) + 0.5) / float(uRingCount);
-    light *= 1.0 - textureLod(uRingMap, vec2(u, v), 0.0).a * 0.92;
+    light *= 1.0 - textureLod(uRingMap, vec2(u, v), 0.0).a * shadow;
   }
   return light;
+}
+`;
+
+const FRAGMENT_HEADER = /* glsl */ `
+varying vec3 vRingWorld;
+varying vec3 vCityNormal;
+varying vec2 vCityUv;
+${RING_GLSL}
+uniform sampler2D uCityMap;
+uniform float uCityIntensity;
+float ringShadow() {
+  return ringTransmit(vRingWorld, uRingSunDir, 1e9, 0.92);
 }
 `;
 
