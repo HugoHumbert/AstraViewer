@@ -26,7 +26,6 @@ import { StarEditor } from './editors/star.ts';
 import { BlackholeEditor } from './editors/blackhole.ts';
 import { GalaxyEditor } from './editors/galaxy.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
-import { StationEditor } from './editors/station.ts';
 import { ViewEditor } from './editors/view.ts';
 import type { App, State } from './app/types.ts';
 import { Children } from './app/children.ts';
@@ -92,7 +91,6 @@ const editors: Record<string, Editor> = {
   blackhole: new BlackholeEditor(ctx),
   galaxy: new GalaxyEditor(ctx),
   asteroids: new AsteroidsEditor(ctx),
-  station: new StationEditor(ctx),
   skybox: new SkyboxEditor(ctx),
   view: viewEditor,
 };
