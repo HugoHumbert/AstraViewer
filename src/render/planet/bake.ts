@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
+import { random } from '../../../shared/moons.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
 import heightSrc from './glsl/height.frag?raw';
 import surfaceSrc from './glsl/surface.frag?raw';
@@ -72,7 +73,7 @@ export class PlanetBaker {
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
-          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos'].map((k) => [k, { value: null as unknown }]),
+          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -178,6 +179,7 @@ export class PlanetBaker {
     set('uCityColor', color(p.cities.color));
     set('uCityDayColor', color(p.cities.dayColor));
     set('uCityDay', p.cities.day);
+    set('uCitySites', citySites(p.seed));
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
     set('uCyclones', p.storms.count);
@@ -231,4 +233,22 @@ export class PlanetBaker {
     this.surfaceMat.dispose();
     this.quad.geometry.dispose();
   }
+}
+
+/** Nombre de sites de villes candidats (`CITY_SITES` dans surface.frag). */
+const CITY_SITES = 64;
+
+/**
+ * Sites des villes : directions tirées au hasard sur la sphère, dans leur ordre de naissance. Le shader
+ * ne garde que ceux qui tombent sur des terres habitables ; l'urbanisation fait naître les premiers,
+ * puis les suivants, et grandir chacun.
+ */
+function citySites(seed: number): THREE.Vector3[] {
+  const rand = random(seed * 92821 + 7);
+  return Array.from({ length: CITY_SITES }, () => {
+    const z = rand() * 2 - 1;
+    const a = rand() * Math.PI * 2;
+    const r = Math.sqrt(1 - z * z);
+    return new THREE.Vector3(r * Math.cos(a), z, r * Math.sin(a));
+  });
 }

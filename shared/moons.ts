@@ -137,19 +137,37 @@ export interface MoonRequest {
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+/** Nom d'une nouvelle lune : celui de la planète suivi du premier numéro romain libre (demande d'Hugo). */
+export function moonName(planetName: string, taken: string[]): string {
+  const base = planetName.trim() || '?';
+  const names = ROMAN.map((r) => `${base} ${r}`);
+  return names.find((n) => !taken.some((t) => sameName(t, n))) ?? `${base} ${taken.length + 1}`;
+}
+
 /**
  * Nouvelle liste de lunes demandée par prompt. Une lune déjà là (même nom) garde sa place, et toute sa
  * fiche si son aspect et son rayon ne changent pas (retouches manuelles comprises) ; les autres sont
- * ajoutées au-delà, comme avec « Ajouter ». `seed` tire la graine d'une nouvelle lune.
+ * ajoutées au-delà, comme avec « Ajouter ». `seed` tire la graine d'une nouvelle lune ; `rename` donne
+ * son nom (d'après les noms déjà pris et celui proposé).
  */
-export function moonsFromRequest(planet: PlanetParams, base: PlanetParams, list: MoonRequest[], seed: () => number): Moon[] {
+export function moonsFromRequest(
+  planet: PlanetParams,
+  base: PlanetParams,
+  list: MoonRequest[],
+  seed: () => number,
+  rename: (taken: string[], asked: string) => string = (_taken, asked) => asked,
+): Moon[] {
   const out: Moon[] = [];
+  const kept = list.filter((r) => planet.moons.some((m) => sameName(m.name, r.name))).map((r) => r.name);
   for (const req of list.slice(0, MAX_MOONS)) {
-    const name = req.name.trim().slice(0, 80) || `${out.length + 1}`;
+    let name = req.name.trim().slice(0, 80) || `${out.length + 1}`;
     const style = MOON_STYLES.includes(req.style) ? req.style : 'barren';
     const radiusKm = Math.max(200, Math.min(planet.radiusKm, Math.round((Number(req.radiusKm) || 1737) / 10) * 10));
     const old = planet.moons.find((m) => sameName(m.name, name) && !out.includes(m));
     if (!old) {
+      name = rename([...kept, ...out.map((m) => m.name)], name);
       out.push(newMoon({ ...planet, moons: out }, base, name, seed(), { style, radiusKm }));
     } else if ((old.style ?? 'barren') === style && Math.abs(old.params.radiusKm - radiusKm) <= 0.15 * old.params.radiusKm) {
       out.push(old);

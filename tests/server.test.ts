@@ -120,7 +120,9 @@ describe('génération par IA', () => {
         call('POST', '/api/llm/generate', { type: 'planet', prompt, provider: 'ollama', model: 't', current: { name: 'Veyra', params } });
       const res = await ask('ajoute deux lunes');
       const moons = res.body.params.moons;
-      expect(moons.map((m: { name: string }) => m.name)).toEqual(['Tessa', 'Oru']);
+      // Noms : celui de la planète et un numéro romain, sauf une lune nommée par l'utilisateur.
+      expect(moons.map((m: { name: string }) => m.name)).toEqual(['Veyra I', 'Veyra II']);
+      expect((await ask('ajoute la lune Tessa')).body.params.moons[0].name).toBe('Tessa');
       expect(moons[0]).toMatchObject({ style: 'icy', params: { radiusKm: 1500 } });
       // Aspect inconnu : désert gris ; rayon borné par celui de la planète.
       expect(moons[1].style).toBe('barren');

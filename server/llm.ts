@@ -1,6 +1,6 @@
 import { defaults, jsonSchema, sanitize, type ObjectSpec, type Params } from '../shared/spec.ts';
 import { planetSpec, type PlanetParams } from '../shared/planet.ts';
-import { MAX_MOONS, MOON_STYLES, moonsFromRequest, type Moon, type MoonRequest } from '../shared/moons.ts';
+import { MAX_MOONS, MOON_STYLES, moonName, moonsFromRequest, type Moon, type MoonRequest } from '../shared/moons.ts';
 import { claudeChat, claudeStatus } from './claude.ts';
 import { openaiChat, openaiStatus } from './openai.ts';
 import { HISTORY_LENGTH, type GenerateRequest, type GenerateResponse, type LlmStatus, type PullProgress } from '../shared/registry.ts';
@@ -100,7 +100,8 @@ const MOONS_RULE = `"moons" are the planet's close moons. Use action "keep" (and
 Use action "set" only when the request adds, removes or changes moons; "list" is then the complete new list (at most ${MAX_MOONS}): keep the exact names of the current moons that stay, add the new ones, leave out the removed ones.
 Count exactly: "with a moon" = 1 moon, "two moons" = 2 moons; "add a moon" = the current moons plus 1; "remove the moons" or "no moon" = empty list.
 Moon style: barren (grey dust and craters, like our Moon), rocky (dark grey rock), icy (pale ice with brown cracks, like Europa), rust (reddish brown), sulfur (yellow with volcanoes, like Io).
-radiusKm: our Moon 1737 (a typical large moon), Europa 1560, Io 1820, a small moon 200-600; never more than the planet radius. Moon names follow the same rule as the planet name.`;
+radiusKm: our Moon 1737 (a typical large moon), Europa 1560, Io 1820, a small moon 200-600; never more than the planet radius.
+Moon names: the planet name followed by a Roman numeral (I, II, III...), unless the user names the moon. The numeral is only for moons: never add one to the planet name.`;
 
 const moonsSchema = {
   type: 'object',
@@ -282,9 +283,9 @@ export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<
   if (spec.extra && req.current) params[spec.extra.key] = sanitize(spec, req.current.params)[spec.extra.key];
   // Les modèles choisissent presque toujours les mêmes graines : on en tire une vraie pour un nouvel objet.
   if ((!req.current || req.randomizeSeed) && 'seed' in params) params.seed = Math.floor(Math.random() * 100000);
-  // Lunes d'une planète : la liste donnée par le modèle, si la demande en parle.
-  if (spec.type === 'planet') params.moons = requestedMoons(params as unknown as PlanetParams, raw.moons, req.prompt) as unknown as Params[string];
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : (req.current?.name ?? spec.label);
+  // Lunes d'une planète : la liste donnée par le modèle, si la demande en parle.
+  if (spec.type === 'planet') params.moons = requestedMoons(params as unknown as PlanetParams, raw.moons, req.prompt, name) as unknown as Params[string];
   return { name, params };
 }
 
@@ -292,7 +293,7 @@ export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<
  * Lunes après une demande : celles de la fiche, sauf si la demande parle des lunes et que le modèle
  * donne une nouvelle liste (les petits modèles répondent parfois « set » sans raison).
  */
-export function requestedMoons(planet: PlanetParams, answer: unknown, prompt: string): Moon[] {
+export function requestedMoons(planet: PlanetParams, answer: unknown, prompt: string, planetName: string): Moon[] {
   if (NO_MOON_WORDS.test(prompt)) return [];
   const a = (answer && typeof answer === 'object' ? answer : {}) as { action?: unknown; list?: unknown };
   if (a.action !== 'set' || !Array.isArray(a.list) || !MOON_WORDS.test(prompt)) return planet.moons;
@@ -300,5 +301,7 @@ export function requestedMoons(planet: PlanetParams, answer: unknown, prompt: st
     .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object')
     .map((m) => ({ name: String(m.name ?? ''), style: m.style, radiusKm: Number(m.radiusKm) }) as MoonRequest);
   const base = sanitize(planetSpec, defaults(planetSpec)) as unknown as PlanetParams;
-  return moonsFromRequest(planet, base, list, () => Math.floor(Math.random() * 100000));
+  // Nouvelle lune : nom de la planète et numéro romain, sauf si l'utilisateur l'a nommée.
+  const named = (asked: string) => asked.trim().length > 1 && prompt.toLocaleLowerCase().includes(asked.trim().toLocaleLowerCase());
+  return moonsFromRequest(planet, base, list, () => Math.floor(Math.random() * 100000), (taken, asked) => (named(asked) ? asked : moonName(planetName, taken)));
 }

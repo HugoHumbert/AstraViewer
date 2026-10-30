@@ -203,7 +203,7 @@ export const en: Record<MessageKey, string> = {
   'moon.empty': 'No moon. A nearby moon gives the planet its scale.',
   'moon.add': '+ Add a moon',
   'moon.max': 'At most {max} moons',
-  'moon.defaultName': 'Moon {n}',
+  'moon.defaultName': 'Moon',
   'moon.edit': 'Edit',
   'moon.editTitle': 'Open the moon in the editor (or click it in the view)',
   'moon.delete': 'Delete',

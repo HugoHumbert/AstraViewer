@@ -202,7 +202,7 @@ export const fr = {
   'moon.empty': 'Aucune lune. Une lune proche donne l’échelle de la planète.',
   'moon.add': '+ Ajouter une lune',
   'moon.max': 'Au plus {max} lunes',
-  'moon.defaultName': 'Lune {n}',
+  'moon.defaultName': 'Lune',
   'moon.edit': 'Modifier',
   'moon.editTitle': 'Ouvrir la lune dans l’éditeur (ou cliquer dessus dans la vue)',
   'moon.delete': 'Supprimer',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaults, jsonSchema, sanitize } from '../shared/spec.ts';
 import { planetSpec, type PlanetParams } from '../shared/planet.ts';
-import { MAX_MOONS, moonPlacement, moonRatio, moonsFromRequest, newMoon } from '../shared/moons.ts';
+import { MAX_MOONS, moonName, moonPlacement, moonRatio, moonsFromRequest, newMoon } from '../shared/moons.ts';
 
 const base = () => defaults(planetSpec) as unknown as PlanetParams;
 const withMoons = (n: number, rings = false) => {
@@ -77,6 +77,10 @@ describe('lunes : une liste de planètes autour de la planète', () => {
 
 describe('lunes demandées par prompt', () => {
   const seed = () => 7;
+  it('nom d’une nouvelle lune : la planète et le premier numéro romain libre', () => {
+    expect(moonName('Veyra', [])).toBe('Veyra I');
+    expect(moonName('Veyra', ['veyra i', 'Veyra III'])).toBe('Veyra II');
+  });
   it('ajoute les nouvelles lunes avec l’aspect et le rayon demandés, sans chevauchement', () => {
     const p = base();
     const moons = moonsFromRequest(p, base(), [{ name: 'A', style: 'sulfur', radiusKm: 1820 }, { name: 'B', style: 'rust', radiusKm: 400 }], seed);

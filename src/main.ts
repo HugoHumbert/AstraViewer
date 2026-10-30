@@ -4,7 +4,7 @@
 
 import { defaults, sanitize, type Params } from '../shared/spec.ts';
 import { randomize } from '../shared/randomize.ts';
-import { newMoon } from '../shared/moons.ts';
+import { moonName, newMoon } from '../shared/moons.ts';
 import { newCompanion } from '../shared/companions.ts';
 import { starSpec, type StarParams } from '../shared/star.ts';
 import { blackholeSpec, type BlackholeParams } from '../shared/blackhole.ts';
@@ -249,9 +249,11 @@ const prompt = new Prompt(app, {
 // Réglages : curseurs de la fiche, plus une section propre à certains types (lunes d'une planète,
 // compagnons d'une étoile, objets d'une vue ; absente quand on édite un enfant).
 const panels: Record<string, ControlsPanel> = {};
+// Base du nom d'une nouvelle lune : le nom de la planète (« Lune » tant qu'elle n'a que le nom par défaut).
+const planetName = () => (states.planet.name === planetEditor.texts.newName ? t('moon.defaultName') : states.planet.name);
 const sections: Record<string, ReturnType<typeof moonsSection>> = {
   planet: moonsSection(() => panels.planet, {
-    create: (planet) => newMoon(planet, defaults(planetSpec) as unknown as PlanetParams, t('moon.defaultName', { n: planet.moons.length + 1 }), Math.floor(Math.random() * 100000)),
+    create: (planet) => newMoon(planet, defaults(planetSpec) as unknown as PlanetParams, moonName(planetName(), planet.moons.map((m) => m.name)), Math.floor(Math.random() * 100000)),
     edit: (i) => children.open('moon', i),
   }),
   star: companionsSection(() => panels.star, {

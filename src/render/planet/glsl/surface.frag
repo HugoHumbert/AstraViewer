@@ -92,28 +92,71 @@ float iceAmount(vec3 dir) {
   return max(north, south);
 }
 
+// Sites des villes (directions), dans leur ordre de naissance (`citySites` dans bake.ts).
+const int CITY_SITES = 64;
+uniform vec3 uCitySites[CITY_SITES];
+// Cœur de l'agglomération la plus proche au texel courant (0 à 1), calculé par cityRegions.
+float gCityCore;
+
+// Coordonnée de texture d'une direction (inverse de dirFromUv).
+vec2 uvFromDir(vec3 d) {
+  return vec2(fract(atan(d.z, -d.x) / (2.0 * PI)), 1.0 - acos(clamp(d.y, -1.0, 1.0)) / PI);
+}
+
 /**
- * Socle commun des villes : régions peuplées (attirées par les côtes) sur les terres basses
- * habitables. `ice` et `lava` sont déjà calculés par l'appelant pour ce texel.
+ * Socle commun des villes : agglomérations nées une à une sur les sites qui tombent sur des terres
+ * habitables, puis qui grandissent avec l'urbanisation (une ou deux villes au tout début, les
+ * continents couverts à la fin ; avant, un seuil sur un bruit semait des villes partout dès 0,01).
+ * `ice` et `lava` sont déjà calculés par l'appelant pour ce texel.
  * Partagé par les lumières de nuit et l'emprise de jour : les deux restent alignées.
  */
 float cityRegions(vec3 dir, float h, float ice, float lava) {
+  gCityCore = 0.0;
   if (uCities <= 0.0 || h < gSea) return 0.0;
   float t = landT(h);
-  float habitable = (1.0 - smoothstep(0.3, 0.6, t)) * (1.0 - ice) * (1.0 - lava);
-  float coast = 1.0 - smoothstep(0.0, 0.1, h - gSea);
-  float regions = smoothstep(0.66 - uCities * 0.4, 0.8 - uCities * 0.4, fbm(dir * 3.0 + uSeed + 60.0, 4) * 0.5 + 0.5 + coast * 0.15);
-  return habitable * regions;
+  // Les reliefs se peuplent aussi quand l'urbanisation est forte.
+  float habitable = (1.0 - smoothstep(0.3 + 0.35 * uCities, 0.6 + 0.4 * uCities, t)) * (1.0 - ice) * (1.0 - lava);
+  if (habitable <= 0.0) return 0.0;
+  // Contours irréguliers : la distance au centre est déformée par un bruit.
+  float warp = 1.0 + 0.45 * fbm(dir * 7.0 + uSeed + 60.0, 4);
+  float sea = max(uSea, LOWEST_SEA);
+  float region = 0.0;
+  float born = 0.0; // sites habitables déjà rencontrés (rang de naissance)
+  for (int i = 0; i < CITY_SITES; i++) {
+    vec3 c = uCitySites[i];
+    // Le site doit être une terre basse hors des calottes (test sans bruit : il suffit d'un ordre de grandeur).
+    vec4 hc = textureLod(uHeight, uvFromDir(c), 0.0);
+    float seaC = uSea - hc.b;
+    if (hc.r < seaC || (hc.r - max(sea, seaC)) / max(0.08, 0.62 - sea) > 0.45) continue;
+    if (uCaps > 0.0 && abs(c.y) > 1.0 - uCaps * 0.9) continue;
+    // Naissance : la 1re dès le début, la 2e vers 0,01, la 5e vers 0,05, la 25e vers 0,6.
+    float birth = 0.6 * pow(born / 24.0, 1.6);
+    born += 1.0;
+    if (uCities <= birth) continue;
+    float grow = uCities - birth;
+    // Rayon angulaire : petite ville à la naissance, puis grandit ; à la fin, tout se rejoint.
+    float r = 0.035 * smoothstep(0.0, 0.01, grow) + 0.45 * grow + 1.2 * smoothstep(0.7, 1.0, uCities);
+    float d = length(dir - c) / r * warp;
+    region = max(region, 1.0 - smoothstep(0.55, 1.0, d));
+    // Cœur dense : compact (centre-ville), il ne grandit que peu ; le reste se remplit de banlieues.
+    float dc = length(dir - c) / (0.02 + 0.06 * min(grow, 0.5)) * warp;
+    gCityCore = max(gCityCore, 1.0 - smoothstep(0.0, 1.0, dc));
+  }
+  gCityCore *= habitable;
+  return habitable * region;
 }
 
-/** Lumières des villes : métropoles, semis de petites villes et routes ténues. */
+/** Lumières des villes : cœurs des agglomérations, métropoles, semis de petites villes et routes ténues. */
 vec4 cityLights(vec3 dir, float base) {
   if (base <= 0.0) return vec4(uCityColor, 0.0);
   float metro = smoothstep(0.72, 0.95, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
   float towns = pow(max(snoise(dir * 260.0 + uSeed * 2.1), 0.0), 6.0) * (0.4 + uCities);
   // max : le bruit peut dépasser 1 en valeur absolue, et pow(négatif) est indéfini.
   float roads = pow(max(1.0 - abs(snoise(dir * 60.0 + uSeed * 0.7)), 0.0), 30.0) * 0.25;
-  return vec4(uCityColor, clamp(base * (metro * 0.8 + towns + roads), 0.0, 1.0));
+  // Cœur : dense mais grenu (quartiers), pour qu'une ville isolée se voie comme une ville.
+  float grain = 0.5 + 0.5 * snoise(dir * 180.0 + uSeed * 1.7);
+  float core = gCityCore * (0.35 + 0.65 * grain);
+  return vec4(uCityColor, clamp(base * (metro * 0.8 + towns + roads) + core * 0.7, 0.0, 1.0));
 }
 
 /** Emprise des villes vue de jour : zones continues, denses au centre, effilochées en périphérie. */
@@ -121,7 +164,7 @@ float urbanArea(vec3 dir, float base) {
   if (base <= 0.0) return 0.0;
   float metro = smoothstep(0.6, 0.92, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
   float sprawl = fbm(dir * 90.0 + uSeed * 3.1, 3) * 0.5 + 0.5;
-  return base * smoothstep(0.18, 0.5, metro * 0.8 + sprawl * 0.5);
+  return max(base * smoothstep(0.18, 0.5, metro * 0.8 + sprawl * 0.5), gCityCore * (0.6 + 0.4 * sprawl));
 }
 
 Surface terrestrial(vec3 dir, vec2 hm) {
@@ -157,10 +200,20 @@ Surface terrestrial(vec3 dir, vec2 hm) {
   // plus denses au cœur des agglomérations.
   // Seulement pour la couleur (la passe de rugosité ou d'émission n'en a pas besoin).
   if (uOutput == 0 && uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
-    float urban = urbanArea(dir, cityRegions(dir, h, ice, s.lava));
-    // Nuances : quartiers plus ou moins denses, cœurs plus sombres.
-    float shade = 0.8 + 0.4 * (fbm(dir * 220.0 + uSeed, 3) * 0.5 + 0.5) - 0.2 * urban;
-    s.albedo = mix(s.albedo, uCityDayColor * shade, urban * uCityDay);
+    float base = cityRegions(dir, h, ice, s.lava);
+    float urban = urbanArea(dir, base);
+    // Marque forte : l'emprise devient continue (toute la région) et couvre entièrement le sol ;
+    // à 1, plus rien de la couleur du terrain ne transparaît.
+    float area = mix(urban, max(base, urban), uCityDay);
+    float cover = smoothstep(0.0, mix(1.0, 0.25, uCityDay), area) * uCityDay;
+    // Nuances : quartiers plus ou moins denses, cœurs plus sombres. La part ajoutée garde des
+    // variations même avec une couleur noire (quartiers, avenues), comme les lumières de nuit.
+    float blocks = fbm(dir * 220.0 + uSeed, 3) * 0.5 + 0.5;
+    float streets = fbm(dir * 640.0 + uSeed * 1.9, 2) * 0.5 + 0.5;
+    float shade = 0.75 + 0.5 * blocks - 0.2 * urban;
+    float dense = cityLights(dir, base).a; // même motif que les lumières de nuit
+    vec3 city = uCityDayColor * shade + vec3(max(0.035 * (blocks - 0.35) + 0.025 * (streets - 0.5) + 0.06 * dense, 0.0));
+    s.albedo = mix(s.albedo, city, cover);
   }
 
   s.albedo = mix(s.albedo, s.albedo * 0.18, s.lava);

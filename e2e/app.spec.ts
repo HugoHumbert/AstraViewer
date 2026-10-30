@@ -941,7 +941,7 @@ test('lunes : ajout une à une, ouverture par clic, retour à la planète, enreg
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Modifier sans enregistrer' }).click();
   await expect(page.locator('#moon-banner')).toBeVisible();
-  await expect(page.locator('#name')).toHaveValue('Lune 1');
+  await expect(page.locator('#name')).toHaveValue('Lune I');
   await expect(page.locator('details.moons')).toHaveCount(0); // pas de lune de lune
 
   // On retouche la lune (une mer), puis retour : la planète la reprend, marquée modifiée.
@@ -1297,7 +1297,7 @@ test('compagnon resté ouvert, puis onglet Planètes : « Modifier » une lune l
   await page.locator('details.moons .moon-card').first().getByRole('button', { name: 'Modifier' }).click();
   await page.locator('dialog.choose').getByRole('button', { name: 'Modifier sans enregistrer' }).click();
   await expect(page.locator('#moon-banner')).toBeVisible();
-  await expect(page.locator('#name')).toHaveValue('Lune 1');
+  await expect(page.locator('#name')).toHaveValue('Lune I');
   // Le compagnon est bien resté dans l'étoile.
   await page.locator('#moon-banner button').click();
   await page.click('.modes button[data-type="star"]');

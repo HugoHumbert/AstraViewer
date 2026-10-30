@@ -143,7 +143,14 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
   la nuit** dans le matériau (`addRingShadow(..., cities)`, coordonnée `vCityUv` propre : `vMapUv` n'existe pas avant
   la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. **Nuages de nuit** (signalé par Hugo : invisibles la nuit) : faible clair de ciel bleuté et lueur des villes situées dessous (`addRingShadow(..., 'clouds')`, carte des villes lue au niveau de détail 4 au point du sol sous le nuage, `uCloudTurn` = rotation de la couche des nuages). De jour, emprise urbaine continue (`urbanArea`,
-  mêmes régions et métropoles que les lumières) mêlée à la couleur du sol (`cities.day`, `cities.dayColor`). Cratères : signal dans le canal A de la cible de
+  mêmes régions et métropoles que les lumières) mêlée à la couleur du sol (`cities.day`, `cities.dayColor`).
+  **Croissance des villes** (demande d'Hugo : 0,01 semait déjà une dizaine de villes) : 64 sites tirés sur la sphère
+  (`citySites` dans `bake.ts`, uniforme `uCitySites`), dans leur ordre de naissance ; le shader ne garde que ceux sur
+  une terre basse hors des calottes (hauteur relue au site) ; la k-ième ville habitable naît à 0,6·(k/24)^1,6
+  (une à 0,005, trois vers 0,02), puis son rayon grandit avec l'urbanisation, jusqu'à couvrir les continents à 1
+  (les reliefs deviennent habitables aussi). Cœurs denses compacts (`gCityCore`), le reste se remplit de banlieues
+  (sinon un aplat orange à 1). **Marque de jour à 1** : emprise continue (toute la région) qui couvre entièrement le
+  sol ; nuances ajoutées (quartiers, avenues, motif des lumières) pour qu'une couleur noire reste « urbaine ». Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
@@ -173,6 +180,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Consigne « compte exactement » : sans elle, « avec une lune » en donnait deux (qwen3:8b).
   **Noms** (demande d'Hugo) : `NAME_RULE`, nom propre d'un seul mot si possible (inventé, langue étrangère ou
   désignation de catalogue), jamais une description ; pas de nom inventé en exemple : le modèle le recopiait.
+  Lunes nommées d'après la planète et un numéro romain (`moonName` : « Veyra I », « Veyra II » ; « Lune I » tant que la
+  planète a le nom par défaut), par prompt comme avec « Ajouter », sauf une lune que l'utilisateur nomme.
   Distances rapprochées pour le cadrage ; l'éditeur recule la caméra quand une lune apparaît. GLB : nœuds `lune_N`.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
