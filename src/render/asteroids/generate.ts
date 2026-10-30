@@ -9,11 +9,32 @@ export const VARIANTS = 12;
 export type RockKind = 'rock' | 'ice' | 'metal';
 
 export interface Variant {
+  /** Nature du dépôt qui recouvre la roche (« rock » : roche nue). */
   kind: RockKind;
   seed: number;
-  /** Couleurs (sRGB) propres à ce rocher, tirées de la palette avec la variété demandée. */
+  /** Couleurs (linéaires) propres à ce rocher, tirées de la palette avec la variété demandée. */
   light: THREE.Color;
   dark: THREE.Color;
+  /** Part de la surface couverte de glace ou de métal (0 : roche nue, 1 : entièrement recouvert). */
+  cover: number;
+  coatLight: THREE.Color;
+  coatDark: THREE.Color;
+}
+
+/** Rugosité et métallicité de la roche nue et des dépôts. */
+export const SURFACE: Record<RockKind, { roughness: number; metalness: number }> = {
+  rock: { roughness: 0.95, metalness: 0 },
+  ice: { roughness: 0.5, metalness: 0 },
+  metal: { roughness: 0.35, metalness: 0.85 },
+};
+
+/**
+ * Recouvrement de chaque rocher glacé ou métallique : réparti autour du réglage `coverage`, du rocher
+ * à peine touché à l'entièrement recouvert (rang du rocher parmi ceux de sa nature).
+ */
+export function coverOf(coverage: number, rank: number, count: number): number {
+  const q = count > 1 ? rank / (count - 1) : 0.5;
+  return THREE.MathUtils.clamp(coverage + (q - 0.5) * 0.9, 0.04, 1);
 }
 
 export interface Placement {
@@ -49,7 +70,10 @@ export function variantKinds(seed: number, ice: number, metal: number): RockKind
   return kinds;
 }
 
-/** Tire les formes : nature (roche, glace, métal) selon les proportions, et couleurs. */
+/**
+ * Tire les formes : roche de la palette, et pour certaines un dépôt de glace ou de métal (proportions
+ * `ice` et `metal`) qui en couvre une part plus ou moins grande (`coverage`).
+ */
 export function makeVariants(p: AsteroidsParams): Variant[] {
   const rand = rng(p.seed + 11);
   const m = p.material;
@@ -57,8 +81,8 @@ export function makeVariants(p: AsteroidsParams): Variant[] {
   const out: Variant[] = [];
   for (let i = 0; i < VARIANTS; i++) {
     const kind = kinds[i];
-    const base = kind === 'ice' ? hex(m.iceColor) : kind === 'metal' ? hex(m.metalColor) : hex(m.rock1);
-    const dark = kind === 'rock' ? hex(m.rock2) : base.clone().multiplyScalar(kind === 'ice' ? 0.75 : 0.55);
+    const same = kinds.filter((k) => k === kind).length;
+    const rank = kinds.slice(0, i).filter((k) => k === kind).length;
     // Variété : décalage de teinte et de luminosité par forme.
     const hsl = { h: 0, s: 0, l: 0 };
     const jitter = (c: THREE.Color) => {
@@ -66,7 +90,16 @@ export function makeVariants(p: AsteroidsParams): Variant[] {
       c.setHSL(hsl.h + (rand() - 0.5) * 0.06 * m.variety, Math.max(0, hsl.s * (1 + (rand() - 0.5) * m.variety)), hsl.l * (1 + (rand() - 0.5) * 0.6 * m.variety));
       return c;
     };
-    out.push({ kind, seed: p.seed * 31 + i * 977, light: jitter(base.clone()), dark: jitter(dark) });
+    const coat = kind === 'metal' ? hex(m.metalColor) : hex(m.iceColor);
+    out.push({
+      kind,
+      seed: p.seed * 31 + i * 977,
+      light: jitter(hex(m.rock1)),
+      dark: jitter(hex(m.rock2)),
+      cover: kind === 'rock' ? 0 : coverOf(m.coverage, rank, same),
+      coatLight: jitter(coat.clone()),
+      coatDark: jitter(coat.clone().multiplyScalar(kind === 'ice' ? 0.75 : 0.55)),
+    });
   }
   return out;
 }
@@ -116,34 +149,72 @@ export function rockGeometry(p: AsteroidsParams, v: Variant, detail: number): TH
   geo.scale(1 / maxR, 1 / maxR, 1 / maxR);
   geo.computeVertexNormals();
 
-  // Couleurs : mélange clair / sombre par un bruit, creux plus sombres, veines pour le métal.
-  const colors = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
+  // Couleurs : mélange clair / sombre par un bruit, creux plus sombres ; puis le dépôt (glace ou métal)
+  // par plaques sur une part `cover` de la surface. Attribut `cover` : 1 sous le dépôt (rugosité et
+  // métallicité du dépôt à l'affichage, voir rockDetail.ts).
   let hMin = Infinity, hMax = -Infinity;
   for (const h of heights) { hMin = Math.min(hMin, h); hMax = Math.max(hMax, h); }
-  for (let i = 0; i < pos.count; i++) {
+  const n = pos.count;
+  const tone = new Float32Array(n);
+  const height = new Float32Array(n);
+  const patch = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
     d.fromBufferAttribute(pos, i).normalize();
-    const mix = 0.5 + 0.5 * fbm3(noise, d.x * 2.5 + 7, d.y * 2.5, d.z * 2.5, 4);
-    c.copy(v.dark).lerp(v.light, THREE.MathUtils.clamp(mix * 1.2 - 0.1, 0, 1));
-    const cavity = (heights[i] - hMin) / Math.max(1e-6, hMax - hMin);
-    c.multiplyScalar(0.55 + 0.45 * cavity);
-    if (v.kind === 'ice') c.lerp(v.light, 0.35 * cavity);
+    tone[i] = THREE.MathUtils.clamp((0.5 + 0.5 * fbm3(noise, d.x * 2.5 + 7, d.y * 2.5, d.z * 2.5, 4)) * 1.2 - 0.1, 0, 1);
+    height[i] = (heights[i] - hMin) / Math.max(1e-6, hMax - hMin);
+    // Givre dans les creux, métal sur les reliefs (roche usée), découpés par un bruit en plaques.
+    const blot = 0.5 + 0.5 * fbm3(noise, d.x * 1.7 + 31, d.y * 1.7, d.z * 1.7, 4);
+    patch[i] = 0.65 * blot + 0.35 * (v.kind === 'ice' ? 1 - height[i] : height[i]);
+  }
+  const mask = coverMask(patch, v.cover);
+  const colors = new Float32Array(n * 3);
+  const c = new THREE.Color();
+  const coat = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    c.copy(v.dark).lerp(v.light, tone[i]).multiplyScalar(0.55 + 0.45 * height[i]);
+    if (mask[i] > 0) {
+      coat.copy(v.coatDark).lerp(v.coatLight, tone[i]).multiplyScalar(0.7 + 0.3 * height[i]);
+      if (v.kind === 'ice') coat.lerp(v.coatLight, 0.35 * height[i]);
+      c.lerp(coat, mask[i]);
+    }
     // Pas de conversion ici : les couleurs lues avec setStyle(…, SRGBColorSpace) sont déjà linéaires.
     colors.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('cover', new THREE.BufferAttribute(mask, 1));
   return geo;
 }
 
-/** Matériau d'une forme : la rugosité et la métallicité dépendent de sa nature. */
+/**
+ * Masque du dépôt (0 à 1 par sommet) : les sommets dont `patch` est le plus fort, sur une part `cover`
+ * de la surface (seuil au quantile, pour que la part soit exacte quelle que soit la forme), bord adouci.
+ */
+export function coverMask(patch: Float32Array, cover: number): Float32Array {
+  const out = new Float32Array(patch.length);
+  if (cover <= 0) return out;
+  if (cover >= 0.999) return out.fill(1);
+  const sorted = Float32Array.from(patch).sort();
+  const threshold = sorted[Math.floor((1 - cover) * (sorted.length - 1))];
+  for (let i = 0; i < patch.length; i++) out[i] = THREE.MathUtils.smoothstep(patch[i], threshold - 0.03, threshold + 0.03);
+  return out;
+}
+
+/**
+ * Matériau d'une forme. À l'affichage, rugosité et métallicité suivent le dépôt sommet par sommet
+ * (`patchRockMaterial`, d'après `userData.rock` et `userData.coat`) ; le matériau standard exporté en
+ * prend la moyenne.
+ */
 export function rockMaterial(v: Variant): THREE.MeshStandardMaterial {
-  // Le relief fin (rockDetail.ts) est ajouté par l'affichage ; l'export garde ce matériau standard.
-  return new THREE.MeshStandardMaterial({
+  const rock = SURFACE.rock;
+  const coat = SURFACE[v.kind];
+  const material = new THREE.MeshStandardMaterial({
     name: `asteroide_${v.kind}`,
     vertexColors: true,
-    roughness: v.kind === 'metal' ? 0.35 : v.kind === 'ice' ? 0.5 : 0.95,
-    metalness: v.kind === 'metal' ? 0.85 : 0,
+    roughness: THREE.MathUtils.lerp(rock.roughness, coat.roughness, v.cover),
+    metalness: THREE.MathUtils.lerp(rock.metalness, coat.metalness, v.cover),
   });
+  material.userData = { rock, coat };
+  return material;
 }
 
 /**

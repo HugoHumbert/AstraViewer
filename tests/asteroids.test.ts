@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaults } from '../shared/spec.ts';
 import { asteroidsSpec, type AsteroidsParams } from '../shared/asteroids.ts';
-import { blockOf, makeVariants, placeRocks, rockGeometry, rockSize, variantKinds, VARIANTS } from '../src/render/asteroids/generate.ts';
+import { blockOf, makeVariants, placeRocks, rockGeometry, rockSize, variantKinds, coverOf, coverMask, VARIANTS } from '../src/render/asteroids/generate.ts';
 
 const base = (patch: Partial<AsteroidsParams> = {}) => ({ ...(defaults(asteroidsSpec) as unknown as AsteroidsParams), ...patch });
 
@@ -92,6 +92,27 @@ describe('astéroïdes', () => {
     const kinds = makeVariants(base({ material: { ...base().material, ice: 0.5, metal: 0.25 } })).map((v) => v.kind);
     expect(kinds.filter((k) => k === 'ice')).toHaveLength(VARIANTS * 0.5);
     expect(kinds.filter((k) => k === 'metal')).toHaveLength(VARIANTS * 0.25);
+  });
+
+  it('recouvrement : du rocher à peine touché à l’entièrement recouvert, part exacte de la surface', () => {
+    const covers = [0, 1, 2, 3].map((r) => coverOf(0.6, r, 4));
+    expect(Math.min(...covers)).toBeLessThan(0.3);
+    expect(Math.max(...covers)).toBe(1);
+    expect(coverOf(0, 0, 4)).toBeGreaterThan(0);
+    const patch = Float32Array.from({ length: 1000 }, (_, i) => Math.sin(i * 12.9898) * 0.5 + 0.5);
+    for (const c of [0.1, 0.5, 0.9]) {
+      const m = coverMask(patch, c);
+      const covered = m.reduce((s, x) => s + x, 0) / m.length;
+      expect(covered).toBeGreaterThan(c - 0.06);
+      expect(covered).toBeLessThan(c + 0.06);
+    }
+    expect(coverMask(patch, 1).every((x) => x === 1)).toBe(true);
+    // Roche nue : aucun dépôt ; rocher glacé : attribut « cover » présent.
+    const p = base({ material: { ...base().material, ice: 0.5, metal: 0 } });
+    const vs = makeVariants(p);
+    expect(vs.filter((v) => v.kind === 'rock').every((v) => v.cover === 0)).toBe(true);
+    const icy = vs.find((v) => v.kind === 'ice')!;
+    expect(rockGeometry(p, icy, 2).getAttribute('cover')).toBeTruthy();
   });
 
   it('glace et métal ne touchent pas les mêmes rochers, et dépendent de la graine', () => {

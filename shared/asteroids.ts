@@ -67,6 +67,7 @@ export const asteroidsSpec: ObjectSpec = {
       fields: [
         { type: 'number', key: 'ice', label: 'Part de glace', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'Fraction of icy rocks (outer belts, comets, ring systems: high)' },
         { type: 'number', key: 'metal', label: 'Part de métal', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'Fraction of metallic rocks (shiny, nickel-iron)' },
+        { type: 'number', key: 'coverage', label: 'Recouvrement', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How much of each icy or metallic rock is coated, varying from rock to rock: 0.2 = small frost patches or metal veins on bare rock, 0.6 = mixed (some partly, some fully coated), 1 = mostly fully coated' },
         { type: 'color', key: 'rock1', label: 'Roche claire', default: '#7a7068', doc: 'Light rock color' },
         { type: 'color', key: 'rock2', label: 'Roche sombre', default: '#3f3832', doc: 'Dark rock color' },
         { type: 'color', key: 'iceColor', label: 'Glace', default: '#cfe0ee', doc: 'Ice color' },
@@ -100,7 +101,7 @@ export interface AsteroidsParams {
   belt: { thickness: number };
   cluster: { radius: number };
   rocks: { sizeMin: number; sizeMax: number; smallRatio: number; irregularity: number; elongation: number; craters: number };
-  material: { ice: number; metal: number; rock1: string; rock2: string; iceColor: string; metalColor: string; variety: number };
+  material: { ice: number; metal: number; coverage: number; rock1: string; rock2: string; iceColor: string; metalColor: string; variety: number };
   dust: { amount: number; haze: number; color: string; brightness: number };
   motion: { drift: number; spin: number };
 }

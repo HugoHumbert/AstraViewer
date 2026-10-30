@@ -31,8 +31,8 @@ vec3 wrapPoint(vec3 p, out float fade) {
 function patchRockVertex(shader: THREE.WebGLProgramParametersWithUniforms, wrap: WrapUniforms) {
   Object.assign(shader.uniforms, wrap);
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\n${WRAP_HEADER}\nvarying vec3 vRockPos;`)
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockPos = position;')
+    .replace('#include <common>', `#include <common>\n${WRAP_HEADER}\nvarying vec3 vRockPos;\nattribute float cover;\nvarying float vCover;`)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockPos = position;\nvCover = cover;')
     .replace(
       '#include <project_vertex>',
       `vec4 mvPosition = vec4(transformed, 1.0);
@@ -90,10 +90,25 @@ vec3 rockPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDirection) {
     );
 }
 
-/** Matériau de rocher pour l'affichage : répétition autour de la caméra et, au besoin, relief fin. */
+/**
+ * Dépôt de glace ou de métal (attribut `cover` des rochers) : rugosité et métallicité passent de
+ * celles de la roche à celles du dépôt, sommet par sommet.
+ */
+function patchCoatFragment(shader: THREE.WebGLProgramParametersWithUniforms, material: THREE.MeshStandardMaterial) {
+  const { rock, coat } = material.userData as { rock: { roughness: number; metalness: number }; coat: { roughness: number; metalness: number } };
+  shader.uniforms.uRockSurface = { value: new THREE.Vector2(rock.roughness, rock.metalness) };
+  shader.uniforms.uCoatSurface = { value: new THREE.Vector2(coat.roughness, coat.metalness) };
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vCover;\nuniform vec2 uRockSurface, uCoatSurface;')
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(uRockSurface.x, uCoatSurface.x, clamp(vCover, 0.0, 1.0));')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(uRockSurface.y, uCoatSurface.y, clamp(vCover, 0.0, 1.0));');
+}
+
+/** Matériau de rocher pour l'affichage : répétition autour de la caméra, dépôts et, au besoin, relief fin. */
 export function patchRockMaterial(material: THREE.MeshStandardMaterial, wrap: WrapUniforms, surfaceDetail: boolean) {
   material.onBeforeCompile = (shader) => {
     patchRockVertex(shader, wrap);
+    patchCoatFragment(shader, material);
     if (surfaceDetail) patchRockFragment(shader);
   };
   material.customProgramCacheKey = () => `rock-${surfaceDetail}`;

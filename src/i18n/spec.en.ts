@@ -212,6 +212,7 @@ export const specEn: Record<string, string> = {
   'asteroids.material': 'Material',
   'asteroids.material.ice': 'Ice share',
   'asteroids.material.metal': 'Metal share',
+  'asteroids.material.coverage': 'Coverage',
   'asteroids.material.rock1': 'Light rock',
   'asteroids.material.rock2': 'Dark rock',
   'asteroids.material.iceColor': 'Ice',
