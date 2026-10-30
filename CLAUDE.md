@@ -6,7 +6,9 @@ Hugo prépare un court métrage ou un jeu vidéo sur le Surfer d'argent. AstraVi
 spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réaliste et artistique
 (références : Star Citizen, Mass Effect).
 
-- Types d'objets : planètes, étoiles, trous noirs, galaxies, astéroïdes, skyboxes (faits) ; vaisseaux/stations tout à la fin.
+- Types d'objets : planètes, étoiles, trous noirs, galaxies, astéroïdes, skyboxes (faits). Stations spatiales essayées
+  le 2026-10-30 (formes simples assemblées : roue, modulaire, cylindre, flèche, sphère), **pas convaincantes pour
+  Hugo : abandonnées**, on reste sur les autres types (commit retiré : c9600dc).
 - Systèmes d'étoiles : une étoile peut avoir 1 ou 2 compagnons (étoiles ou trous noirs) en orbite, comme les lunes.
 - Lunes : les **lunes proches** font partie de la planète (demandé par Hugo pour donner l'échelle) : ajoutées une à une
   (5 au plus), chacune est une planète complète qu'on ouvre dans l'éditeur. Une lune lointaine peut aussi être une
@@ -554,4 +556,4 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
 4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; ~~application de bureau~~ (installeur Windows, publié par GitHub Actions) ; script d'import
    Blender fidèle (matériaux, atmosphère)
 5. Comptes utilisateurs et hébergement (service en ligne)
-6. **En tout dernier** : vaisseaux / stations spatiales (génération par modules assemblés, stations d'abord)
+6. ~~Vaisseaux / stations spatiales~~ : ébauche de stations abandonnée (2026-10-30), pas au programme
