@@ -40,7 +40,7 @@ export class PlanetObject extends THREE.Group {
     this.surface = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), new THREE.MeshStandardMaterial({ metalness: 0, fog: false }));
     // La planète projette son ombre sur les anneaux ; l'ombre des anneaux est calculée dans le shader.
     // Projection activée seulement s'il y a des anneaux (voir `update`).
-    addRingShadow(this.surface.material, this.ringUniforms, true);
+    addRingShadow(this.surface.material, this.ringUniforms, 'surface');
     this.spin.add(this.surface);
 
     this.clouds = new THREE.Mesh(
@@ -48,7 +48,7 @@ export class PlanetObject extends THREE.Group {
       new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 1, metalness: 0, fog: false }),
     );
     this.clouds.renderOrder = 1;
-    addRingShadow(this.clouds.material, this.ringUniforms);
+    addRingShadow(this.clouds.material, this.ringUniforms, 'clouds');
     this.spin.add(this.clouds);
 
     this.atmosphere = new THREE.Mesh(
@@ -289,6 +289,7 @@ export class PlanetObject extends THREE.Group {
     for (const m of this.moons) m.object.tick(dt, sunDir);
     this.spin.rotation.y += dt * s * 0.25;
     this.clouds.rotation.y += dt * s * 0.03;
+    this.ringUniforms.uCloudTurn.value = this.clouds.rotation.y;
     const u = this.atmosphere.material.uniforms;
     this.getWorldPosition(u.uCenter.value);
     u.uSunDir.value.copy(sunDir).normalize();

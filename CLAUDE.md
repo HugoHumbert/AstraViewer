@@ -142,7 +142,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   tourbillon, latitude des autres, couleur, intensité ; vérifié sur la carte à plat : haut = nord). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
   la nuit** dans le matériau (`addRingShadow(..., cities)`, coordonnée `vCityUv` propre : `vMapUv` n'existe pas avant
-  la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. De jour, emprise urbaine continue (`urbanArea`,
+  la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. **Nuages de nuit** (signalé par Hugo : invisibles la nuit) : faible clair de ciel bleuté et lueur des villes situées dessous (`addRingShadow(..., 'clouds')`, carte des villes lue au niveau de détail 4 au point du sol sous le nuage, `uCloudTurn` = rotation de la couche des nuages). De jour, emprise urbaine continue (`urbanArea`,
   mêmes régions et métropoles que les lumières) mêlée à la couleur du sol (`cities.day`, `cities.dayColor`). Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
