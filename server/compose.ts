@@ -1,6 +1,6 @@
 import { VIEW_ELEMENT_TYPES, VIEW_LIMITS } from '../shared/view.ts';
 import type { ComposeRequest, ComposeResponse, ComposedElement } from '../shared/registry.ts';
-import { historyText, llmChat } from './llm.ts';
+import { historyText, llmChat, wordsRegex } from './llm.ts';
 
 /** Objets de la bibliothèque proposés à l'IA, par type. */
 export type Catalog = Record<string, { id: string; name: string }[]>;
@@ -73,14 +73,6 @@ const SCHEMA = {
   },
   required: ['name', 'skybox', 'elements', 'lightFrom', 'camera', 'light'],
 };
-
-/**
- * Mots entiers, accents compris (la frontière \b de JavaScript ignore les lettres accentuées :
- * « éclaire » n'était pas reconnu).
- */
-function wordsRegex(words: string[]): RegExp {
-  return new RegExp(`(?<![\\p{L}])(${words.join('|')})(?![\\p{L}])`, 'iu');
-}
 
 /** Mots qui désignent le fond dans une demande (on ne recrée la skybox d'une vue que s'ils apparaissent). */
 const SKY_WORDS = wordsRegex(['fond', 'ciel', 'skybox', 'n[ée]buleuse\\p{L}*', 'voie lact[ée]e', '[ée]toiles', 'galaxies', 't[âa]ches? lumineuses?', 'background', 'sky', 'nebula\\p{L}*', 'milky way', 'backdrop', 'stars']);

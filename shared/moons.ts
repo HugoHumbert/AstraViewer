@@ -13,6 +13,8 @@ export interface Moon {
   orbit: number;
   /** Rotation propre : face de la lune tournée vers la planète, en degrés. */
   spin: number;
+  /** Aspect choisi à la création (sert à savoir si une retouche par prompt change la lune). */
+  style?: MoonStyle;
   params: PlanetParams;
 }
 
@@ -26,6 +28,7 @@ export const MOON_FIELDS = [
 ] as const;
 
 export type MoonStyle = 'barren' | 'rocky' | 'icy' | 'rust' | 'sulfur';
+export const MOON_STYLES: readonly MoonStyle[] = ['barren', 'rocky', 'icy', 'rust', 'sulfur'];
 
 /** Générateur pseudo-aléatoire déterministe (mulberry32). */
 export function random(seed: number) {
@@ -103,13 +106,16 @@ const ORBITS = [25, 155, 50, 130, 5];
 
 /**
  * Nouvelle lune : au-delà des anneaux et des lunes existantes, sur un côté libre.
- * `base` est la fiche par défaut d'une planète (fournie par l'appelant).
+ * `base` est la fiche par défaut d'une planète (fournie par l'appelant) ; `look` impose l'aspect et le
+ * rayon (lunes demandées par prompt).
  */
-export function newMoon(planet: PlanetParams, base: PlanetParams, name: string, seed: number): Moon {
+export function newMoon(planet: PlanetParams, base: PlanetParams, name: string, seed: number, look?: { style: MoonStyle; radiusKm: number }): Moon {
   const existing = planet.moons;
   const R = planet.radiusKm;
   // La première a la proportion de la Lune pour la Terre (0,27) ; les suivantes sont plus petites.
-  const ratio = existing.length ? Math.max(0.03, moonRatio(existing[existing.length - 1], R) * 0.7) : 0.27;
+  const ratio = look
+    ? Math.min(1, look.radiusKm / Math.max(1, R))
+    : existing.length ? Math.max(0.03, moonRatio(existing[existing.length - 1], R) * 0.7) : 0.27;
   const outer = existing.reduce((m, x) => Math.max(m, x.distance + moonRatio(x, R)), ringEdge(planet));
   const distance = Math.min(15, existing.length ? outer * 1.25 + ratio + 0.2 : Math.max(3, outer + ratio + 0.6));
   return {
@@ -117,8 +123,41 @@ export function newMoon(planet: PlanetParams, base: PlanetParams, name: string, 
     distance: +distance.toFixed(2),
     orbit: ORBITS[existing.length % ORBITS.length],
     spin: 0,
-    params: moonParams(base, 'barren', seed, radiusFor(R, ratio)),
+    style: look?.style ?? 'barren',
+    params: moonParams(base, look?.style ?? 'barren', seed, look ? look.radiusKm : radiusFor(R, ratio)),
   };
+}
+
+/** Lune décrite par l'IA : nom, aspect, rayon. */
+export interface MoonRequest {
+  name: string;
+  style: MoonStyle;
+  radiusKm: number;
+}
+
+const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
+/**
+ * Nouvelle liste de lunes demandée par prompt. Une lune déjà là (même nom) garde sa place, et toute sa
+ * fiche si son aspect et son rayon ne changent pas (retouches manuelles comprises) ; les autres sont
+ * ajoutées au-delà, comme avec « Ajouter ». `seed` tire la graine d'une nouvelle lune.
+ */
+export function moonsFromRequest(planet: PlanetParams, base: PlanetParams, list: MoonRequest[], seed: () => number): Moon[] {
+  const out: Moon[] = [];
+  for (const req of list.slice(0, MAX_MOONS)) {
+    const name = req.name.trim().slice(0, 80) || `${out.length + 1}`;
+    const style = MOON_STYLES.includes(req.style) ? req.style : 'barren';
+    const radiusKm = Math.max(200, Math.min(planet.radiusKm, Math.round((Number(req.radiusKm) || 1737) / 10) * 10));
+    const old = planet.moons.find((m) => sameName(m.name, name) && !out.includes(m));
+    if (!old) {
+      out.push(newMoon({ ...planet, moons: out }, base, name, seed(), { style, radiusKm }));
+    } else if ((old.style ?? 'barren') === style && Math.abs(old.params.radiusKm - radiusKm) <= 0.15 * old.params.radiusKm) {
+      out.push(old);
+    } else {
+      out.push({ ...old, style, params: moonParams(base, style, old.params.seed, radiusKm) });
+    }
+  }
+  return out;
 }
 
 /**
@@ -155,6 +194,7 @@ export function sanitizeMoons(input: unknown, sanitizePlanet: (v: unknown) => Pl
       distance: f('distance', 3),
       orbit: f('orbit', 25),
       spin: f('spin', 0),
+      ...(MOON_STYLES.includes(m.style as MoonStyle) ? { style: m.style as MoonStyle } : {}),
       params,
     };
   });
@@ -180,6 +220,7 @@ export function migrateMoonGroup(old: Record<string, unknown>, planet: { seed: n
       distance: +Math.min(15, distance).toFixed(2),
       orbit: ORBITS[i],
       spin: 0,
+      style,
       params: moonParams(base, style, Math.floor(rand() * 100000), radiusFor(planet.radiusKm, s)),
     });
   }

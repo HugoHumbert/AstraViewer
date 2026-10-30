@@ -1,4 +1,6 @@
-import { jsonSchema, sanitize, type ObjectSpec } from '../shared/spec.ts';
+import { defaults, jsonSchema, sanitize, type ObjectSpec, type Params } from '../shared/spec.ts';
+import { planetSpec, type PlanetParams } from '../shared/planet.ts';
+import { MAX_MOONS, MOON_STYLES, moonsFromRequest, type Moon, type MoonRequest } from '../shared/moons.ts';
 import { claudeChat, claudeStatus } from './claude.ts';
 import { openaiChat, openaiStatus } from './openai.ts';
 import { HISTORY_LENGTH, type GenerateRequest, type GenerateResponse, type LlmStatus, type PullProgress } from '../shared/registry.ts';
@@ -72,15 +74,61 @@ HINTS.asteroids = `Art direction hints:
 - Mining or debris cluster: shape cluster, metal 0.3-0.6, clumping high.
 - Keep sizeMax well below spacing and sizeMin well below sizeMax.`;
 
+/**
+ * Mots entiers, accents compris (la frontière \b de JavaScript ignore les lettres accentuées :
+ * « éclaire » n'était pas reconnu).
+ */
+export function wordsRegex(words: string[]): RegExp {
+  return new RegExp(`(?<![\\p{L}])(${words.join('|')})(?![\\p{L}])`, 'iu');
+}
+
+/** Une demande qui parle des lunes (sinon, la liste actuelle est gardée quoi que réponde le modèle). */
+const MOON_WORDS = wordsRegex(['lunes?', 'satellites?', 'moons?', 'moonless']);
+/** Plus aucune lune (« sans lune », « retire les lunes ») : les petits modèles gardaient la liste. */
+const NO_MOON_WORDS = wordsRegex([
+  '(sans|aucune|pas de|plus de) (lunes?|satellites?)',
+  '(retir|enl[eè]v|supprim|ôt|ot)\\p{L}* (toutes )?(les|ses) (lunes|satellites)',
+  '(no|without) (moons?|satellites?)', 'moonless',
+  '(remov|delet)\\p{L}* (all )?(the |its )?(moons|satellites)',
+]);
+
+/** Règle des noms (demande d'Hugo : un nom propre, pas une description). */
+const NAME_RULE = `"name" is a proper name, ideally a single word, that sounds like the name of a real celestial body: a new invented word (unusual syllables, never a common English word), a word borrowed from a foreign or ancient language, or a catalog designation in the style of real catalogs (a survey name or letters, a number, and a letter for a planet). Never a description or an adjective phrase such as "Blue ocean world" or "Planète rouge". If the user gives a name, use it.`;
+
+/** Lunes proches d'une planète : demandées par prompt, construites par le serveur. */
+const MOONS_RULE = `"moons" are the planet's close moons. Use action "keep" (and an empty list) whenever the request does not talk about moons.
+Use action "set" only when the request adds, removes or changes moons; "list" is then the complete new list (at most ${MAX_MOONS}): keep the exact names of the current moons that stay, add the new ones, leave out the removed ones.
+Count exactly: "with a moon" = 1 moon, "two moons" = 2 moons; "add a moon" = the current moons plus 1; "remove the moons" or "no moon" = empty list.
+Moon style: barren (grey dust and craters, like our Moon), rocky (dark grey rock), icy (pale ice with brown cracks, like Europa), rust (reddish brown), sulfur (yellow with volcanoes, like Io).
+radiusKm: our Moon 1737 (a typical large moon), Europa 1560, Io 1820, a small moon 200-600; never more than the planet radius. Moon names follow the same rule as the planet name.`;
+
+const moonsSchema = {
+  type: 'object',
+  properties: {
+    action: { type: 'string', enum: ['keep', 'set'] },
+    list: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, style: { type: 'string', enum: [...MOON_STYLES] }, radiusKm: { type: 'number' } },
+        required: ['name', 'style', 'radiusKm'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['action', 'list'],
+  additionalProperties: false,
+};
+
 function systemPrompt(spec: ObjectSpec): string {
   return `You are the art director of AstraViewer, a tool that creates realistic yet artistic space scenery, in the visual style of Mass Effect and Star Citizen.
 You translate a description into the parameters of a procedural generator of type "${spec.type}" (${spec.label}).
-Answer with a JSON object { "name": string, "params": object } that follows this JSON schema for "params" (every field required, every number within bounds, colors as "#rrggbb"):
+Answer with a JSON object { "name": string, "params": object${spec.type === 'planet' ? ', "moons": object' : ''} } that follows this JSON schema for "params" (every field required, every number within bounds, colors as "#rrggbb"):
 ${JSON.stringify(jsonSchema(spec))}
 
 ${HINTS[spec.type] ?? ''}
 
-"name" is a short evocative name for the object, in the language of the user's request, unless the user gives one.`;
+${NAME_RULE}${spec.type === 'planet' ? `\n\n${MOONS_RULE}` : ''}`;
 }
 
 /** Prompts précédents, pour comprendre « encore », « plus », « non, l'inverse » (vide sans historique). */
@@ -103,23 +151,32 @@ function visibleParams(spec: ObjectSpec, params: Record<string, unknown>) {
   return rest;
 }
 
+/** Lunes actuelles telles que l'IA les voit : nom, aspect, rayon. */
+function moonsText(spec: ObjectSpec, req: GenerateRequest): string {
+  if (spec.type !== 'planet' || !req.current) return '';
+  const moons = (sanitize(spec, req.current.params) as unknown as PlanetParams).moons;
+  const list = moons.map((m) => ({ name: m.name, style: m.style ?? 'barren', radiusKm: m.params.radiusKm }));
+  return `Current moons: ${list.length ? JSON.stringify(list) : 'none'}\n`;
+}
+
 function userPrompt(spec: ObjectSpec, req: GenerateRequest): string {
   if (!req.current) return `Create: ${req.prompt}`;
   return `Current object "${req.current.name}":
 ${JSON.stringify(visibleParams(spec, req.current.params))}
+${moonsText(spec, req)}
 
 ${historyText(req.history)}
 Modify it according to this request. The request may describe a completely different planet: then change whatever is needed, including the kind.
 For small adjustments, keep every other parameter unchanged.
-${req.nameIsPlaceholder ? 'The current name is a placeholder: give the object an evocative name matching the result, in the language of the request.' : 'Keep the name unless asked to rename it.'}
+${req.nameIsPlaceholder ? 'The current name is a placeholder: give the object a proper name (see the rule for "name").' : 'Keep the name unless asked to rename it.'}
 Request: ${req.prompt}`;
 }
 
 function responseSchema(spec: ObjectSpec) {
   return {
     type: 'object',
-    properties: { name: { type: 'string' }, params: jsonSchema(spec) },
-    required: ['name', 'params'],
+    properties: { name: { type: 'string' }, params: jsonSchema(spec), ...(spec.type === 'planet' ? { moons: moonsSchema } : {}) },
+    required: ['name', 'params', ...(spec.type === 'planet' ? ['moons'] : [])],
     additionalProperties: false,
   };
 }
@@ -218,12 +275,30 @@ export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<
   const raw = (await llmChat(req.provider, req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8)) as {
     name?: unknown;
     params?: unknown;
+    moons?: unknown;
   };
   const params = sanitize(spec, raw.params);
-  // La donnée hors curseurs (les lunes) n'est pas montrée à l'IA : on garde celle de l'objet modifié.
+  // La donnée hors curseurs n'est pas dans la fiche de l'IA : on garde celle de l'objet modifié.
   if (spec.extra && req.current) params[spec.extra.key] = sanitize(spec, req.current.params)[spec.extra.key];
   // Les modèles choisissent presque toujours les mêmes graines : on en tire une vraie pour un nouvel objet.
   if ((!req.current || req.randomizeSeed) && 'seed' in params) params.seed = Math.floor(Math.random() * 100000);
+  // Lunes d'une planète : la liste donnée par le modèle, si la demande en parle.
+  if (spec.type === 'planet') params.moons = requestedMoons(params as unknown as PlanetParams, raw.moons, req.prompt) as unknown as Params[string];
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : (req.current?.name ?? spec.label);
   return { name, params };
+}
+
+/**
+ * Lunes après une demande : celles de la fiche, sauf si la demande parle des lunes et que le modèle
+ * donne une nouvelle liste (les petits modèles répondent parfois « set » sans raison).
+ */
+export function requestedMoons(planet: PlanetParams, answer: unknown, prompt: string): Moon[] {
+  if (NO_MOON_WORDS.test(prompt)) return [];
+  const a = (answer && typeof answer === 'object' ? answer : {}) as { action?: unknown; list?: unknown };
+  if (a.action !== 'set' || !Array.isArray(a.list) || !MOON_WORDS.test(prompt)) return planet.moons;
+  const list = a.list
+    .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object')
+    .map((m) => ({ name: String(m.name ?? ''), style: m.style, radiusKm: Number(m.radiusKm) }) as MoonRequest);
+  const base = sanitize(planetSpec, defaults(planetSpec)) as unknown as PlanetParams;
+  return moonsFromRequest(planet, base, list, () => Math.floor(Math.random() * 100000));
 }

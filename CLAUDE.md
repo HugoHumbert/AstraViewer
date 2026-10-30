@@ -163,7 +163,16 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Planètes affiche la lune (bandeau `#moon-banner`, « ← Retour ») ; la planète attend dans `Children.current` et reprend la
   lune au retour (`Children.close`). Enregistrer pendant l'édition d'une lune = retour puis enregistrement de la planète.
   Quitter autrement (bibliothèque, nouveau, import) passe par `confirmDiscard`, qui compte la planète en attente.
-  L'IA ne voit pas les lunes : une retouche par prompt les garde (`generate` remet celles de la fiche actuelle).
+  **Lunes par prompt** (signalé par Hugo : « avec une lune » n'en donnait pas) : l'IA ne voit pas les fiches des
+  lunes, seulement un résumé (`Current moons` : nom, aspect `style`, rayon) et répond un champ `moons`
+  (`action` keep / set, liste complète nom + aspect parmi `MOON_STYLES` + rayon). `requestedMoons` (`server/llm.ts`)
+  n'applique « set » que si la demande parle de lunes (`MOON_WORDS`, les petits modèles répondaient « set » sans
+  raison) et vide la liste sur « sans lune », « retire les lunes » (`NO_MOON_WORDS`, gardaient la liste) ;
+  `moonsFromRequest` (`shared/moons.ts`) garde entière une lune de même nom dont l'aspect et le rayon ne changent pas
+  (retouches manuelles comprises), refait la fiche sinon (même place, même graine), place les nouvelles comme « Ajouter ».
+  Consigne « compte exactement » : sans elle, « avec une lune » en donnait deux (qwen3:8b).
+  **Noms** (demande d'Hugo) : `NAME_RULE`, nom propre d'un seul mot si possible (inventé, langue étrangère ou
+  désignation de catalogue), jamais une description ; pas de nom inventé en exemple : le modèle le recopiait.
   Distances rapprochées pour le cadrage ; l'éditeur recule la caméra quand une lune apparaît. GLB : nœuds `lune_N`.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).

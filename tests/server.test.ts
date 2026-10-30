@@ -105,8 +105,30 @@ describe('génération par IA', () => {
       expect(res.body.params.gas.bands).toBe(40);
       expect(res.body.params.gas.color1).toMatch(/^#[0-9a-f]{6}$/);
       const sent = JSON.parse(fake.mock.calls[0][1]!.body as string);
-      expect(sent.format.required).toEqual(['name', 'params']);
+      expect(sent.format.required).toEqual(['name', 'params', 'moons']);
       expect(sent.think).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('lunes par prompt : ajoutées si la demande en parle, gardées sinon', async () => {
+    const answer = { action: 'set', list: [{ name: 'Tessa', style: 'icy', radiusKm: 1500 }, { name: 'Oru', style: 'nope', radiusKm: 99999 }] };
+    fakeOllama({ name: 'Veyra', params: {}, moons: answer });
+    try {
+      const ask = (prompt: string, params: object = defaults(specs.planet)) =>
+        call('POST', '/api/llm/generate', { type: 'planet', prompt, provider: 'ollama', model: 't', current: { name: 'Veyra', params } });
+      const res = await ask('ajoute deux lunes');
+      const moons = res.body.params.moons;
+      expect(moons.map((m: { name: string }) => m.name)).toEqual(['Tessa', 'Oru']);
+      expect(moons[0]).toMatchObject({ style: 'icy', params: { radiusKm: 1500 } });
+      // Aspect inconnu : désert gris ; rayon borné par celui de la planète.
+      expect(moons[1].style).toBe('barren');
+      expect(moons[1].params.radiusKm).toBeLessThanOrEqual(res.body.params.radiusKm);
+      // La demande ne parle pas des lunes : la réponse « set » du modèle est ignorée.
+      const kept = await ask('plus de nuages', res.body.params);
+      expect(kept.body.params.moons).toEqual(moons);
+      expect((await ask('retire toutes les lunes', res.body.params)).body.params.moons).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -346,7 +368,7 @@ describe('IA indisponible', () => {
 });
 
 describe('contexte des prompts', () => {
-  it('envoie les derniers prompts, sans la liste des lunes, et garde les lunes de l’objet modifié', async () => {
+  it('envoie les derniers prompts, un résumé des lunes (pas leurs fiches), et garde les lunes de l’objet modifié', async () => {
     const fn = fakeOllama({ name: 'Terra', params: { kind: 'terrestrial', rings: { enabled: true } } });
     const params = defaults(specs.planet) as any;
     params.moons = [{ name: 'Lune 1', size: 0.27, distance: 3, orbit: 25, spin: 0, params: defaults(specs.planet) }];
@@ -359,7 +381,8 @@ describe('contexte des prompts', () => {
     const user = body.messages[1].content as string;
     expect(user).toContain('- ajoute des anneaux');
     expect(user).toContain('- plus larges');
-    expect(user).not.toContain('Lune 1');
+    expect(user).toContain('Current moons: [{"name":"Lune 1","style":"barren"');
+    expect(user).not.toContain('"distance"');
     expect(res.body.params.moons).toHaveLength(1);
     expect(res.body.params.moons[0].name).toBe('Lune 1');
   });

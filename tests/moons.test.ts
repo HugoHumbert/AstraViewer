@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaults, jsonSchema, sanitize } from '../shared/spec.ts';
 import { planetSpec, type PlanetParams } from '../shared/planet.ts';
-import { MAX_MOONS, moonPlacement, moonRatio, newMoon } from '../shared/moons.ts';
+import { MAX_MOONS, moonPlacement, moonRatio, moonsFromRequest, newMoon } from '../shared/moons.ts';
 
 const base = () => defaults(planetSpec) as unknown as PlanetParams;
 const withMoons = (n: number, rings = false) => {
@@ -72,5 +72,28 @@ describe('lunes : une liste de planètes autour de la planète', () => {
     const [m] = withMoons(1).moons;
     const s = sanitize(planetSpec, { ...base(), radiusKm: 10000, moons: [{ ...m, size: 0.1 }] }) as unknown as PlanetParams;
     expect(s.moons[0].params.radiusKm).toBe(1000);
+  });
+});
+
+describe('lunes demandées par prompt', () => {
+  const seed = () => 7;
+  it('ajoute les nouvelles lunes avec l’aspect et le rayon demandés, sans chevauchement', () => {
+    const p = base();
+    const moons = moonsFromRequest(p, base(), [{ name: 'A', style: 'sulfur', radiusKm: 1820 }, { name: 'B', style: 'rust', radiusKm: 400 }], seed);
+    expect(moons).toHaveLength(2);
+    expect(moons[0]).toMatchObject({ name: 'A', style: 'sulfur', params: { radiusKm: 1820 } });
+    expect(moons[0].params.lava.amount).toBeGreaterThan(0);
+    expect(moons[1].distance - moonRatio(moons[1], p.radiusKm)).toBeGreaterThan(moons[0].distance + moonRatio(moons[0], p.radiusKm));
+  });
+
+  it('garde une lune existante (place et fiche) si son nom, son aspect et son rayon restent ; la change sinon', () => {
+    const p = withMoons(2);
+    p.moons[0].distance = 4.4;
+    p.moons[0].params.terrain.craters = 0.12; // retouche manuelle
+    const same = moonsFromRequest(p, base(), [{ name: 'lune 1', style: 'barren', radiusKm: p.moons[0].params.radiusKm }], seed);
+    expect(same).toEqual([p.moons[0]]);
+    const icy = moonsFromRequest(p, base(), [{ name: 'Lune 1', style: 'icy', radiusKm: p.moons[0].params.radiusKm }], seed);
+    expect(icy[0]).toMatchObject({ distance: 4.4, style: 'icy', params: { seed: p.moons[0].params.seed } });
+    expect(moonsFromRequest(p, base(), [], seed)).toEqual([]);
   });
 });
