@@ -155,11 +155,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **Villes flottantes** des géantes gazeuses (`floatingCities`) : mêmes sites sans test de terrain (pas près des
   pôles), une soixantaine au plus, chacune une « lanterne » : amas compact de points lumineux nets, contour
   irrégulier (deux quartiers satellites), cœur et halo de lumière diffusée par les nuages ; profondeur propre à
-  chaque ville (une ville profonde est floue, terne, à halo large) ; taille et éclat selon `metro`. Une partie des voisines sont
-  reliées par de fins traits lumineux continus (demande d'Hugo) : `cityLinks` (`shared/cityLinks.ts`, pur et testé)
-  relie chaque ville à la plus proche des plus anciennes (8 fois sur 10) et parfois à une seconde, à moins de
-  0,5 rad ; le trait part de l'ancienne et s'allonge vers la nouvelle à sa naissance (`arcDistance`, largeur au
-  moins un texel par `fwidth`). Essais refusés par Hugo : ponts en pointillés, puis traînées le long des bandes. Pas de marque de jour (`visibleIf` par champ, nouveau
+  chaque ville (une ville profonde est floue, terne, à halo large) ; taille et éclat selon `metro`. Dans une ville
+  haute, les points sont des plateformes reliées par des passerelles (demande d'Hugo : relier les points **au sein**
+  d'une ville, pas les villes entre elles) : `cityNetwork`, un nœud par cellule de 0,007 rad dans le plan tangent,
+  actif selon l'emprise de la ville à sa place, relié à certains voisins (droite, haut, diagonales) ; traits d'au
+  moins un texel (`fwidth`). Juger sur la carte à plat : le gros plan à l'écran agrandit la texture. Essais refusés
+  par Hugo : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes. Pas de marque de jour (`visibleIf` par champ, nouveau
   dans `Field`) ; le dé n'en met qu'une fois sur quatre environ (`constrain`).
   Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures

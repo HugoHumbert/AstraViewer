@@ -95,8 +95,6 @@ float iceAmount(vec3 dir) {
 // Sites des villes (directions), dans leur ordre de naissance (`citySites` dans bake.ts).
 const int CITY_SITES = 96;
 uniform vec3 uCitySites[CITY_SITES];
-// Liaisons des villes flottantes : deux voisines nées avant chaque site (-1 = aucune), `cityLinks`.
-uniform vec2 uCityLinks[CITY_SITES];
 // Poids des grandes métropoles (0 : petites villes seulement, 1 : mégalopoles).
 uniform float uCityMetro;
 // Cœur de l'agglomération la plus proche au texel courant (0 à 1) et part habitable du texel,
@@ -175,17 +173,55 @@ vec4 cityLights(vec3 dir, float base) {
  * compact de points lumineux entouré d'un halo, la lumière diffusée par les nuages. Chacune flotte à sa
  * profondeur : en surface, points nets et halo serré ; plus bas, amas flou, plus terne, halo large. Elles
  * naissent une à une comme les villes telluriques (une au début, une soixantaine à 1) et grandissent.
- * Une partie des villes voisines sont reliées par de fins traits lumineux (`cityLinks`), qui partent de la
- * ville la plus ancienne et s'allongent vers la nouvelle quand elle naît.
- * (Essais abandonnés : ponts en pointillés, puis traînées étirées le long des bandes.)
+ * Dans une ville haute, les plateformes (points brillants) sont reliées par des passerelles (traits fins) :
+ * réseau irrégulier sur une grille déformée, `cityNetwork`.
+ * (Essais abandonnés : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes.)
  */
-/** Distance de `dir` à l'arc de grand cercle allant de `a` vers `b`, parcouru sur la fraction `t`. */
-float arcDistance(vec3 dir, vec3 a, vec3 b, float t) {
-  vec3 n = normalize(cross(a, b));
-  float total = acos(clamp(dot(a, b), -1.0, 1.0));
-  float along = atan(dot(dir, cross(n, a)), dot(dir, a));
-  if (along < 0.0 || along > total * t) return 1e3;
-  return abs(dot(dir, n));
+float segmentDistance(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  return length(p - a - ab * t);
+}
+
+/**
+ * Réseau d'une ville flottante, dans le plan tangent (`q` en cellules) : un nœud par cellule, actif selon
+ * l'emprise de la ville à sa place (`density`, avec les quartiers satellites `s1`, `s2` de rayons `r1`, `r2`),
+ * relié à certains voisins actifs. `px` = taille d'un texel en cellules (traits d'au moins un texel).
+ */
+float cityNetwork(vec2 q, float seed, float rc, vec2 s1, float r1, vec2 s2, float r2, float px) {
+  vec2 cell = floor(q);
+  float lineW = max(0.12, px);
+  float lineK = sqrt(0.12 / lineW);
+  float dotW = max(0.14, px);
+  float dotK = 0.14 / dotW;
+  float net = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 c = cell + vec2(float(x), float(y));
+      vec3 h = hash33(vec3(c, seed));
+      vec2 a = c + 0.15 + 0.7 * h.xy;
+      // Un nœud est actif selon l'emprise de la ville à sa place : dense au centre, épars au bord.
+      float m = max(exp(-dot(a, a) / (rc * rc)), 0.8 * max(exp(-dot(a - s1, a - s1) / (r1 * r1)), exp(-dot(a - s2, a - s2) / (r2 * r2))));
+      if (m < 0.05 || h.z > m * 1.2) continue;
+      float bright = 0.6 + 0.8 * fract(h.z * 17.3);
+      net = max(net, exp(-pow(length(q - a) / dotW, 2.0)) * bright * 1.6 * dotK);
+      // Passerelles vers les voisins de droite, du haut et des diagonales, pas toutes.
+      for (int k = 0; k < 4; k++) {
+        vec2 o = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(0.0, 1.0) : k == 2 ? vec2(1.0, 1.0) : vec2(1.0, -1.0);
+        vec3 hl = hash33(vec3(c * 1.7 + o * 3.1, seed + 11.0));
+        if (hl.x > (k < 2 ? 0.55 : 0.2)) continue;
+        vec2 cb = c + o;
+        vec3 hb = hash33(vec3(cb, seed));
+        vec2 b = cb + 0.15 + 0.7 * hb.xy;
+        float mb = max(exp(-dot(b, b) / (rc * rc)), 0.8 * max(exp(-dot(b - s1, b - s1) / (r1 * r1)), exp(-dot(b - s2, b - s2) / (r2 * r2))));
+        if (mb < 0.05 || hb.z > mb * 1.2) continue;
+        float d = segmentDistance(q, a, b);
+        float line = (1.0 - smoothstep(lineW * 0.5, lineW * 1.5, d)) * lineK;
+        net = max(net, line * (0.6 + 0.3 * hl.y));
+      }
+    }
+  }
+  return net;
 }
 
 vec4 floatingCities(vec3 dir) {
@@ -194,12 +230,9 @@ vec4 floatingCities(vec3 dir) {
   // Points lumineux distincts : plateformes et quartiers.
   float dots = smoothstep(0.35, 0.85, snoise(dir * 900.0 + uSeed * 1.9)) * 1.6;
   float fine = smoothstep(0.5, 0.9, snoise(dir * 2000.0 + uSeed * 3.1)) * 1.4;
-  // Taille d'un texel, pour que les traits gardent au moins un texel de large sans scintiller.
-  float px = length(fwidth(dir));
-  float width = 0.0007 + 0.0006 * uCityMetro;
-  float lineW = max(width, px);
-  // Le long d'un trait : petites lumières (navettes, relais) sur un fond plus faible.
-  float beads = 0.55 + 0.45 * smoothstep(0.2, 0.8, snoise(dir * 1100.0 + uSeed * 5.3));
+  // Taille d'une cellule du réseau (une plateforme par cellule) et d'un texel.
+  const float CELL = 0.007;
+  float px = length(fwidth(dir)) / CELL;
   for (int i = 0; i < CITY_SITES; i++) {
     float birth = 0.6 * pow(float(i) / 50.0, 1.5);
     if (uCities <= birth) break;
@@ -228,27 +261,17 @@ vec4 floatingCities(vec3 dir) {
     float mask = max(exp(-x * x), 0.8 * max(exp(-x1 * x1), exp(-x2 * x2)));
     // Une ville haute montre des points nets ; une ville profonde n'est plus qu'une tache floue.
     float sharp = 1.0 - depth;
-    float cluster = mask * mix(0.25, 0.08 + dots + fine, sharp) * (0.35 + 0.65 * sharp);
+    // Réseau dans le plan tangent : plateformes reliées par des passerelles.
+    vec2 q = vec2(dot(dir - c, east), dot(dir - c, north)) / CELL;
+    vec2 q1 = vec2(dot(s1 - c, east), dot(s1 - c, north)) / CELL;
+    vec2 q2 = vec2(dot(s2 - c, east), dot(s2 - c, north)) / CELL;
+    float net = sharp > 0.15 ? cityNetwork(q, float(i) * 3.7 + uSeed.y, r / CELL, q1, r * 0.55 / CELL, q2, (r * 0.4 * h3.z + r * 0.2) / CELL, px) : 0.0;
+    float cluster = mask * mix(0.25, 0.04 + 0.2 * fine, sharp) * (0.35 + 0.65 * sharp) + net * sharp;
     float core = exp(-x * x * 5.0) * (0.15 + 0.5 * uCityMetro) * (0.3 + 0.7 * sharp);
     // Halo : lumière diffusée par les nuages autour de la ville, plus large pour une ville profonde.
     float hh = d / halo;
     float glow = exp(-hh * hh * 3.0) * (0.04 + 0.05 * depth) * (0.6 + uCityMetro);
     light = max(light, cluster + core + glow);
-  }
-  for (int i = 0; i < CITY_SITES; i++) {
-    float birth = 0.6 * pow(float(i) / 50.0, 1.5);
-    if (uCities <= birth) break;
-    // Le trait apparaît avec la nouvelle ville et s'allonge depuis l'ancienne.
-    float t = smoothstep(0.0, 0.12, uCities - birth);
-    vec2 links = uCityLinks[i];
-    for (int k = 0; k < 2; k++) {
-      int j = int(k == 0 ? links.x : links.y);
-      if (j < 0) continue;
-      float dist = arcDistance(dir, uCitySites[j], uCitySites[i], t);
-      if (dist >= lineW * 2.0) continue;
-      float line = (1.0 - smoothstep(lineW * 0.5, lineW * 1.5, dist)) * (width / lineW);
-      light = max(light, line * beads * (0.35 + 0.3 * uCityMetro));
-    }
   }
   return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }
