@@ -39,6 +39,7 @@ export const specEn: Record<string, string> = {
   'planet.lava.intensity': 'Intensity',
   'planet.cities': 'Cities',
   'planet.cities.amount': 'Urbanization',
+  'planet.cities.metro': 'Metropolises',
   'planet.cities.color': 'Color',
   'planet.cities.intensity': 'Intensity',
   'planet.cities.day': 'Daytime footprint',

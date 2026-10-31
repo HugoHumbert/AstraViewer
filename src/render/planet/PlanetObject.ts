@@ -108,7 +108,7 @@ export class PlanetObject extends THREE.Group {
     m.emissiveMap = lava ? b.texture('emissive') : null;
     m.emissive.set(lava ? 0xffffff : 0x000000);
     m.emissiveIntensity = p.lava.intensity;
-    const cities = p.kind === 'terrestrial' && p.cities.amount > 0;
+    const cities = p.cities.amount > 0;
     this.ringUniforms.uCityMap.value = cities ? b.texture('cities') : null;
     this.ringUniforms.uCityIntensity.value = cities ? p.cities.intensity * 1.5 : 0;
     m.needsUpdate = true;

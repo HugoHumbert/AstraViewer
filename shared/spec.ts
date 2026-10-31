@@ -3,8 +3,11 @@
 // - imposer le format de sortie à l'IA (JSON Schema),
 // - valider et compléter les fiches (enregistrées ou produites par l'IA).
 
-/** `note` : clé de traduction d'une remarque affichée sous le contrôle. */
-export type Field = { note?: string } & (
+/**
+ * `note` : clé de traduction d'une remarque affichée sous le contrôle.
+ * `visibleIf` : contrôle affiché seulement si la condition est vraie (la valeur reste dans la fiche).
+ */
+export type Field = { note?: string; visibleIf?: (p: Params) => boolean } & (
   | { type: 'number'; key: string; label: string; doc: string; min: number; max: number; step?: number; default: number }
   | { type: 'int'; key: string; label: string; doc: string; min: number; max: number; default: number }
   | { type: 'color'; key: string; label: string; doc: string; default: string }

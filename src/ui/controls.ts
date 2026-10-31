@@ -96,7 +96,7 @@ export class ControlsPanel {
     const sum = document.createElement('summary');
     sum.textContent = label;
     det.append(sum);
-    for (const f of fields) det.append(this.row(f, groupKey));
+    for (const f of fields) if (!f.visibleIf || f.visibleIf(this.params)) det.append(this.row(f, groupKey));
     return det;
   }
 

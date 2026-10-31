@@ -93,10 +93,16 @@ float iceAmount(vec3 dir) {
 }
 
 // Sites des villes (directions), dans leur ordre de naissance (`citySites` dans bake.ts).
-const int CITY_SITES = 64;
+const int CITY_SITES = 96;
 uniform vec3 uCitySites[CITY_SITES];
-// Cœur de l'agglomération la plus proche au texel courant (0 à 1), calculé par cityRegions.
+// Ponts des villes flottantes : indice du site auquel chaque site est relié (-1 : aucun).
+uniform float uCityLinks[CITY_SITES];
+// Poids des grandes métropoles (0 : petites villes seulement, 1 : mégalopoles).
+uniform float uCityMetro;
+// Cœur de l'agglomération la plus proche au texel courant (0 à 1) et part habitable du texel,
+// calculés par cityRegions.
 float gCityCore;
+float gCityHabitable;
 
 // Coordonnée de texture d'une direction (inverse de dirFromUv).
 vec2 uvFromDir(vec3 d) {
@@ -112,10 +118,12 @@ vec2 uvFromDir(vec3 d) {
  */
 float cityRegions(vec3 dir, float h, float ice, float lava) {
   gCityCore = 0.0;
+  gCityHabitable = 0.0;
   if (uCities <= 0.0 || h < gSea) return 0.0;
   float t = landT(h);
   // Les reliefs se peuplent aussi quand l'urbanisation est forte.
   float habitable = (1.0 - smoothstep(0.3 + 0.35 * uCities, 0.6 + 0.4 * uCities, t)) * (1.0 - ice) * (1.0 - lava);
+  gCityHabitable = habitable;
   if (habitable <= 0.0) return 0.0;
   // Contours irréguliers : la distance au centre est déformée par un bruit.
   float warp = 1.0 + 0.45 * fbm(dir * 7.0 + uSeed + 60.0, 4);
@@ -129,17 +137,17 @@ float cityRegions(vec3 dir, float h, float ice, float lava) {
     float seaC = uSea - hc.b;
     if (hc.r < seaC || (hc.r - max(sea, seaC)) / max(0.08, 0.62 - sea) > 0.45) continue;
     if (uCaps > 0.0 && abs(c.y) > 1.0 - uCaps * 0.9) continue;
-    // Naissance : la 1re dès le début, la 2e vers 0,01, la 5e vers 0,05, la 25e vers 0,6.
-    float birth = 0.6 * pow(born / 24.0, 1.6);
+    // Naissance : deux villes dès 0,005, une dizaine vers 0,1, une trentaine vers 0,5.
+    float birth = 0.5 * pow(born / 30.0, 1.4);
     born += 1.0;
     if (uCities <= birth) continue;
     float grow = uCities - birth;
     // Rayon angulaire : petite ville à la naissance, puis grandit ; à la fin, tout se rejoint.
-    float r = 0.035 * smoothstep(0.0, 0.01, grow) + 0.45 * grow + 1.2 * smoothstep(0.7, 1.0, uCities);
+    float r = 0.03 * smoothstep(0.0, 0.01, grow) + 0.5 * grow + 1.2 * smoothstep(0.7, 1.0, uCities);
     float d = length(dir - c) / r * warp;
     region = max(region, 1.0 - smoothstep(0.55, 1.0, d));
-    // Cœur dense : compact (centre-ville), il ne grandit que peu ; le reste se remplit de banlieues.
-    float dc = length(dir - c) / (0.02 + 0.06 * min(grow, 0.5)) * warp;
+    // Cœur dense (centre-ville) : sa taille suit le curseur des métropoles, et grandit peu avec la ville.
+    float dc = length(dir - c) / ((0.008 + 0.03 * uCityMetro) * (1.0 + 2.0 * min(grow, 0.5))) * warp;
     gCityCore = max(gCityCore, 1.0 - smoothstep(0.0, 1.0, dc));
   }
   gCityCore *= habitable;
@@ -148,15 +156,53 @@ float cityRegions(vec3 dir, float h, float ice, float lava) {
 
 /** Lumières des villes : cœurs des agglomérations, métropoles, semis de petites villes et routes ténues. */
 vec4 cityLights(vec3 dir, float base) {
-  if (base <= 0.0) return vec4(uCityColor, 0.0);
-  float metro = smoothstep(0.72, 0.95, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
-  float towns = pow(max(snoise(dir * 260.0 + uSeed * 2.1), 0.0), 6.0) * (0.4 + uCities);
+  // Villages isolés hors des agglomérations, de plus en plus nombreux avec l'urbanisation.
+  float rural = gCityHabitable * uCities * uCities * pow(max(snoise(dir * 340.0 + uSeed * 3.3), 0.0), 8.0) * 1.5;
+  if (base <= 0.0) return vec4(uCityColor, clamp(rural, 0.0, 1.0));
+  float metro = smoothstep(0.72, 0.95, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5) * (0.15 + 0.9 * uCityMetro);
   // max : le bruit peut dépasser 1 en valeur absolue, et pow(négatif) est indéfini.
+  float towns = pow(max(snoise(dir * 260.0 + uSeed * 2.1), 0.0), 5.0) * (0.7 + 0.8 * uCities)
+              + pow(max(snoise(dir * 520.0 + uSeed * 4.7), 0.0), 6.0) * 0.6;
   float roads = pow(max(1.0 - abs(snoise(dir * 60.0 + uSeed * 0.7)), 0.0), 30.0) * 0.25;
   // Cœur : dense mais grenu (quartiers), pour qu'une ville isolée se voie comme une ville.
   float grain = 0.5 + 0.5 * snoise(dir * 180.0 + uSeed * 1.7);
-  float core = gCityCore * (0.35 + 0.65 * grain);
-  return vec4(uCityColor, clamp(base * (metro * 0.8 + towns + roads) + core * 0.7, 0.0, 1.0));
+  float core = gCityCore * (0.35 + 0.65 * grain) * (0.25 + 0.6 * uCityMetro);
+  return vec4(uCityColor, clamp(base * (metro * 0.8 + towns + roads) + core + rural, 0.0, 1.0));
+}
+
+/**
+ * Villes flottantes d'une géante gazeuse : petits amas lumineux, peu nombreux, reliés par de longs
+ * ponts (chaque ville au plus proche des villes plus anciennes) vus comme des pointillés brillants.
+ */
+vec4 floatingCities(vec3 dir) {
+  if (uCities <= 0.0) return vec4(uCityColor, 0.0);
+  float light = 0.0;
+  float grain = 0.5 + 0.5 * snoise(dir * 420.0 + uSeed * 1.9);
+  for (int i = 0; i < CITY_SITES; i++) {
+    // Naissance : une ville au début, une trentaine à 1 (moins concentrées que sur une planète tellurique).
+    float birth = 0.6 * pow(float(i) / 24.0, 1.6);
+    if (uCities <= birth) break;
+    vec3 c = uCitySites[i];
+    float grow = uCities - birth;
+    float r = (0.012 + 0.02 * uCityMetro) * (1.0 + grow) * smoothstep(0.0, 0.01, grow);
+    float d = length(dir - c) / r;
+    // Amas : cœur plein, puis halo de quartiers épars.
+    light = max(light, (1.0 - smoothstep(0.0, 0.45, d)) * 0.8 + (1.0 - smoothstep(0.3, 1.0, d)) * grain * grain * 0.6);
+    // Pont vers la ville liée : arc de grand cercle, en pointillés.
+    int j = int(uCityLinks[i]);
+    if (j < 0) continue;
+    vec3 b = uCitySites[j];
+    vec3 n = normalize(cross(c, b));
+    float off = abs(dot(dir, n));
+    if (off > 0.0025 || dot(cross(c, dir), n) < 0.0 || dot(cross(dir, b), n) < 0.0) continue;
+    // Points espacés le long du pont (un tous les 0,02 radian, soit ~1400 km sur Jupiter).
+    float along = acos(clamp(dot(dir, c), -1.0, 1.0)) / 0.02;
+    float dash = 1.0 - smoothstep(0.08, 0.16, abs(fract(along) - 0.5));
+    // Le pont se construit en même temps que la ville.
+    float built = smoothstep(0.0, 0.02, grow);
+    light = max(light, (1.0 - smoothstep(0.0008, 0.0022, off)) * (0.12 + 0.5 * dash) * built);
+  }
+  return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }
 
 /** Emprise des villes vue de jour : zones continues, denses au centre, effilochées en périphérie. */
@@ -210,9 +256,9 @@ Surface terrestrial(vec3 dir, vec2 hm) {
     // variations même avec une couleur noire (quartiers, avenues), comme les lumières de nuit.
     float blocks = fbm(dir * 220.0 + uSeed, 3) * 0.5 + 0.5;
     float streets = fbm(dir * 640.0 + uSeed * 1.9, 2) * 0.5 + 0.5;
-    float shade = 0.75 + 0.5 * blocks - 0.2 * urban;
     float dense = cityLights(dir, base).a; // même motif que les lumières de nuit
-    vec3 city = uCityDayColor * shade + vec3(max(0.035 * (blocks - 0.35) + 0.025 * (streets - 0.5) + 0.06 * dense, 0.0));
+    float shade = (0.55 + 0.9 * blocks - 0.25 * urban) * (0.7 + 0.7 * dense);
+    vec3 city = uCityDayColor * shade + vec3(max(0.06 * (blocks - 0.3) + 0.05 * (streets - 0.5) + 0.14 * dense, 0.0));
     s.albedo = mix(s.albedo, city, cover);
   }
 
@@ -361,7 +407,7 @@ void main() {
   if (uOutput == 4) { outColor = uKind == 1 ? vec4(uCloudColor, 0.0) : clouds(dir); return; }
 
   if (uKind == 1) {
-    if (uOutput == 5) { outColor = vec4(0.0); return; }
+    if (uOutput == 5) { outColor = floatingCities(dir); return; }
     if (uOutput == 0) outColor = vec4(gasGiant(dir), 1.0);
     else if (uOutput == 1) outColor = vec4(0.5, 0.5, 1.0, 1.0);
     else if (uOutput == 2) outColor = vec4(1.0, 0.75, 0.0, 1.0);

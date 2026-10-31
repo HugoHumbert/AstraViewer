@@ -95,7 +95,7 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
 
   // Villes : coque émissive juste au-dessus du sol (le glTF ne sait pas les limiter à la nuit :
   // elle est séparée pour être masquée ou pilotée par la lumière dans Blender ou Unreal).
-  if (p.kind === 'terrestrial' && p.cities.amount > 0) {
+  if (p.cities.amount > 0) {
     const cityTex = tex('cities', true);
     // Couleur de base = couleur de jour des villes (déjà dans le sol) : la coque n'assombrit pas la
     // face éclairée ; seule son émission (à n'afficher que la nuit) ajoute la lumière.
@@ -132,7 +132,7 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
       atmosphere: p.atmosphere.enabled
         ? { color: p.atmosphere.color, density: p.atmosphere.density, heightRelative: p.atmosphere.thickness }
         : null,
-      cityLights: p.kind === 'terrestrial' && p.cities.amount > 0 ? 'mesh lumieres_nuit : à n’afficher que sur la face de nuit' : null,
+      cityLights: p.cities.amount > 0 ? 'mesh lumieres_nuit : à n’afficher que sur la face de nuit' : null,
       unit: '1 unité = 1 rayon planétaire',
       moons: p.moons.length > 0 ? 'nœuds lune_N : distances rapprochées pour le cadrage (pas à l’échelle réelle)' : null,
       radiusKm: p.radiusKm,

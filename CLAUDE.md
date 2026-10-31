@@ -144,13 +144,19 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   la nuit** dans le matériau (`addRingShadow(..., cities)`, coordonnée `vCityUv` propre : `vMapUv` n'existe pas avant
   la première texture) ; dans le GLB, coque séparée `lumieres_nuit`. **Nuages de nuit** (signalé par Hugo : invisibles la nuit) : faible clair de ciel bleuté et lueur des villes situées dessous (`addRingShadow(..., 'clouds')`, carte des villes lue au niveau de détail 4 au point du sol sous le nuage, `uCloudTurn` = rotation de la couche des nuages). De jour, emprise urbaine continue (`urbanArea`,
   mêmes régions et métropoles que les lumières) mêlée à la couleur du sol (`cities.day`, `cities.dayColor`).
-  **Croissance des villes** (demande d'Hugo : 0,01 semait déjà une dizaine de villes) : 64 sites tirés sur la sphère
+  **Croissance des villes** (demande d'Hugo : 0,01 semait déjà une dizaine de villes) : 96 sites tirés sur la sphère
   (`citySites` dans `bake.ts`, uniforme `uCitySites`), dans leur ordre de naissance ; le shader ne garde que ceux sur
-  une terre basse hors des calottes (hauteur relue au site) ; la k-ième ville habitable naît à 0,6·(k/24)^1,6
-  (une à 0,005, trois vers 0,02), puis son rayon grandit avec l'urbanisation, jusqu'à couvrir les continents à 1
-  (les reliefs deviennent habitables aussi). Cœurs denses compacts (`gCityCore`), le reste se remplit de banlieues
-  (sinon un aplat orange à 1). **Marque de jour à 1** : emprise continue (toute la région) qui couvre entièrement le
-  sol ; nuances ajoutées (quartiers, avenues, motif des lumières) pour qu'une couleur noire reste « urbaine ». Cratères : signal dans le canal A de la cible de
+  une terre basse hors des calottes (hauteur relue au site) ; la k-ième ville habitable naît à 0,5·(k/30)^1,4
+  (deux à 0,005, une dizaine vers 0,1), puis son rayon grandit avec l'urbanisation, jusqu'à couvrir les continents à 1
+  (les reliefs deviennent habitables aussi) ; villages épars hors des agglomérations (`rural`, croît comme u²).
+  Curseur **Métropoles** (`cities.metro`, demande d'Hugo : centres trop intenses) : taille et éclat des cœurs denses
+  (`gCityCore`) et des grandes taches (`metro`). **Marque de jour à 1** : emprise continue (toute la région) qui
+  couvre entièrement le sol ; nuances fortes (quartiers, avenues, motif des lumières) même en noir.
+  **Villes flottantes** des géantes gazeuses (idée d'Hugo, `floatingCities`) : mêmes sites sans test de terrain,
+  une trentaine au plus, petits amas reliés chacun au plus proche des sites nés avant lui (`cityLinks`, uniforme
+  `uCityLinks`) par un pont en arc de grand cercle, en pointillés (un point tous les 0,02 rad : plus serrés, ils se
+  fondaient en trait continu) ; pas de marque de jour (`visibleIf` par champ, nouveau dans `Field`) ; le dé n'en met
+  qu'une fois sur quatre environ (`constrain`). Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).

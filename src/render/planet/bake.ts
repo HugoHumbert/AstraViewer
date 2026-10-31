@@ -73,7 +73,7 @@ export class PlanetBaker {
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
-          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites'].map((k) => [k, { value: null as unknown }]),
+          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityLinks', 'uCityMetro'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -179,7 +179,10 @@ export class PlanetBaker {
     set('uCityColor', color(p.cities.color));
     set('uCityDayColor', color(p.cities.dayColor));
     set('uCityDay', p.cities.day);
-    set('uCitySites', citySites(p.seed));
+    const sites = citySites(p.seed);
+    set('uCitySites', sites);
+    set('uCityLinks', cityLinks(sites));
+    set('uCityMetro', p.cities.metro);
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
     set('uCyclones', p.storms.count);
@@ -188,7 +191,7 @@ export class PlanetBaker {
 
     this.quad.material = this.surfaceMat;
     // Villes : couche calculée (et allouée) seulement si la planète en a.
-    const cities = p.kind === 'terrestrial' && p.cities.amount > 0;
+    const cities = p.cities.amount > 0;
     if (cities && !this.targets.has('cities')) this.targets.set('cities', this.makeTarget('cities', width));
     for (const layer of LAYERS) {
       if (layer === 'cities' && !cities) continue;
@@ -236,7 +239,7 @@ export class PlanetBaker {
 }
 
 /** Nombre de sites de villes candidats (`CITY_SITES` dans surface.frag). */
-const CITY_SITES = 64;
+const CITY_SITES = 96;
 
 /**
  * Sites des villes : directions tirées au hasard sur la sphère, dans leur ordre de naissance. Le shader
@@ -250,5 +253,17 @@ function citySites(seed: number): THREE.Vector3[] {
     const a = rand() * Math.PI * 2;
     const r = Math.sqrt(1 - z * z);
     return new THREE.Vector3(r * Math.cos(a), z, r * Math.sin(a));
+  });
+}
+
+/**
+ * Ponts des villes flottantes (géantes gazeuses) : chaque site est relié au plus proche des sites nés
+ * avant lui (réseau qui grandit avec les villes). -1 pour le premier.
+ */
+function cityLinks(sites: THREE.Vector3[]): number[] {
+  return sites.map((s, i) => {
+    let best = -1;
+    for (let j = 0; j < i; j++) if (best < 0 || s.dot(sites[j]) > s.dot(sites[best])) best = j;
+    return best;
   });
 }
