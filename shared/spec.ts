@@ -21,6 +21,8 @@ export interface Group {
   fields: Field[];
   /** Groupe affiché seulement si la condition est vraie (le groupe reste dans la fiche). */
   visibleIf?: (p: Params) => boolean;
+  /** Autre libellé quand la condition est vraie (traduit par le chemin `type.groupe.key`). */
+  altLabel?: { when: (p: Params) => boolean; key: string; label: string };
 }
 
 export interface ObjectSpec {

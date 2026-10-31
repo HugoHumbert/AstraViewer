@@ -70,7 +70,9 @@ export class ControlsPanel {
     if (this.spec.root.length) this.el.append(this.section('__root', t('controls.general'), this.spec.root, null));
     for (const g of this.spec.groups) {
       if (g.visibleIf && !g.visibleIf(this.params)) continue;
-      this.el.append(this.section(g.key, specLabel(`${this.spec.type}.${g.key}`, g.label), g.fields, g.key));
+      const alt = g.altLabel?.when(this.params) ? g.altLabel : null;
+      const label = alt ? specLabel(`${this.spec.type}.${g.key}.${alt.key}`, alt.label) : specLabel(`${this.spec.type}.${g.key}`, g.label);
+      this.el.append(this.section(g.key, label, g.fields, g.key));
     }
     const extra = this.extra?.(structuredClone(this.params), (params, kind, rerender) => {
       this.params = structuredClone(params);

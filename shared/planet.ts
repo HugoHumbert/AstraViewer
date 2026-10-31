@@ -96,7 +96,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'cities', label: 'Villes',
+      key: 'cities', label: 'Villes', altLabel: { when: (p) => p.kind === 'gas', key: 'floating', label: 'Villes flottantes' },
       fields: [
         { type: 'number', key: 'amount', label: 'Urbanisation', min: 0, max: 1, step: 0.01, default: 0, doc: 'City lights on the night side, cities appear one by one then spread: 0 = uninhabited, 0.01 = one or two cities, 0.3 = Earth today, 0.7+ = heavily urbanized, 1 = ecumenopolis. On a gas giant: floating cities, glowing clusters drifting in the clouds (0 for most gas giants)' },
         { type: 'number', key: 'metro', label: 'Métropoles', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'Size and brightness of the big city cores: 0 = only scattered towns, 0.35 = a few bright metropolises, 1 = huge glowing megacities' },

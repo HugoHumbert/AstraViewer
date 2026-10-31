@@ -157,7 +157,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   irrégulier (deux quartiers satellites), cœur et halo de lumière diffusée par les nuages ; profondeur propre à
   chaque ville (une ville profonde est floue, terne, à halo large) ; taille et éclat selon `metro`. Essais refusés
   par Hugo : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes ; sur les lanternes,
-  traits entre villes voisines puis passerelles entre les points d'une ville, refusés aussi (pas de traits). Pas de marque de jour (`visibleIf` par champ, nouveau
+  traits entre villes voisines puis passerelles entre les points d'une ville, refusés aussi (pas de traits). Rubrique intitulée « Villes flottantes » sur une géante gazeuse (`altLabel` d'un groupe, traduit par `planet.cities.floating`). Pas de marque de jour (`visibleIf` par champ, nouveau
   dans `Field`) ; le dé n'en met qu'une fois sur quatre environ (`constrain`).
   Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
