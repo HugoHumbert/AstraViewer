@@ -27,7 +27,7 @@ const HINTS: Record<string, string> = {
 - Clouds: clouds.equator (+1 equatorial, -1 polar) and clouds.bands (Earth-like latitude bands ~0.3-0.6). Storms: storms.count 1-3 for a few hurricanes, 6-12 for a stormy world; storms.latitude 10-30 tropical, 60-80 polar; storms need some cloud coverage to show well.
 - Asymmetric ice: ice.balance (+1 only north cap, -1 only south cap).
 - Inhabited worlds: cities.amount 0.2-0.5 (Earth ~0.3), up to 1 for a city-planet; uninhabited: 0. cities.metro for the weight of the big metropolises.
-- Gas giants: cities.amount 0 unless the user asks for floating cities (then 0.2-0.6: scattered glowing clusters of platforms linked by walkways, drifting in the clouds).
+- Gas giants: cities.amount 0 unless the user asks for floating cities (then 0.2-0.6: scattered glowing clusters drifting in the clouds).
 - Craters: terrain.craters with terrain.craterSize (0.3 small pits, 3 giant basins).
 - Multiple rings: rings.count 2-4 with rings.separation; rings.tiltSpread only for explicit fantasy requests.
 - Alien worlds may use unusual palettes (purple vegetation, teal oceans, pink skies) but keep them harmonious and cinematic.
