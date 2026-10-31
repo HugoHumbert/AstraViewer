@@ -95,8 +95,6 @@ float iceAmount(vec3 dir) {
 // Sites des villes (directions), dans leur ordre de naissance (`citySites` dans bake.ts).
 const int CITY_SITES = 96;
 uniform vec3 uCitySites[CITY_SITES];
-// Ponts des villes flottantes : indice du site auquel chaque site est relié (-1 : aucun).
-uniform float uCityLinks[CITY_SITES];
 // Poids des grandes métropoles (0 : petites villes seulement, 1 : mégalopoles).
 uniform float uCityMetro;
 // Cœur de l'agglomération la plus proche au texel courant (0 à 1) et part habitable du texel,
@@ -171,36 +169,37 @@ vec4 cityLights(vec3 dir, float base) {
 }
 
 /**
- * Villes flottantes d'une géante gazeuse : petits amas lumineux, peu nombreux, reliés par de longs
- * ponts (chaque ville au plus proche des villes plus anciennes) vus comme des pointillés brillants.
+ * Villes flottantes d'une géante gazeuse : chapelets de plateformes portés par les vents, étirés le
+ * long des bandes (traînées fines et ondulées de points lumineux, plus denses au centre). Elles naissent
+ * une à une comme les villes telluriques (une au début, une cinquantaine à 1) et s'allongent en grandissant.
+ * (Premier essai abandonné : amas reliés par des ponts en pointillés, peu convaincant.)
  */
 vec4 floatingCities(vec3 dir) {
   if (uCities <= 0.0) return vec4(uCityColor, 0.0);
   float light = 0.0;
-  float grain = 0.5 + 0.5 * snoise(dir * 420.0 + uSeed * 1.9);
+  // Points lumineux : plateformes isolées, plus ou moins brillantes.
+  float dots = pow(max(snoise(dir * 650.0 + uSeed * 1.9), 0.0), 3.0);
+  float haze = 0.5 + 0.5 * snoise(dir * 160.0 + uSeed * 2.3);
   for (int i = 0; i < CITY_SITES; i++) {
-    // Naissance : une ville au début, une trentaine à 1 (moins concentrées que sur une planète tellurique).
-    float birth = 0.6 * pow(float(i) / 24.0, 1.6);
+    float birth = 0.6 * pow(float(i) / 40.0, 1.5);
     if (uCities <= birth) break;
     vec3 c = uCitySites[i];
+    // Pas trop près des pôles : les bandes y deviennent chaotiques.
+    if (abs(c.y) > 0.85) continue;
     float grow = uCities - birth;
-    float r = (0.012 + 0.02 * uCityMetro) * (1.0 + grow) * smoothstep(0.0, 0.01, grow);
-    float d = length(dir - c) / r;
-    // Amas : cœur plein, puis halo de quartiers épars.
-    light = max(light, (1.0 - smoothstep(0.0, 0.45, d)) * 0.8 + (1.0 - smoothstep(0.3, 1.0, d)) * grain * grain * 0.6);
-    // Pont vers la ville liée : arc de grand cercle, en pointillés.
-    int j = int(uCityLinks[i]);
-    if (j < 0) continue;
-    vec3 b = uCitySites[j];
-    vec3 n = normalize(cross(c, b));
-    float off = abs(dot(dir, n));
-    if (off > 0.0025 || dot(cross(c, dir), n) < 0.0 || dot(cross(dir, b), n) < 0.0) continue;
-    // Points espacés le long du pont (un tous les 0,02 radian, soit ~1400 km sur Jupiter).
-    float along = acos(clamp(dot(dir, c), -1.0, 1.0)) / 0.02;
-    float dash = 1.0 - smoothstep(0.08, 0.16, abs(fract(along) - 0.5));
-    // Le pont se construit en même temps que la ville.
-    float built = smoothstep(0.0, 0.02, grow);
-    light = max(light, (1.0 - smoothstep(0.0008, 0.0022, off)) * (0.12 + 0.5 * dash) * built);
+    vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), c));
+    vec3 north = cross(c, east);
+    vec3 off = dir - c;
+    float a = dot(off, east);
+    // Longueur selon l'âge et le curseur des métropoles ; largeur quelques centièmes de la longueur.
+    float len = (0.04 + 0.05 * uCityMetro) * (0.4 + 1.6 * grow) * smoothstep(0.0, 0.01, grow);
+    // Arc léger le long de la traînée : les vents ne sont pas parfaitement réguliers.
+    float b = dot(off, north) - 0.06 * len * sin(a / len * 2.2 + float(i) * 2.7);
+    float d = length(vec2(a / len, b / (len * (0.035 + 0.035 * uCityMetro))));
+    if (d >= 1.0) continue;
+    float body = 1.0 - smoothstep(0.0, 1.0, d);
+    float core = (1.0 - smoothstep(0.0, 0.35, d)) * (0.15 + 0.6 * uCityMetro);
+    light = max(light, body * (0.12 * haze + 1.4 * dots) + core * (0.5 + 0.5 * dots));
   }
   return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }

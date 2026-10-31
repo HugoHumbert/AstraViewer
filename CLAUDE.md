@@ -152,11 +152,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Curseur **Métropoles** (`cities.metro`, demande d'Hugo : centres trop intenses) : taille et éclat des cœurs denses
   (`gCityCore`) et des grandes taches (`metro`). **Marque de jour à 1** : emprise continue (toute la région) qui
   couvre entièrement le sol ; nuances fortes (quartiers, avenues, motif des lumières) même en noir.
-  **Villes flottantes** des géantes gazeuses (idée d'Hugo, `floatingCities`) : mêmes sites sans test de terrain,
-  une trentaine au plus, petits amas reliés chacun au plus proche des sites nés avant lui (`cityLinks`, uniforme
-  `uCityLinks`) par un pont en arc de grand cercle, en pointillés (un point tous les 0,02 rad : plus serrés, ils se
-  fondaient en trait continu) ; pas de marque de jour (`visibleIf` par champ, nouveau dans `Field`) ; le dé n'en met
-  qu'une fois sur quatre environ (`constrain`). Cratères : signal dans le canal A de la cible de
+  **Villes flottantes** des géantes gazeuses (`floatingCities`) : mêmes sites sans test de terrain (pas près des
+  pôles), une cinquantaine au plus, chacune une traînée fine étirée vers l'est (le long des bandes), en léger arc,
+  faite de points lumineux, qui s'allonge en grandissant (longueur et éclat du cœur selon `metro`). Premier essai
+  (amas reliés par des ponts en pointillés) refusé par Hugo. Pas de marque de jour (`visibleIf` par champ, nouveau
+  dans `Field`) ; le dé n'en met qu'une fois sur quatre environ (`constrain`).
+  Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
