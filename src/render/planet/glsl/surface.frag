@@ -95,6 +95,8 @@ float iceAmount(vec3 dir) {
 // Sites des villes (directions), dans leur ordre de naissance (`citySites` dans bake.ts).
 const int CITY_SITES = 96;
 uniform vec3 uCitySites[CITY_SITES];
+// Liaisons des villes flottantes : deux voisines nées avant chaque site (-1 = aucune), `cityLinks`.
+uniform vec2 uCityLinks[CITY_SITES];
 // Poids des grandes métropoles (0 : petites villes seulement, 1 : mégalopoles).
 uniform float uCityMetro;
 // Cœur de l'agglomération la plus proche au texel courant (0 à 1) et part habitable du texel,
@@ -173,14 +175,31 @@ vec4 cityLights(vec3 dir, float base) {
  * compact de points lumineux entouré d'un halo, la lumière diffusée par les nuages. Chacune flotte à sa
  * profondeur : en surface, points nets et halo serré ; plus bas, amas flou, plus terne, halo large. Elles
  * naissent une à une comme les villes telluriques (une au début, une soixantaine à 1) et grandissent.
- * (Essais abandonnés : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes.)
+ * Une partie des villes voisines sont reliées par de fins traits lumineux (`cityLinks`), qui partent de la
+ * ville la plus ancienne et s'allongent vers la nouvelle quand elle naît.
+ * (Essais abandonnés : ponts en pointillés, puis traînées étirées le long des bandes.)
  */
+/** Distance de `dir` à l'arc de grand cercle allant de `a` vers `b`, parcouru sur la fraction `t`. */
+float arcDistance(vec3 dir, vec3 a, vec3 b, float t) {
+  vec3 n = normalize(cross(a, b));
+  float total = acos(clamp(dot(a, b), -1.0, 1.0));
+  float along = atan(dot(dir, cross(n, a)), dot(dir, a));
+  if (along < 0.0 || along > total * t) return 1e3;
+  return abs(dot(dir, n));
+}
+
 vec4 floatingCities(vec3 dir) {
   if (uCities <= 0.0) return vec4(uCityColor, 0.0);
   float light = 0.0;
   // Points lumineux distincts : plateformes et quartiers.
   float dots = smoothstep(0.35, 0.85, snoise(dir * 900.0 + uSeed * 1.9)) * 1.6;
   float fine = smoothstep(0.5, 0.9, snoise(dir * 2000.0 + uSeed * 3.1)) * 1.4;
+  // Taille d'un texel, pour que les traits gardent au moins un texel de large sans scintiller.
+  float px = length(fwidth(dir));
+  float width = 0.0007 + 0.0006 * uCityMetro;
+  float lineW = max(width, px);
+  // Le long d'un trait : petites lumières (navettes, relais) sur un fond plus faible.
+  float beads = 0.55 + 0.45 * smoothstep(0.2, 0.8, snoise(dir * 1100.0 + uSeed * 5.3));
   for (int i = 0; i < CITY_SITES; i++) {
     float birth = 0.6 * pow(float(i) / 50.0, 1.5);
     if (uCities <= birth) break;
@@ -215,6 +234,21 @@ vec4 floatingCities(vec3 dir) {
     float hh = d / halo;
     float glow = exp(-hh * hh * 3.0) * (0.04 + 0.05 * depth) * (0.6 + uCityMetro);
     light = max(light, cluster + core + glow);
+  }
+  for (int i = 0; i < CITY_SITES; i++) {
+    float birth = 0.6 * pow(float(i) / 50.0, 1.5);
+    if (uCities <= birth) break;
+    // Le trait apparaît avec la nouvelle ville et s'allonge depuis l'ancienne.
+    float t = smoothstep(0.0, 0.12, uCities - birth);
+    vec2 links = uCityLinks[i];
+    for (int k = 0; k < 2; k++) {
+      int j = int(k == 0 ? links.x : links.y);
+      if (j < 0) continue;
+      float dist = arcDistance(dir, uCitySites[j], uCitySites[i], t);
+      if (dist >= lineW * 2.0) continue;
+      float line = (1.0 - smoothstep(lineW * 0.5, lineW * 1.5, dist)) * (width / lineW);
+      light = max(light, line * beads * (0.35 + 0.3 * uCityMetro));
+    }
   }
   return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }

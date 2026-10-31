@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
 import { random } from '../../../shared/moons.ts';
+import { cityLinks } from '../../../shared/cityLinks.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
 import heightSrc from './glsl/height.frag?raw';
 import surfaceSrc from './glsl/surface.frag?raw';
@@ -73,7 +74,7 @@ export class PlanetBaker {
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
-          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro'].map((k) => [k, { value: null as unknown }]),
+          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityLinks', 'uCityMetro'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -179,7 +180,9 @@ export class PlanetBaker {
     set('uCityColor', color(p.cities.color));
     set('uCityDayColor', color(p.cities.dayColor));
     set('uCityDay', p.cities.day);
-    set('uCitySites', citySites(p.seed));
+    const sites = citySites(p.seed);
+    set('uCitySites', sites);
+    set('uCityLinks', cityLinks(sites, p.seed).map(([a, b]) => new THREE.Vector2(a, b)));
     set('uCityMetro', p.cities.metro);
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
