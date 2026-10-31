@@ -153,9 +153,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (`gCityCore`) et des grandes taches (`metro`). **Marque de jour à 1** : emprise continue (toute la région) qui
   couvre entièrement le sol ; nuances fortes (quartiers, avenues, motif des lumières) même en noir.
   **Villes flottantes** des géantes gazeuses (`floatingCities`) : mêmes sites sans test de terrain (pas près des
-  pôles), une cinquantaine au plus, chacune une traînée fine étirée vers l'est (le long des bandes), en léger arc,
-  faite de points lumineux, qui s'allonge en grandissant (longueur et éclat du cœur selon `metro`). Premier essai
-  (amas reliés par des ponts en pointillés) refusé par Hugo. Pas de marque de jour (`visibleIf` par champ, nouveau
+  pôles), une soixantaine au plus, chacune une « lanterne » : amas compact de points lumineux nets, contour
+  irrégulier (deux quartiers satellites), cœur et halo de lumière diffusée par les nuages ; profondeur propre à
+  chaque ville (une ville profonde est floue, terne, à halo large) ; taille et éclat selon `metro`. Essais refusés
+  par Hugo : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes. Pas de marque de jour (`visibleIf` par champ, nouveau
   dans `Field`) ; le dé n'en met qu'une fois sur quatre environ (`constrain`).
   Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures

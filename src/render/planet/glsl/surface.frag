@@ -169,37 +169,52 @@ vec4 cityLights(vec3 dir, float base) {
 }
 
 /**
- * Villes flottantes d'une géante gazeuse : chapelets de plateformes portés par les vents, étirés le
- * long des bandes (traînées fines et ondulées de points lumineux, plus denses au centre). Elles naissent
- * une à une comme les villes telluriques (une au début, une cinquantaine à 1) et s'allongent en grandissant.
- * (Premier essai abandonné : amas reliés par des ponts en pointillés, peu convaincant.)
+ * Villes flottantes d'une géante gazeuse : lanternes suspendues dans l'atmosphère. Chaque ville est un amas
+ * compact de points lumineux entouré d'un halo, la lumière diffusée par les nuages. Chacune flotte à sa
+ * profondeur : en surface, points nets et halo serré ; plus bas, amas flou, plus terne, halo large. Elles
+ * naissent une à une comme les villes telluriques (une au début, une soixantaine à 1) et grandissent.
+ * (Essais abandonnés : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes.)
  */
 vec4 floatingCities(vec3 dir) {
   if (uCities <= 0.0) return vec4(uCityColor, 0.0);
   float light = 0.0;
-  // Points lumineux : plateformes isolées, plus ou moins brillantes.
-  float dots = pow(max(snoise(dir * 650.0 + uSeed * 1.9), 0.0), 3.0);
-  float haze = 0.5 + 0.5 * snoise(dir * 160.0 + uSeed * 2.3);
+  // Points lumineux distincts : plateformes et quartiers.
+  float dots = smoothstep(0.35, 0.85, snoise(dir * 900.0 + uSeed * 1.9)) * 1.6;
+  float fine = smoothstep(0.5, 0.9, snoise(dir * 2000.0 + uSeed * 3.1)) * 1.4;
   for (int i = 0; i < CITY_SITES; i++) {
-    float birth = 0.6 * pow(float(i) / 40.0, 1.5);
+    float birth = 0.6 * pow(float(i) / 50.0, 1.5);
     if (uCities <= birth) break;
     vec3 c = uCitySites[i];
     // Pas trop près des pôles : les bandes y deviennent chaotiques.
     if (abs(c.y) > 0.85) continue;
     float grow = uCities - birth;
+    // Rayon de l'amas selon l'âge et le curseur des métropoles.
+    float r = (0.006 + 0.016 * uCityMetro) * (0.5 + 1.5 * min(grow, 0.6)) * smoothstep(0.0, 0.01, grow);
+    // Profondeur propre à chaque ville (0 = au-dessus des nuages, 1 = enfouie dans la brume).
+    vec3 h3 = hash33(uSeed + float(i) * 7.31);
+    float depth = h3.x * h3.x;
+    float halo = r * (2.0 + 2.5 * depth);
+    float d = length(dir - c);
+    if (d >= halo * 2.0 + r * 2.0) continue;
+    // Deux quartiers satellites autour du centre : contour irrégulier plutôt qu'un disque.
     vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), c));
     vec3 north = cross(c, east);
-    vec3 off = dir - c;
-    float a = dot(off, east);
-    // Longueur selon l'âge et le curseur des métropoles ; largeur quelques centièmes de la longueur.
-    float len = (0.04 + 0.05 * uCityMetro) * (0.4 + 1.6 * grow) * smoothstep(0.0, 0.01, grow);
-    // Arc léger le long de la traînée : les vents ne sont pas parfaitement réguliers.
-    float b = dot(off, north) - 0.06 * len * sin(a / len * 2.2 + float(i) * 2.7);
-    float d = length(vec2(a / len, b / (len * (0.035 + 0.035 * uCityMetro))));
-    if (d >= 1.0) continue;
-    float body = 1.0 - smoothstep(0.0, 1.0, d);
-    float core = (1.0 - smoothstep(0.0, 0.35, d)) * (0.15 + 0.6 * uCityMetro);
-    light = max(light, body * (0.12 * haze + 1.4 * dots) + core * (0.5 + 0.5 * dots));
+    float ang = h3.y * 6.2832;
+    vec3 s1 = c + r * 1.5 * (east * cos(ang) + north * sin(ang));
+    vec3 s2 = c + r * 1.3 * (east * cos(ang + 2.4) + north * sin(ang + 2.4));
+    float lump = 1.0 + 0.5 * snoise(dir * 250.0 + float(i) * 3.3);
+    float x = d / r * lump;
+    float x1 = length(dir - s1) / (r * 0.55) * lump;
+    float x2 = length(dir - s2) / (r * 0.4 * h3.z + r * 0.2) * lump;
+    float mask = max(exp(-x * x), 0.8 * max(exp(-x1 * x1), exp(-x2 * x2)));
+    // Une ville haute montre des points nets ; une ville profonde n'est plus qu'une tache floue.
+    float sharp = 1.0 - depth;
+    float cluster = mask * mix(0.25, 0.08 + dots + fine, sharp) * (0.35 + 0.65 * sharp);
+    float core = exp(-x * x * 5.0) * (0.15 + 0.5 * uCityMetro) * (0.3 + 0.7 * sharp);
+    // Halo : lumière diffusée par les nuages autour de la ville, plus large pour une ville profonde.
+    float hh = d / halo;
+    float glow = exp(-hh * hh * 3.0) * (0.04 + 0.05 * depth) * (0.6 + uCityMetro);
+    light = max(light, cluster + core + glow);
   }
   return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }
