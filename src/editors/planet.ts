@@ -31,7 +31,7 @@ export class PlanetEditor implements Editor {
     this.planet = new PlanetObject(ctx.viewer.renderer);
     this.planet.visible = false;
     ctx.viewer.scene.add(this.planet);
-    ctx.viewer.onTick((dt) => this.planet.visible && this.planet.tick(dt, ctx.viewer.sunDir));
+    ctx.viewer.onTick((dt) => this.planet.visible && this.planet.tick(dt, ctx.viewer.sunDir, ctx.viewer.sunColor));
   }
 
   activate() {

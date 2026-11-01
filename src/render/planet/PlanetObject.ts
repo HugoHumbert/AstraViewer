@@ -10,6 +10,7 @@ const [atmVertex, atmFragment] = atmosphereSrc.split('//#fragment');
 
 const CLOUD_RADIUS = 1.006;
 const SUN_INTENSITY = 14;
+const WHITE = new THREE.Color(1, 1, 1);
 
 /** Planète affichée dans la visionneuse. Rayon 1 en unités de scène. */
 export class PlanetObject extends THREE.Group {
@@ -65,6 +66,7 @@ export class PlanetObject extends THREE.Group {
           uBeta: { value: new THREE.Vector3() },
           uMie: { value: 0 },
           uSunIntensity: { value: SUN_INTENSITY },
+          uSunColor: { value: new THREE.Color(1, 1, 1) },
         },
         side: THREE.BackSide,
         blending: THREE.AdditiveBlending,
@@ -283,16 +285,18 @@ export class PlanetObject extends THREE.Group {
     return Math.max(1 + (p.atmosphere.enabled ? p.atmosphere.thickness : 0), p.rings.enabled ? Math.max(p.rings.outer, p.rings.inner + 0.05) : 0);
   }
 
-  tick(dt: number, sunDir: THREE.Vector3) {
+  /** `sunColor` : couleur de la lumière, pour l'atmosphère (la surface suit la lumière directionnelle). */
+  tick(dt: number, sunDir: THREE.Vector3, sunColor = WHITE) {
     if (!this.params) return;
     const s = this.params.orientation.spin;
-    for (const m of this.moons) m.object.tick(dt, sunDir);
+    for (const m of this.moons) m.object.tick(dt, sunDir, sunColor);
     this.spin.rotation.y += dt * s * 0.25;
     this.clouds.rotation.y += dt * s * 0.03;
     this.ringUniforms.uCloudTurn.value = this.clouds.rotation.y;
     const u = this.atmosphere.material.uniforms;
     this.getWorldPosition(u.uCenter.value);
     u.uSunDir.value.copy(sunDir).normalize();
+    u.uSunColor.value.copy(sunColor);
     u.uRadius.value = this.getWorldScale(new THREE.Vector3()).x;
     u.uAtmRadius.value = u.uRadius.value * (1 + this.params.atmosphere.thickness);
 

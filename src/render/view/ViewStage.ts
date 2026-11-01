@@ -186,11 +186,12 @@ export class ViewStage extends THREE.Group {
     const { star, dir } = this.lightSource(p);
     v.sunDir.copy(dir);
     v.sun.position.copy(dir).multiplyScalar(20);
+    v.setSunColor(new THREE.Color(p.light.color));
     for (const b of this.built) {
       switch (b.kind) {
         case 'planet':
           // Chaque atmosphère est éclairée depuis la vraie position de l'étoile.
-          b.object.tick(dt, star ? star.clone().sub(b.object.position).normalize() : dir);
+          b.object.tick(dt, star ? star.clone().sub(b.object.position).normalize() : dir, v.sunColor);
           break;
         case 'star':
           b.object.tick(dt, v.camera);

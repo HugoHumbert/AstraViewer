@@ -118,7 +118,7 @@ export interface ComposeRequest {
     elements: { type: string; name: string; x: number; y: number; size: number; sourceId?: string | null }[];
     lightFrom: number;
     fov: number;
-    light?: { azimuth: number; elevation: number };
+    light?: { azimuth: number; elevation: number; color?: string };
   };
 }
 
@@ -147,5 +147,5 @@ export interface ComposeResponse {
   elements: ComposedElement[];
   lightFrom: number;
   camera: { fov: number };
-  light: { azimuth: number; elevation: number };
+  light: { azimuth: number; elevation: number; color: string };
 }

@@ -22,6 +22,7 @@ uniform vec3 uSunDir;
 uniform vec3 uBeta;        // coefficients Rayleigh, par unité de rayon planétaire
 uniform float uMie;
 uniform float uSunIntensity;
+uniform vec3 uSunColor;    // couleur de la lumière (étoile qui éclaire), linéaire
 
 const float PI = 3.14159265359;
 const int VIEW_STEPS = 16;
@@ -91,6 +92,6 @@ void main() {
   const float g = 0.78;
   float phaseM = 3.0 / (8.0 * PI) * ((1.0 - g * g) * (1.0 + mu * mu)) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
 
-  vec3 col = uSunIntensity * (sumR * uBeta * phaseR + sumM * betaM * phaseM);
+  vec3 col = uSunIntensity * uSunColor * (sumR * uBeta * phaseR + sumM * betaM * phaseM);
   gl_FragColor = vec4(col, 1.0);
 }

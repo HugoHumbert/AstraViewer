@@ -193,11 +193,11 @@ describe('composition de vue', () => {
 
       const edit = await call('POST', '/api/llm/compose', {
         prompt: 'agrandis la lune', provider: 'ollama', model: 't',
-        current: { name: 'Plan large', skybox: 'Nébuleuse', elements: [{ type: 'planet', name: 'Tata', x: 0.6, y: 0, size: 0.7 }, { type: 'planet', name: 'Lune', x: -0.6, y: 0.6, size: 0.1 }], lightFrom: -1, fov: 30, light: { azimuth: -120, elevation: 40 } },
+        current: { name: 'Plan large', skybox: 'Nébuleuse', elements: [{ type: 'planet', name: 'Tata', x: 0.6, y: 0, size: 0.7 }, { type: 'planet', name: 'Lune', x: -0.6, y: 0.6, size: 0.1 }], lightFrom: -1, fov: 30, light: { azimuth: -120, elevation: 40, color: "#ffb46b" } },
       });
       expect(edit.body.skybox.keep).toBe(true);
       // La demande ne parle pas de lumière : celle de la vue est gardée.
-      expect(edit.body.light).toEqual({ azimuth: -120, elevation: 40 });
+      expect(edit.body.light).toEqual({ azimuth: -120, elevation: 40, color: "#ffb46b" });
       expect(edit.body.camera.fov).toBe(30);
       expect(edit.body.elements[1].keep).toBe(1);
     } finally {

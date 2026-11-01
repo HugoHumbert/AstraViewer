@@ -234,6 +234,7 @@ export const specEn: Record<string, string> = {
   'view.light': 'Light',
   'view.light.azimuth': 'Direction (°)',
   'view.light.elevation': 'Height (°)',
+  'view.light.color': 'Color',
 
   'skybox.seed': 'Seed',
   'skybox.background': 'Background',

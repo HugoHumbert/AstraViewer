@@ -23,6 +23,8 @@ export interface LightSettings {
   azimuth: number; // degrés
   elevation: number; // degrés
   exposure: number;
+  /** Couleur de la lumière (sRGB, #rrggbb) ; blanche si absente. */
+  color?: string;
 }
 
 /** orbit : autour d'un objet ; inside : regarder autour de soi (skybox) ; fly : se déplacer dans un décor. */
@@ -98,6 +100,8 @@ export class Viewer {
   readonly controls: OrbitControls;
   readonly sun = new THREE.DirectionalLight(0xffffff, 3.2);
   readonly sunDir = new THREE.Vector3(1, 0, 0);
+  /** Couleur de la lumière (linéaire) : blanche par défaut, réglée dans le panneau « Lumière » ou la vue. */
+  readonly sunColor = new THREE.Color(1, 1, 1);
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
   readonly sky: Sky;
@@ -209,6 +213,13 @@ export class Viewer {
     this.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     this.sun.position.copy(this.sunDir).multiplyScalar(20);
     this.renderer.toneMappingExposure = l.exposure;
+    this.setSunColor(l.color ? new THREE.Color(l.color) : null);
+  }
+
+  /** Couleur de la lumière (null = blanche) : la lumière directionnelle et les atmosphères la suivent. */
+  setSunColor(color: THREE.Color | null) {
+    this.sunColor.copy(color ?? new THREE.Color(1, 1, 1));
+    this.sun.color.copy(this.sunColor);
   }
 
   /** Ajuste la caméra d'ombre à la taille de l'objet affiché. */

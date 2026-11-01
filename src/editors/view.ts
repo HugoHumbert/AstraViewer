@@ -209,7 +209,7 @@ export class ViewEditor implements Editor {
       const camera = new THREE.PerspectiveCamera(p.camera.fov, VIEW_ASPECT, 0.01, 5000);
       camera.name = 'camera';
       root.add(camera);
-      const sun = new THREE.DirectionalLight(0xffffff, 3.2);
+      const sun = new THREE.DirectionalLight(this.ctx.viewer.sunColor.clone(), 3.2);
       sun.name = 'soleil';
       sun.position.copy(this.ctx.viewer.sunDir).multiplyScalar(50);
       root.add(sun, sun.target);

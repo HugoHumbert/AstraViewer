@@ -26,7 +26,7 @@ To change how an element LOOKS (for example "add rings to A", "make the moon red
 The skybox holds everything far away: stars, the milky way band and its bright core, distant galaxies, nebulae. A request about them (fewer stars, "no big bright spot", a red nebula) is a skybox change, never an edit of a planet or star.
 Depth: every element's distance comes from its size on screen: a SMALLER element is FARTHER away. When the request puts an element behind another ("a planet behind the black hole", "a moon behind the planet"), set its "behind" to the index of the element in front (in this list); it will be made smaller and moved to be partly hidden by it. Otherwise "behind" = -1.
 Composition: follow the user's placement words literally (left, right, top, "a large part of the screen"...). Otherwise use the rule of thirds, leave breathing room, avoid overlapping centers, put bigger objects in front.
-Light: by default lightFrom = -1 and the light comes from light.azimuth (0 = from the camera, front-lit; 90 = from the right; -90 = from the left; 180 = backlit, only a rim of light) and light.elevation. Three-quarter light (azimuth 40-70 or -40 to -70) shows the objects best; light the main object from the side of the frame center (main object on the right of the frame: negative azimuth, from the left; on the left: positive azimuth), so its lit face is visible. Set lightFrom to a star's index only when the user asks for that star to light the scene.
+Light: by default lightFrom = -1 and the light comes from light.azimuth (0 = from the camera, front-lit; 90 = from the right; -90 = from the left; 180 = backlit, only a rim of light) and light.elevation. Three-quarter light (azimuth 40-70 or -40 to -70) shows the objects best; light the main object from the side of the frame center (main object on the right of the frame: negative azimuth, from the left; on the left: positive azimuth), so its lit face is visible. Set lightFrom to a star's index only when the user asks for that star to light the scene. light.color = color of the light on the objects: #ffffff (neutral) unless the user asks for a colored light or a star of a clear color lights the scene (red dwarf: warm orange #ffb46b; Sun-like: #fff4e0; blue giant: cold blue #b8ccff).
 Modifications: when there is a current shot, reuse EVERY current element the request does not ask to remove, with keep = its index (and adjust x, y, size only if asked), and keep the skybox (skybox.keep = true) unless the request is about the background.
 "name" is a short evocative title of the shot, in the language of the user's request.`;
 
@@ -67,8 +67,12 @@ const SCHEMA = {
     camera: { type: 'object', properties: { fov: { type: 'number', minimum: 15, maximum: 100 } }, required: ['fov'] },
     light: {
       type: 'object',
-      properties: { azimuth: { type: 'number', minimum: -180, maximum: 180 }, elevation: { type: 'number', minimum: -80, maximum: 80 } },
-      required: ['azimuth', 'elevation'],
+      properties: {
+        azimuth: { type: 'number', minimum: -180, maximum: 180 },
+        elevation: { type: 'number', minimum: -80, maximum: 80 },
+        color: { type: 'string', description: 'Light color #rrggbb' },
+      },
+      required: ['azimuth', 'elevation', 'color'],
     },
   },
   required: ['name', 'skybox', 'elements', 'lightFrom', 'camera', 'light'],
@@ -137,6 +141,8 @@ export function enforceBehind(elements: { x: number; y: number; size: number }[]
   });
 }
 
+/** Couleur #rrggbb. */
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 /** Mots qui parlent de l'éclairage : s'ils sont absents, on choisit nous-mêmes le côté de la lumière. */
 const LIGHT_WORDS = wordsRegex(['lumi[eè]re\\p{L}*', '[ée]clair\\p{L}*', 'soleil', 'contre-jour', 'ombre\\p{L}*', 'light\\p{L}*', 'lit', 'backlit', 'shadow\\p{L}*', 'sun']);
 /** Mots qui parlent de la caméra : sinon une modification garde le champ de vision. */
@@ -357,13 +363,15 @@ export async function composeView(
     lightFrom: proposed.findIndex((p: { rawIndex: number }) => p.rawIndex === Math.round(num(raw.lightFrom, -1, 99, -1))),
     // Vue modifiée : la caméra ne change que si la demande en parle.
     camera: { fov: req.current && !CAMERA_WORDS.test(req.prompt) ? req.current.fov : num(raw.camera?.fov, 15, 100, 45) },
-    light: req.current?.light && !LIGHT_WORDS.test(req.prompt) ? req.current.light : {
+    light: req.current?.light && !LIGHT_WORDS.test(req.prompt) ? { color: '#ffffff', ...req.current.light } : {
       azimuth: defaultLightSide(
         req.prompt,
         num(raw.light?.azimuth, -180, 180, 60),
         [...elements].filter((e) => e.type === 'planet').sort((a, b) => b.size - a.size)[0],
       ),
       elevation: num(raw.light?.elevation, -80, 80, 15),
+      // Couleur proposée par le modèle, sinon celle de la vue actuelle.
+      color: HEX_COLOR.test(String(raw.light?.color)) ? String(raw.light.color) : (req.current?.light?.color ?? '#ffffff'),
     },
   };
 }

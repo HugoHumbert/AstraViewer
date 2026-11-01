@@ -426,7 +426,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   modéré autour des valeurs par défaut, options absentes par défaut présentes 4 fois sur 10, une rotation de teinte
   par groupe pour des palettes harmonieuses).
 - Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
-  exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
+  couleur, exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
+  **Couleur de la lumière** (demande d'Hugo, de préférence à un lien vers une étoile de la bibliothèque, essayé puis
+  abandonné) : `LightSettings.color`, mémorisée avec le panneau ; `Viewer.sunColor` / `setSunColor` teinte la lumière
+  directionnelle (surface, nuages, anneaux) et l'atmosphère (`uSunColor` dans `atmosphere.glsl`, passée par
+  `PlanetObject.tick`). Les vues ont leur propre couleur (`light.color` de la fiche, aussi choisie par le prompt de
+  composition, gardée si la demande ne parle pas de lumière) ; l'étoile d'une vue reste décorative pour la couleur.
 - Le fond (skybox) des planètes et étoiles est partagé : `EditorContext.background()` ; `usesBackground` par éditeur.
   Il se choisit dans le sélecteur « Fond » en haut à gauche de la vue. C'est une copie lue au choix : enregistrer
   ou supprimer une skybox passe par `libraryChanged` (`main.ts`, puis `Background.libraryChanged`), qui met le fond à jour aussitôt (avant, il

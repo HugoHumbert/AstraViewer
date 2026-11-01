@@ -64,7 +64,7 @@ viewer.sky.setLiveDiffuse(display.skyLive);
 
 // Panneau « Lumière » (en bas à gauche de la vue), mémorisé.
 const LIGHT_KEY = 'astra.light';
-const light: LightSettings = { azimuth: 80, elevation: 10, exposure: 1 };
+const light: LightSettings = { azimuth: 80, elevation: 10, exposure: 1, color: '#ffffff' };
 try {
   Object.assign(light, JSON.parse(storage.get(LIGHT_KEY) ?? '{}'));
 } catch { /* réglages par défaut */ }
@@ -77,6 +77,15 @@ for (const k of ['azimuth', 'elevation', 'exposure'] as const) {
     storage.set(LIGHT_KEY, JSON.stringify(light));
   });
 }
+// Couleur de la lumière : teinte la surface, les anneaux et l'atmosphère (blanc = lumière neutre).
+const lightColor = $<HTMLInputElement>('#light-color');
+if (/^#[0-9a-f]{6}$/i.test(light.color ?? '')) lightColor.value = light.color!;
+else light.color = '#ffffff';
+lightColor.addEventListener('input', () => {
+  light.color = lightColor.value;
+  viewer.setLight(light);
+  storage.set(LIGHT_KEY, JSON.stringify(light));
+});
 viewer.setLight(light);
 
 // ---------------------------------------------------------------- éditeurs et objet de chaque onglet

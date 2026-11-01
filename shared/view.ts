@@ -100,6 +100,7 @@ export function makeViewSpec(specs: Record<string, ObjectSpec>): ObjectSpec {
         fields: [
           { type: 'number', key: 'azimuth', label: 'Direction (°)', min: -180, max: 180, step: 1, default: 60, doc: 'Where the light comes from when no star lights the scene: 0 = from behind the camera, 90 = from the right, -90 = from the left, 180 = from behind the objects (backlit)' },
           { type: 'number', key: 'elevation', label: 'Hauteur (°)', min: -80, max: 80, step: 1, default: 15, doc: 'Light elevation: positive = from above' },
+          { type: 'color', key: 'color', label: 'Couleur', default: '#ffffff', doc: 'Color of the light on the objects (white = neutral). Use the color of the lit star for coherence: warm orange #ffb46b for a red dwarf, pale yellow #fff4e0 for a Sun-like star, cold blue #b8ccff for a blue giant' },
         ],
       },
     ],
@@ -113,7 +114,7 @@ export function makeViewSpec(specs: Record<string, ObjectSpec>): ObjectSpec {
 
 export interface ViewParams {
   camera: { fov: number };
-  light: { azimuth: number; elevation: number };
+  light: { azimuth: number; elevation: number; color: string };
   scene: ViewScene;
 }
 
