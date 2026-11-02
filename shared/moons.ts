@@ -60,7 +60,7 @@ function moonParams(base: PlanetParams, style: MoonStyle, seed: number, radiusKm
   p.rings.enabled = false;
   p.moons = [];
   p.orientation = { tilt: 4, spin: 0.03 };
-  p.terrain = { ...p.terrain, size: 1.4, mountains: 0.25, ridges: 0.3, craters: 0.7, craterSize: 1, relief: 1.2 };
+  p.terrain = { ...p.terrain, size: 1.4, mountains: 0.25, ridges: 0.3, craters: 0.7, craterSize: 1, relief: 1.2, tectonics: 0 };
   const land = (lowland: string, dry: string, highland: string, rock: string) => {
     p.land = { ...p.land, lowland, dry, highland, rock, moisture: 0.15, snowLine: 1 };
   };

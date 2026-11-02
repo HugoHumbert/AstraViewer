@@ -159,6 +159,28 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   par Hugo : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes ; sur les lanternes,
   traits entre villes voisines puis passerelles entre les points d'une ville, refusés aussi (pas de traits). Rubrique intitulée « Villes flottantes » sur une géante gazeuse (`altLabel` d'un groupe, traduit par `planet.cities.floating`). Pas de marque de jour (`visibleIf` par champ, nouveau
   dans `Field`) ; le dé n'en met qu'une fois sur quatre environ (`constrain`).
+  **Tectonique des plaques** (demande d'Hugo : continents « logiques », qui s'emboîtent) : `terrain.tectonics`
+  (0 = continents libres d'avant, 1 = plaques ; planète enregistrée sans le champ → 0 par `migrate`, nouvelle → 1 ;
+  lunes à 0) et `terrain.plates` (4 à 20). `tectonicPlates` (`shared/tectonics.ts`, pur et testé) : centres bien
+  répartis, rotations au hasard, les premières plaques d'un ordre fixe sont continentales selon la part de terres
+  (1,1 × (1 − niveau des océans)) : changer le niveau ajoute ou retire des continents sans redistribuer. Dans
+  `height.frag` (`tectonicHeight`) : plaque du centre le plus proche (direction déformée par un bruit à deux échelles),
+  distance à la frontière, vitesse de rapprochement ; collision continent-continent = grande chaîne, continent-océan
+  = cordillère côtière + fosse, océan-océan = arc d'îles + fosse, écartement de deux continents = rift qui s'ouvre en
+  mer étroite aux côtes qui se répondent, sinon dorsale ; croûte modulée par un bruit (mers intérieures, marges
+  passives) et bruit des continents pour le détail. Calculé au précalcul seulement.
+  **Lave** (demande d'Hugo, « comme les villes ») : volcans nés un à un sur 48 sites (`sphereSites` dans `bake.ts`,
+  uniforme `uVolcanoSites`), seulement ceux qui tombent sur une terre émergée ; le k-ième naît à 0,5·(k/20)^1,3 (un
+  dès le début, une vingtaine vers 0,5), sites bien espacés (`volcanoSites` : le meilleur de 20 tirages) pour que deux
+  volcans ne se superposent jamais. Même réseau de fissures que la lave des plaines (motif unique, rien qui se
+  chevauche) : autour du volcan, champ de fissures dont le rayon grandit avec le curseur ; au cœur, fissures élargies
+  en petit lac de lave à plaques de croûte, (`lavaMask`). **Deux tailles de maillage** partout (demande d'Hugo : plus crédible) : un second réseau plus fin
+  double les fissures, et s'élargit autour du cœur d'un volcan (coulées resserrées). Curseur **Volcans**
+  (`lava.volcanoes`, comme Métropoles) : rythme des naissances (`pace` = 40 × volcans, une vingtaine à 0,5 de lave
+  avec 0,5) ; à 0, aucun volcan et les fissures des plaines dès le début du curseur (la lave d'avant), elles
+  n'arrivent qu'à partir de 0,35 avec Volcans ≥ 0,5. Essai refusé : caldeira et coulées rayonnantes (motif à part, confus). Les fissures ne gagnent toute la planète
+  qu'entre 0,35 et 0,85 ; mers de lave au-delà de 0,75 (inchangé). Avant, un seuil sur un bruit fissurait toutes les
+  plaines dès les petites valeurs.
   Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre

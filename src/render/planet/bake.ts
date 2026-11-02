@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
 import { random } from '../../../shared/moons.ts';
+import { MAX_PLATES, tectonicPlates } from '../../../shared/tectonics.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
 import heightSrc from './glsl/height.frag?raw';
 import surfaceSrc from './glsl/surface.frag?raw';
@@ -60,6 +61,9 @@ export class PlanetBaker {
         uSeed: { value: new THREE.Vector3() },
         uScale: { value: 1 }, uDetail: { value: 7 }, uWarp: { value: 0 },
         uMountains: { value: 0 }, uRidges: { value: 0 }, uCraters: { value: 0 },
+        uTectonics: { value: 0 }, uPlateCount: { value: 0 },
+        uPlates: { value: Array.from({ length: MAX_PLATES }, () => new THREE.Vector4()) },
+        uPlateSpin: { value: Array.from({ length: MAX_PLATES }, () => new THREE.Vector3()) },
         uLandNorth: { value: 0 }, uLandEquator: { value: 0 }, uCraterSize: { value: 1 },
       },
     });
@@ -69,11 +73,11 @@ export class PlanetBaker {
       fragmentShader: withNoise(surfaceSrc),
       uniforms: Object.fromEntries(
         ['uOutput', 'uKind', 'uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uDry', 'uHighland',
-          'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uLavaColor', 'uBands', 'uTurbulence',
+          'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uVolcanoes', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
-          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro'].map((k) => [k, { value: null as unknown }]),
+          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro', 'uVolcanoSites'].map((k) => [k, { value: null as unknown }]),
       ),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -129,6 +133,14 @@ export class PlanetBaker {
       h.uLandNorth.value = p.terrain.north;
       h.uLandEquator.value = p.terrain.equator;
       h.uCraterSize.value = p.terrain.craterSize;
+      // Plaques tectoniques : autant de continents qu'il faut pour la part de terres voulue.
+      const plates = tectonicPlates(p.seed, p.terrain.plates, Math.min(1, 1.1 * (1 - p.ocean.level)));
+      h.uTectonics.value = p.terrain.tectonics;
+      h.uPlateCount.value = plates.length;
+      plates.forEach((pl, i) => {
+        (h.uPlates.value as THREE.Vector4[])[i].set(...pl.center, pl.continental ? 1 : 0);
+        (h.uPlateSpin.value as THREE.Vector3[])[i].set(...pl.spin);
+      });
       this.quad.material = this.heightMat;
       this.renderer.setRenderTarget(this.heightRT);
       this.renderer.render(this.scene, this.camera);
@@ -153,6 +165,7 @@ export class PlanetBaker {
     set('uCaps', p.ice.caps);
     set('uIce', color(p.ice.color));
     set('uLava', p.lava.amount);
+    set('uVolcanoes', p.lava.volcanoes);
     set('uLavaColor', color(p.lava.color));
     set('uBands', p.gas.bands);
     set('uTurbulence', p.gas.turbulence);
@@ -180,6 +193,7 @@ export class PlanetBaker {
     set('uCityDayColor', color(p.cities.dayColor));
     set('uCityDay', p.cities.day);
     set('uCitySites', citySites(p.seed));
+    set('uVolcanoSites', volcanoSites(p.seed));
     set('uCityMetro', p.cities.metro);
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
@@ -245,8 +259,35 @@ const CITY_SITES = 96;
  * puis les suivants, et grandir chacun.
  */
 function citySites(seed: number): THREE.Vector3[] {
+  return sphereSites(seed, CITY_SITES);
+}
+
+/** Nombre de sites de volcans candidats (`VOLCANO_SITES` dans surface.frag). */
+const VOLCANO_SITES = 48;
+
+/**
+ * Sites des volcans : bien espacés (le meilleur de 20 tirages, le plus loin des sites déjà placés), pour que
+ * deux volcans ne se superposent jamais ; dans leur ordre de naissance.
+ */
+function volcanoSites(seed: number): THREE.Vector3[] {
+  const candidates = sphereSites(seed * 7919 + 3, VOLCANO_SITES * 20);
+  const sites: THREE.Vector3[] = [];
+  for (let i = 0; i < VOLCANO_SITES; i++) {
+    let best = candidates[i * 20];
+    let bestGap = -1;
+    for (const c of candidates.slice(i * 20, i * 20 + 20)) {
+      const gap = Math.min(...sites.map((s) => s.distanceTo(c)), 9);
+      if (gap > bestGap) { bestGap = gap; best = c; }
+    }
+    sites.push(best);
+  }
+  return sites;
+}
+
+/** Directions tirées au hasard sur la sphère (sites des villes, candidats des volcans). */
+function sphereSites(seed: number, count: number): THREE.Vector3[] {
   const rand = random(seed * 92821 + 7);
-  return Array.from({ length: CITY_SITES }, () => {
+  return Array.from({ length: count }, () => {
     const z = rand() * 2 - 1;
     const a = rand() * Math.PI * 2;
     const r = Math.sqrt(1 - z * z);

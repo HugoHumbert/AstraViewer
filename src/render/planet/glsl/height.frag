@@ -16,6 +16,93 @@ uniform float uCraterSize;
 uniform float uLandNorth;   // -1 : terres au sud, 1 : au nord
 uniform float uLandEquator; // -1 : terres vers les pôles, 1 : ceinture équatoriale
 
+// Tectonique des plaques (`tectonicPlates` dans shared/tectonics.ts).
+const int MAX_PLATES = 20;
+uniform float uTectonics;              // 0 : continents libres, 1 : relief des plaques
+uniform int uPlateCount;
+uniform vec4 uPlates[MAX_PLATES];      // centre (xyz), croûte continentale (w = 1) ou océanique (0)
+uniform vec3 uPlateSpin[MAX_PLATES];   // vecteur rotation : vitesse en p = spin × p
+
+float bump(float x, float center, float width) {
+  float t = (x - center) / width;
+  return exp(-t * t);
+}
+
+/**
+ * Relief façonné par les plaques. Chaque point appartient à la plaque du centre le plus proche (frontières
+ * irrégulières par un bruit sur la direction) ; `d` = distance à la frontière, `conv` = vitesse de
+ * rapprochement des deux plaques (positive : collision, négative : écartement). Aux frontières :
+ * - collision de deux continents : grande chaîne (Himalaya) ;
+ * - continent contre océan : cordillère côtière (Andes) côté continent, fosse côté océan ;
+ * - deux océans : arc d'îles volcaniques (Japon) d'un côté, fosse de l'autre ;
+ * - écartement de deux continents : rift qui s'ouvre en mer étroite, aux côtes qui se répondent ;
+ * - écartement côté océan : dorsale sous-marine.
+ * Le bruit des continents garde le détail des côtes ; quelques vieux massifs usés restent à l'intérieur.
+ */
+float tectonicHeight(vec3 dir, vec3 q, float mountains) {
+  // Frontières irrégulières à deux échelles : grandes sinuosités et découpe plus fine.
+  vec3 wd = normalize(dir + 0.32 * vec3(
+    fbm(dir * 2.2 + uSeed + 31.0, 4),
+    fbm(dir * 2.2 + uSeed + 57.0, 4),
+    fbm(dir * 2.2 + uSeed + 83.0, 4)));
+  float a1 = 10.0, a2 = 10.0;
+  int i1 = 0, i2 = 0;
+  for (int i = 0; i < MAX_PLATES; i++) {
+    if (i >= uPlateCount) break;
+    float a = acos(clamp(dot(wd, uPlates[i].xyz), -1.0, 1.0));
+    if (a < a1) { a2 = a1; i2 = i1; a1 = a; i1 = i; }
+    else if (a < a2) { a2 = a; i2 = i; }
+  }
+  float d = 0.5 * (a2 - a1);
+  vec4 p1 = uPlates[i1], p2 = uPlates[i2];
+  bool cont1 = p1.w > 0.5, cont2 = p2.w > 0.5;
+  vec3 n = p2.xyz - p1.xyz;
+  n = normalize(n - dot(n, dir) * dir);
+  float conv = clamp(dot(cross(uPlateSpin[i1], dir) - cross(uPlateSpin[i2], dir), n), -1.0, 1.0);
+  // Racine : même une collision lente dresse une vraie chaîne.
+  float force = sqrt(abs(conv));
+
+  // Croûte : continentale haute, océanique basse ; le mélange près de la frontière en adoucit le tracé.
+  float crust = mix(0.5 * (p1.w + p2.w), p1.w, smoothstep(0.0, 0.04, d));
+  // Un continent ne couvre pas toute sa plaque (mers intérieures, marges passives), et une plaque
+  // océanique porte parfois un fragment de continent.
+  crust = clamp(crust + 0.6 * fbm(dir * 2.2 + uSeed * 1.3 + 5.0, 4), 0.0, 1.0);
+  float detail = fbm(q, uDetail);
+  float h = (crust - 0.5) * 0.32 + detail * 0.42;
+  float ridge = ridged(q * 2.2 + 11.0, uDetail, uRidges);
+  // Hauteur des chaînes : monte vite vers le haut du curseur (à fond : chaînes hautes et larges).
+  float relief = 0.4 + 1.2 * mountains + 2.4 * mountains * mountains * mountains;
+  float spread = 1.0 + 1.8 * mountains * mountains;
+  // Vieux massifs usés à l'intérieur des continents, nombreux quand le curseur est à fond.
+  h += crust * (ridge - 0.25) * (0.05 + 0.1 * mountains + 0.5 * mountains * mountains * mountains);
+
+  if (conv > 0.0) {
+    if (cont1 && cont2) {
+      h += force * relief * bump(d, 0.0, 0.07 * spread) * mix(0.25 + 0.6 * ridge, 0.02 + 1.1 * ridge, mountains);
+    } else if (cont1) {
+      h += force * relief * bump(d, 0.035 * spread, 0.03 * spread) * mix(0.2 + 0.55 * ridge, 0.02 + 1.0 * ridge, mountains);
+    } else if (cont2) {
+      h -= force * 0.25 * bump(d, 0.0, 0.018);
+    } else if (i1 > i2) {
+      float islands = smoothstep(0.1, 0.7, snoise(dir * 45.0 + uSeed * 0.7));
+      h += force * bump(d, 0.05, 0.02) * (0.15 + 0.35 * islands) * relief;
+    } else {
+      h -= force * 0.25 * bump(d, 0.0, 0.018);
+    }
+  } else {
+    float div = -conv;
+    if (cont1 && cont2) {
+      // Rift : la mer s'ouvre sur une largeur qui croît avec l'écartement ; une dorsale court au milieu.
+      float width = 0.02 + 0.1 * div;
+      h -= (0.2 + 0.35 * div) * (1.0 - smoothstep(width * 0.4, width, d));
+      h += 0.06 * div * bump(d, 0.0, 0.01);
+    } else {
+      h += 0.12 * div * bump(d, 0.0, 0.014);
+    }
+  }
+  return h;
+}
+
 void main() {
   vec3 dir = dirFromUv(vUv);
   vec3 p = dir * uScale + uSeed;
@@ -30,6 +117,7 @@ void main() {
   float landMask = smoothstep(-0.05, 0.35, continents);
   float mountains = ridged(q * 2.2 + 11.0, uDetail, uRidges);
   float h = continents * 0.75 + uMountains * landMask * (mountains - 0.25) * 0.9;
+  if (uTectonics > 0.0) h = mix(h, tectonicHeight(dir, q, uMountains), uTectonics);
 
   // Répartition des terres par latitude : décalage du niveau de la mer selon la latitude (canal B).
   // Il déplace les côtes sans toucher à l'altitude (sinon les terres déplacées seraient enneigées).

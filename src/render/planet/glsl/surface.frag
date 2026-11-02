@@ -21,6 +21,7 @@ uniform float uCaps;
 uniform float uCapsBalance; // > 0 : calotte nord plus grande
 uniform vec3 uIce;
 uniform float uLava;
+uniform float uVolcanoes; // nombre de volcans (0 : aucun, 0,5 : une vingtaine vers le milieu du curseur)
 uniform float uCities;
 uniform vec3 uCityColor;
 uniform vec3 uCityDayColor;
@@ -63,19 +64,81 @@ float landT(float h) {
   return clamp((h - max(sea, gSea)) / max(0.08, 0.62 - sea), 0.0, 1.0);
 }
 
+// Coordonnée de texture d'une direction (inverse de dirFromUv).
+vec2 uvFromDir(vec3 d) {
+  return vec2(fract(atan(d.z, -d.x) / (2.0 * PI)), 1.0 - acos(clamp(d.y, -1.0, 1.0)) / PI);
+}
+
+// Sites des volcans (directions), dans leur ordre de naissance (`volcanoSites` dans bake.ts).
+const int VOLCANO_SITES = 48;
+uniform vec3 uVolcanoSites[VOLCANO_SITES];
+
+/**
+ * Lave. Comme les villes : les volcans naissent un à un sur les sites qui tombent sur des terres
+ * émergées (un seul au début, une vingtaine vers 0,5), chacun avec son lac de lave et son champ
+ * de fissures, qui s'étend ensuite. Le réseau de fissures ne gagne toute la
+ * planète que dans le haut du curseur, et les bassins deviennent des mers de lave au-delà de 0,75.
+ * (Avant, un seuil sur un bruit fissurait toutes les plaines dès les petites valeurs.)
+ */
 float lavaMask(vec3 dir, float h) {
   if (uLava <= 0.0) return 0.0;
   float n = abs(fbm(dir * 4.0 + uSeed + 20.0, 6));
-  float crack = 1.0 - smoothstep(0.0, 0.006 + 0.035 * uLava, n);
   float low = 1.0 - landT(h);
-  // Les fissures sont sur les terres émergées, jamais sous l'océan.
-  float m = h < gSea ? 0.0 : crack * smoothstep(0.45, 1.0, low + uLava * 0.35);
-  // Avec beaucoup de lave, les bassins se remplissent d'une mer de lave à croûte sombre.
-  if (h < gSea) {
+  float m = 0.0;
+  if (h >= gSea) {
+    float sea = max(uSea, LOWEST_SEA);
+    // Contours irréguliers des régions volcaniques.
+    float warp = 1.0 + 0.4 * fbm(dir * 9.0 + uSeed + 70.0, 4);
+    float region = 0.0;  // champ de fissures des volcans voisins (0 à 1)
+    float heat = 0.0;    // cœur du volcan : les fissures s'y élargissent en lac de lave
+    float near = 0.0;    // abords du cœur : fissures plus serrées (coulées concentrées)
+    float born = 0.0;
+    // Rang de naissance du dernier volcan à 0,5 de lave : une vingtaine avec le curseur Volcans au milieu.
+    float pace = 40.0 * uVolcanoes;
+    for (int i = 0; i < VOLCANO_SITES; i++) {
+      if (pace <= 0.0) break;
+      vec3 c = uVolcanoSites[i];
+      // Le site doit être une terre émergée (test sans bruit, comme les villes).
+      vec4 hc = textureLod(uHeight, uvFromDir(c), 0.0);
+      if (hc.r < uSea - hc.b) continue;
+      // Naissance : un volcan dès le début, puis les suivants (avec Volcans à 0,5 : cinq vers 0,1, une
+      // vingtaine vers 0,5).
+      float birth = 0.5 * pow(born / pace, 1.3);
+      born += 1.0;
+      if (uLava <= birth) continue;
+      float grow = uLava - birth;
+      float dist = length(dir - c) * warp;
+      float r = 0.14 + 0.45 * grow;
+      if (dist > r) continue;
+      region = max(region, 1.0 - smoothstep(0.35, 1.0, dist / r));
+      // Cœur : petit, il grandit peu (les sites sont espacés, deux cœurs ne se touchent pas).
+      float rc = 0.035 + 0.04 * min(grow, 0.4);
+      heat = max(heat, 1.0 - smoothstep(0.0, rc, dist));
+      near = max(near, 1.0 - smoothstep(0.3 * rc, 3.5 * rc, dist));
+    }
+    // Même réseau de fissures que la lave des plaines : près des volcans, puis partout dans le haut du
+    // curseur (plaines d'abord). Au cœur d'un volcan, les fissures s'élargissent jusqu'à ne laisser que
+    // des plaques de croûte sombre, comme les mers de lave.
+    // Sans volcans, les fissures viennent dès le début du curseur (la lave d'avant les volcans).
+    float start = 0.35 * min(1.0, 2.0 * uVolcanoes);
+    float spread = smoothstep(start, start + 0.5, uLava) * smoothstep(0.45, 1.0, low + uLava * 0.35);
+    float field = max(region, spread);
+    float width = (0.006 + 0.035 * uLava + 0.02 * region) * (0.3 + 0.7 * field) + 0.3 * heat * heat;
+    m = (1.0 - smoothstep(0.0, width, n)) * max(field, heat);
+    // Second réseau plus fin du même genre, partout où il y a des fissures : deux tailles de maillage
+    // rendent la lave plus crédible. Autour du cœur d'un volcan, il s'élargit et resserre les coulées.
+    float mesh = max(0.8 * field, near);
+    if (mesh > 0.0) {
+      float n2 = abs(fbm(dir * 11.0 + uSeed + 33.0, 5));
+      float w2 = (0.004 + 0.02 * uLava) * (0.3 + 0.7 * field) + 0.05 * near;
+      m = max(m, (1.0 - smoothstep(0.0, w2, n2)) * mesh);
+    }
+  } else {
+    // Avec beaucoup de lave, les bassins se remplissent d'une mer de lave à croûte sombre.
     float crust = smoothstep(-0.1, 0.4, fbm(dir * 18.0 + uSeed, 5));
-    m = max(m, smoothstep(0.75, 1.0, uLava) * (1.0 - 0.75 * crust));
+    m = smoothstep(0.75, 1.0, uLava) * (1.0 - 0.75 * crust);
   }
-  return clamp(m * smoothstep(0.0, 0.15, uLava), 0.0, 1.0);
+  return clamp(m * smoothstep(0.0, 0.02, uLava), 0.0, 1.0);
 }
 
 /** Part de glace polaire au point (0 à 1). */
@@ -101,11 +164,6 @@ uniform float uCityMetro;
 // calculés par cityRegions.
 float gCityCore;
 float gCityHabitable;
-
-// Coordonnée de texture d'une direction (inverse de dirFromUv).
-vec2 uvFromDir(vec3 d) {
-  return vec2(fract(atan(d.z, -d.x) / (2.0 * PI)), 1.0 - acos(clamp(d.y, -1.0, 1.0)) / PI);
-}
 
 /**
  * Socle commun des villes : agglomérations nées une à une sur les sites qui tombent sur des terres

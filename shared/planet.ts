@@ -23,6 +23,9 @@ export const planetSpec: ObjectSpec = {
   // Avant la version 5, les tempêtes gazeuses étaient deux champs du groupe « gas ».
   migrate: (input) => {
     let src = input;
+    // Planète enregistrée avant la tectonique : elle garde son relief (continents libres).
+    const terrain = src.terrain as Record<string, unknown> | undefined;
+    if (terrain && typeof terrain === 'object' && terrain.tectonics === undefined) src = { ...src, terrain: { ...terrain, tectonics: 0 } };
     // Lunes d'abord en groupe de curseurs (nombre, taille…) : converties en liste.
     if (src.moons && typeof src.moons === 'object' && !Array.isArray(src.moons)) {
       const base = defaults(planetSpec) as unknown as PlanetParams;
@@ -52,6 +55,8 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'warp', label: 'Torsion', min: 0, max: 2, step: 0.01, default: 0.6, doc: 'Domain warping: swirly, organic, eroded-looking shapes' },
         { type: 'number', key: 'mountains', label: 'Montagnes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Amount of mountain ranges on land' },
         { type: 'number', key: 'ridges', label: 'Crêtes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Sharpness of mountain ridges' },
+        { type: 'number', key: 'tectonics', label: 'Tectonique', min: 0, max: 1, step: 0.01, default: 1, doc: 'Plate tectonics shaping the continents: 1 = Earth-like logic (mountain ranges where plates collide, rift seas where they split apart with matching coastlines, mid-ocean ridges, island arcs), 0 = free-form random continents. Keep 1 for Earth-like worlds' },
+        { type: 'int', key: 'plates', label: 'Plaques', min: 4, max: 20, default: 12, doc: 'Number of tectonic plates: 6 = a few big plates, 12 = Earth-like, 20 = many small ones' },
         { type: 'number', key: 'craters', label: 'Cratères', min: 0, max: 1, step: 0.01, default: 0, doc: 'Impact craters. 0 for worlds with oceans or thick atmosphere (erosion erases them); 0.3-0.9 for moons and airless rocks' },
         { type: 'number', key: 'craterSize', label: 'Taille des cratères', min: 0.3, max: 3, step: 0.01, default: 1, doc: 'Size of craters: 0.3 = many small pits, 1 = typical, 3 = a few giant impact basins' },
         { type: 'number', key: 'north', label: 'Terres au nord / au sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where land gathers: 1 = mostly in the northern hemisphere, -1 = mostly in the south, 0 = anywhere' },
@@ -90,7 +95,8 @@ export const planetSpec: ObjectSpec = {
     {
       key: 'lava', label: 'Lave', visibleIf: isRocky,
       fields: [
-        { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0, doc: 'Glowing lava cracks in low terrain. 0 for most planets; 0.1-0.3 = a few volcanic regions; 0.5-0.8 = hellish lava world; above 0.75 basins become lava seas' },
+        { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0, doc: 'Volcanism: active volcanoes appear one by one on land, then their lava fields spread. 0 for most planets; 0.01-0.05 = one or two volcanoes; 0.1-0.3 = a few volcanic regions; 0.5-0.8 = lava cracks everywhere, hellish world; above 0.75 basins become lava seas' },
+        { type: 'number', key: 'volcanoes', label: 'Volcans', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'How many volcanoes the lava amount brings: 0 = none (lava cracks in the lowlands from the start), 0.5 = a few at low amount and about twenty at 0.5, 1 = many' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ff5a1a', doc: 'Lava glow color' },
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 10, step: 0.1, default: 3, doc: 'Lava glow brightness' },
       ],
@@ -190,11 +196,13 @@ export interface PlanetParams {
   kind: 'terrestrial' | 'gas';
   seed: number;
   radiusKm: number;
-  terrain: { size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; craterSize: number; north: number; equator: number; relief: number };
+  terrain: {
+    tectonics: number;
+    plates: number; size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; craterSize: number; north: number; equator: number; relief: number };
   ocean: { level: number; deep: string; shallow: string };
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
   ice: { caps: number; balance: number; color: string };
-  lava: { amount: number; color: string; intensity: number };
+  lava: { amount: number; volcanoes: number; color: string; intensity: number };
   cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
   gasStorms: { count: number; great: number; greatLatitude: number; greatLongitude: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
