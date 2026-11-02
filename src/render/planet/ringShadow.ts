@@ -76,6 +76,12 @@ uniform float uCloudTurn;
 float ringShadow() {
   return ringTransmit(vRingWorld, uRingSunDir, 1e9, 0.92);
 }
+// Soleil couché : au-delà de la ligne jour / nuit (normale de la sphère, sans relief), plus de lumière
+// directe. Sans cela, une pente tournée vers le soleil restait éclairée en pleine nuit (la carte des normales
+// l'incline vers lui) ; seuls les sommets tout près de la ligne gardent un peu de lumière, comme au couchant.
+float sunAbove() {
+  return smoothstep(-0.06, 0.08, dot(normalize(vCityNormal), uRingSunDir));
+}
 `;
 
 /**
@@ -260,7 +266,7 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
         '#include <lights_fragment_begin>',
         THREE.ShaderChunk.lights_fragment_begin.replace(
           'getDirectionalLightInfo( directionalLight, directLight );',
-          'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ringShadow();',
+          'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ringShadow() * sunAbove();',
         ),
       );
     if (night === 'clouds') {

@@ -197,7 +197,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   suit la pente déjà creusée (vallées en arbre, éperons) ; profondeur ∝ pente (sinon invisible sur les grandes
   chaînes), nulle en plaine ; presque nulle sous les calottes (`capAmount`, même tracé que `iceAmount`, bord
   élargi ; avis d'Hugo : ravines laides sur la glace), où la carte des normales est aussi aplatie à 10 % (dômes
-  de glace lisses, seuls les grands reliefs percent) ; octaves limitées par la résolution (`uErosionOctaves`, cellule ≥ 3 texels). Précalcul
+  de glace lisses, seuls les grands reliefs percent) et les cratères effacés (relief et couleurs) ; octaves limitées par la résolution (`uErosionOctaves`, cellule ≥ 3 texels). Précalcul
   4096 : 18 → 50 ms sur RTX 5080.
   **Lave** (demande d'Hugo, « comme les villes ») : volcans nés un à un sur 48 sites (`sphereSites` dans `bake.ts`,
   uniforme `uVolcanoSites`), seulement ceux qui tombent sur une terre émergée ; le k-ième naît à 0,5·(k/20)^1,3 (un
@@ -256,6 +256,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   par de vrais axes est / nord unitaires calculés par sommet d'après la longitude (`FRAME_VERTEX`, `ringShadow.ts`).
   **Lumière du ciel** sur le sol (`uSkyFill`, couleur de l'atmosphère × 0,14 × densité, côté jour seulement) : sous
   un soleil bas, les pentes à l'ombre étaient noires (lumière ambiante 0,015) ; elles sont bleutées comme sur Terre.
+  **Soleil couché** (`sunAbove`, signalé par Hugo : reliefs éclairés sur la face de nuit) : la lumière directe
+  s'éteint au-delà de la ligne jour / nuit d'après la normale de la sphère (la carte des normales inclinait les
+  pentes vers le soleil même en pleine nuit) ; les sommets tout près de la ligne gardent un peu de lumière.
   **Atmosphère et anneaux** (signalé par Hugo) : l'atmosphère reçoit l'ombre des anneaux et atténue la part d'elle-même
   située derrière un anneau (`ringTransmit` dans `RING_GLSL`, `ringShadow.ts`, partagé avec la surface) ; les anneaux
   sont dessinés **avant** elle (ordre 2, atmosphère 3) : un anneau derrière la planète reste sous le halo. Avant,
