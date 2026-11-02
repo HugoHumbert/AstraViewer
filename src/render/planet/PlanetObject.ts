@@ -218,6 +218,9 @@ export class PlanetObject extends THREE.Group {
     const k = (a.density * 0.9) / a.thickness;
     u.uBeta.value.set(col.r, col.g, col.b).multiplyScalar(k);
     u.uMie.value = k * 0.08;
+    // Lumière du ciel sur le sol : couleur de l'atmosphère, d'autant plus forte qu'elle est dense.
+    const fill = this.atmosphere.visible ? 0.14 * Math.min(a.density, 1.5) : 0;
+    this.ringUniforms.uSkyFill.value.copy(col).multiplyScalar(fill / Math.max(col.r, col.g, col.b, 1e-3));
   }
 
   private updateRings(p: PlanetParams) {

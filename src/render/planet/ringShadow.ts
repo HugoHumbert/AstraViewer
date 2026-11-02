@@ -26,6 +26,8 @@ export function createRingShadowUniforms() {
     // Relief fin de près (sol) : taille d'un texel des cartes sur la sphère unité, et force (0 = aucun).
     uDetailTexel: { value: 1 },
     uDetail: { value: 0 },
+    // Lumière du ciel (diffusée par l'atmosphère) reçue par le sol, en part de celle du soleil.
+    uSkyFill: { value: new THREE.Color(0, 0, 0) },
   };
 }
 export type RingShadowUniforms = ReturnType<typeof createRingShadowUniforms>;
@@ -77,6 +79,42 @@ float ringShadow() {
 `;
 
 /**
+ * Lumière du ciel : le jour, l'atmosphère éclaire aussi les pentes à l'ombre (bleutées sur Terre). Sans elle,
+ * sous un soleil bas (pôles, crépuscule), toute pente tournée à l'opposé du soleil devenait noire, au milieu
+ * de la face éclairée. Suit le soleil sur la sphère (normale géométrique), pas le relief.
+ */
+const SKY_FILL = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+{
+  float day = smoothstep(-0.15, 0.35, dot(normalize(vCityNormal), uRingSunDir));
+  reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color * uSkyFill * day * ringShadow();
+}
+#endif
+`;
+
+/**
+ * Repère est / nord de la carte des normales. three.js le déduit des dérivées des coordonnées de texture et
+ * ramène les deux axes à la longueur du plus long : sur une carte équirectangulaire, la pente est-ouest était
+ * réduite de moitié à l'équateur et la pente nord-sud presque effacée près des pôles (relief « peigné »,
+ * éclairage incohérent). Ici, vrais axes unitaires, calculés par sommet d'après la longitude (définie même aux
+ * pôles, où chaque sommet de la calotte a la sienne).
+ */
+const FRAME_VERTEX = /* glsl */ `
+{
+  float phi = uv.x * 6.28318530718;
+  vec3 east = vec3(sin(phi), 0.0, cos(phi));
+  vec3 north = cross(normalize(position), east);
+  vEastView = normalize(normalMatrix * east);
+  vNorthView = normalize(normalMatrix * north);
+}
+`;
+const FRAME_FRAGMENT = /* glsl */ `
+vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+mapN.xy *= normalScale;
+normal = normalize(normalize(vEastView) * mapN.x + normalize(vNorthView) * mapN.y + normal * mapN.z);
+`;
+
+/**
  * Relief fin de près (comme les « detail maps » des jeux) : quand la caméra s'approche au point qu'un
  * texel des cartes précalculées couvre plusieurs pixels, un relief calculé au rendu prolonge le sol sous
  * la taille du texel. Il ne commence qu'au-delà du texel (aucun doublon avec les cartes), épargne océans
@@ -87,6 +125,7 @@ float ringShadow() {
  */
 const DETAIL_HEADER = /* glsl */ `
 uniform float uDetailTexel, uDetail;
+uniform vec3 uSkyFill;
 ${noiseSrc}
 // Chaque motif : octaves de pente égale (hauteur ∝ longueur d'onde) ; \`lod\` : nombre d'octaves gardées.
 float detailBase(vec3 p, float wave, float lod) {
@@ -247,9 +286,13 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
       );
     }
     if (night === 'surface') {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vEastView;\nvarying vec3 vNorthView;')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FRAME_VERTEX);
       fragment = fragment
-        .replace('#include <common>', '#include <common>\n' + DETAIL_HEADER)
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + DETAIL_FRAGMENT);
+        .replace('#include <common>', '#include <common>\nvarying vec3 vEastView;\nvarying vec3 vNorthView;\n' + DETAIL_HEADER)
+        .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKY_FILL);
       fragment = fragment.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
