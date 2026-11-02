@@ -168,7 +168,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   distance à la frontière, vitesse de rapprochement ; collision continent-continent = grande chaîne, continent-océan
   = cordillère côtière + fosse, océan-océan = arc d'îles + fosse, écartement de deux continents = rift qui s'ouvre en
   mer étroite aux côtes qui se répondent, sinon dorsale ; croûte modulée par un bruit (mers intérieures, marges
-  passives) et bruit des continents pour le détail. Calculé au précalcul seulement.
+  passives) et bruit des continents pour le détail. Relief de frontière (`boundaryRelief`) fonction de la distance **signée** (même côté choisi par les deux plaques) :
+  avant, cordillère d'un côté et fosse de l'autre faisaient une marche nette le long des frontières, avec un
+  liseré d'ombre (signalé par Hugo) ; près des jonctions de trois plaques, les deux frontières se mêlent ; le rift
+  s'efface quand l'écartement tend vers 0 ; la croûte voisine (continent ou océan) se mêle aussi près des jonctions. Pour chercher une marche : relire la cible de hauteur et marquer les
+  sauts de pente d'un pixel (> 0,1). Calculé au précalcul seulement.
   **Lave** (demande d'Hugo, « comme les villes ») : volcans nés un à un sur 48 sites (`sphereSites` dans `bake.ts`,
   uniforme `uVolcanoSites`), seulement ceux qui tombent sur une terre émergée ; le k-ième naît à 0,5·(k/20)^1,3 (un
   dès le début, une vingtaine vers 0,5), sites bien espacés (`volcanoSites` : le meilleur de 20 tirages) pour que deux
@@ -181,6 +185,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   n'arrivent qu'à partir de 0,35 avec Volcans ≥ 0,5. Essai refusé : caldeira et coulées rayonnantes (motif à part, confus). Les fissures ne gagnent toute la planète
   qu'entre 0,35 et 0,85 ; mers de lave au-delà de 0,75 (inchangé). Avant, un seuil sur un bruit fissurait toutes les
   plaines dès les petites valeurs.
+  **Neige des sommets** : limite progressive découpée à deux échelles, et ôtée des pentes raides (`terrainSlope`,
+  pente mesurée sur 0,25° quelle que soit la résolution ; `SNOW_SLOPE_*`) : roche à nu sur les versants, neige sur
+  les crêtes et replats. Avant, les plateaux des chaînes faisaient de grandes taches blanches au bord franc.
   Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
