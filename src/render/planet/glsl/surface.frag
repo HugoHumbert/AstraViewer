@@ -62,6 +62,7 @@ float gCrater;
 // Sans océan, le seuil vaut -10 : l'altitude se compte alors depuis le plus bas niveau de mer
 // possible (celui d'un océan de 1 %, -0,46), sinon tout le sol serait « en altitude » (roche, neige).
 const float LOWEST_SEA = -0.46;
+const float SNOW_SLOPE_A = 6.0, SNOW_SLOPE_B = 22.0, SNOW_SLOPE_K = 0.85;
 float landT(float h) {
   float sea = max(uSea, LOWEST_SEA);
   return clamp((h - max(sea, gSea)) / max(0.08, 0.62 - sea), 0.0, 1.0);
@@ -288,6 +289,19 @@ float urbanArea(vec3 dir, float base) {
   return max(base * smoothstep(0.18, 0.5, metro * 0.8 + sprawl * 0.5), gCityCore * (0.6 + 0.4 * sprawl));
 }
 
+/**
+ * Pente du terrain (hauteur par radian), mesurée sur une distance fixe (≈ 0,25°) : la même quelle que soit la
+ * résolution du précalcul (aperçu, export 8K).
+ */
+float terrainSlope(vec3 dir) {
+  const float STEP = 0.004;
+  float coslat = max(sqrt(1.0 - dir.y * dir.y), 0.05);
+  vec2 du = vec2(STEP / (2.0 * PI * coslat), 0.0), dv = vec2(0.0, STEP / PI);
+  float east = textureLod(uHeight, vUv + du, 0.0).r - textureLod(uHeight, vUv - du, 0.0).r;
+  float north = textureLod(uHeight, vUv + dv, 0.0).r - textureLod(uHeight, vUv - dv, 0.0).r;
+  return length(vec2(east, north)) / (2.0 * STEP);
+}
+
 Surface terrestrial(vec3 dir, vec2 hm) {
   float h = hm.x;
   Surface s;
@@ -301,8 +315,14 @@ Surface terrestrial(vec3 dir, vec2 hm) {
     vec3 low = mix(uDry, uLowland, wet);
     vec3 c = mix(low, uHighland, smoothstep(0.12, 0.5, t));
     c = mix(c, uRock, smoothstep(0.4, 0.8, t));
-    float jag = fbm(dir * 30.0 + uSeed, 4) * 0.06;
-    c = mix(c, uSnow, smoothstep(uSnowLine, uSnowLine + 0.06, t + jag));
+    // Limite des neiges : progressive et découpée à deux échelles (névés, coulées dans les creux) ; avant,
+    // une marge de 0,06 donnait de grandes taches blanches au bord franc.
+    float jag = fbm(dir * 30.0 + uSeed, 4) * 0.07 + fbm(dir * 110.0 + uSeed * 1.3, 3) * 0.05;
+    float snow = smoothstep(uSnowLine - 0.03, uSnowLine + 0.13, t + jag);
+    // La neige ne tient pas sur les pentes raides : la roche y reste à nu (sinon, le haut des chaînes
+    // formait de grandes taches blanches uniformes).
+    if (snow > 0.0) snow *= 1.0 - SNOW_SLOPE_K * smoothstep(SNOW_SLOPE_A, SNOW_SLOPE_B, terrainSlope(dir) + jag * 20.0);
+    c = mix(c, uSnow, snow);
     // Légère variation de teinte pour casser l'uniformité.
     c *= 0.9 + 0.2 * (fbm(dir * 12.0 + uSeed * 2.0, 4) * 0.5 + 0.5);
     s.albedo = c;
