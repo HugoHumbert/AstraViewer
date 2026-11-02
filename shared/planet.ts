@@ -87,7 +87,7 @@ export const planetSpec: ObjectSpec = {
     {
       key: 'ice', label: 'Glace', visibleIf: isRocky,
       fields: [
-        { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.25, doc: 'Polar ice caps extent; 1 = fully frozen world' },
+        { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.12, doc: 'Polar ice caps extent: 0.1-0.15 = Earth-like small caps, 0.3 = large caps, 1 = fully frozen world' },
         { type: 'number', key: 'balance', label: 'Calotte nord / sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Cap asymmetry: 1 = only a north cap (double size), -1 = only a south cap, 0 = equal caps' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#e6eef7', doc: 'Ice color' },
       ],
