@@ -90,6 +90,7 @@ export const planetSpec: ObjectSpec = {
       fields: [
         { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.12, doc: 'Polar ice caps extent: 0.1-0.15 = Earth-like small caps, 0.3 = large caps, 1 = fully frozen world' },
         { type: 'number', key: 'balance', label: 'Calotte nord / sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Cap asymmetry: 1 = only a north cap (double size), -1 = only a south cap, 0 = equal caps' },
+        { type: 'number', key: 'edge', label: 'Déformation du bord', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Irregularity of the ice cap edge: 0 = smooth regular edge, 0.5 = natural lobes, bays and scattered ice floes, 1 = very ragged, broken edge' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#e6eef7', doc: 'Ice color' },
       ],
     },
@@ -109,8 +110,8 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'metro', label: 'Métropoles', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'Size and brightness of the big city cores: 0 = only scattered towns, 0.35 = a few bright metropolises, 1 = huge glowing megacities' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ffb066', doc: 'City light color (sodium orange #ffb066, LED white #fff2dd, sci-fi cyan #66e0ff)' },
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'City light brightness' },
-        { type: 'number', key: 'day', label: 'Marque de jour', min: 0, max: 1, step: 0.01, default: 0.6, visibleIf: isRocky, doc: 'How visible cities are on the day side (grey urban patches following the night lights pattern); 0 = invisible by day' },
-        { type: 'color', key: 'dayColor', label: 'Couleur de jour', default: '#85827d', visibleIf: isRocky, doc: 'Color of urban areas seen by day (concrete grey #85827d, sandstone #b39a76, alien metal #6f8ea0)' },
+        { type: 'number', key: 'day', label: 'Marque de jour', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How visible cities are on the day side (grey urban patches following the night lights pattern; on a gas giant, the floating platforms in the clouds); 0 = invisible by day' },
+        { type: 'color', key: 'dayColor', label: 'Couleur de jour', default: '#85827d', doc: 'Color of urban areas seen by day (concrete grey #85827d, sandstone #b39a76, alien metal #6f8ea0)' },
       ],
     },
     {
@@ -202,7 +203,7 @@ export interface PlanetParams {
     plates: number; size: number; detail: number; warp: number; mountains: number; ridges: number; erosion: number; craters: number; craterSize: number; north: number; equator: number; relief: number };
   ocean: { level: number; deep: string; shallow: string };
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
-  ice: { caps: number; balance: number; color: string };
+  ice: { caps: number; balance: number; edge: number; color: string };
   lava: { amount: number; volcanoes: number; color: string; intensity: number };
   cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };

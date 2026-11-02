@@ -35,6 +35,7 @@ export const specEn: Record<string, string> = {
   'planet.ice': 'Ice',
   'planet.ice.caps': 'Polar caps',
   'planet.ice.balance': 'North / south cap',
+  'planet.ice.edge': 'Edge distortion',
   'planet.ice.color': 'Color',
   'planet.lava': 'Lava',
   'planet.lava.amount': 'Amount',

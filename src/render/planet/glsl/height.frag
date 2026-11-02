@@ -12,7 +12,6 @@ uniform float uWarp;
 uniform float uMountains;
 uniform float uRidges;
 uniform float uErosion;
-uniform float uCaps, uCapsBalance; // calottes polaires (même tracé que iceAmount dans surface.frag)
 uniform float uErosionOctaves; // selon la résolution : les ravines plus fines que trois texels sont omises
 uniform float uCraters;
 uniform float uCraterSize;
@@ -25,6 +24,7 @@ uniform float uTectonics;              // 0 : continents libres, 1 : relief des 
 uniform int uPlateCount;
 uniform vec4 uPlates[MAX_PLATES];      // centre (xyz), croûte continentale (w = 1) ou océanique (0)
 uniform vec3 uPlateSpin[MAX_PLATES];   // vecteur rotation : vitesse en p = spin × p
+#include <caps>
 
 float bump(float x, float center, float width) {
   float t = (x - center) / width;
@@ -175,17 +175,6 @@ vec4 gullies(vec3 p, vec3 t) {
  * d'où des vallées ramifiées en arbre et des éperons de part et d'autre des crêtes. Forte sur les pentes
  * (montagnes), nulle sur les plaines. `grad` : pente générale (hauteur par radian, dans le plan tangent).
  */
-// Part de calotte polaire, au bord élargi : même tracé que `iceAmount` (surface.frag).
-float capAmount(vec3 dir) {
-  if (uCaps <= 0.0) return 0.0;
-  float capN = max(uCaps * (1.0 + uCapsBalance), 0.0);
-  float capS = max(uCaps * (1.0 - uCapsBalance), 0.0);
-  float n = fbm(dir * 6.0 + uSeed, 5) * 0.07;
-  float north = capN > 0.0 ? smoothstep(1.0 - capN - 0.04, 1.0 - capN + 0.02, dir.y + n) : 0.0;
-  float south = capS > 0.0 ? smoothstep(1.0 - capS - 0.04, 1.0 - capS + 0.02, -dir.y + n) : 0.0;
-  return max(north, south);
-}
-
 float erosion(vec3 dir, vec3 grad) {
   float slope = length(grad);
   // Presque rien sous les calottes : la glace adoucit le relief en dômes (les ravines y faisaient mauvais effet).

@@ -1,0 +1,36 @@
+// Calottes polaires, partagées par le relief (height.frag : érosion et cratères adoucis dessous) et par les
+// couleurs (surface.frag) : un seul tracé du bord. Nécessite noise.glsl et uSeed.
+uniform float uCaps;
+uniform float uCapsBalance; // > 0 : calotte nord plus grande
+uniform float uCapsEdge;    // irrégularité du bord : 0 = bord régulier, 1 = très découpé
+
+// Profondeur dans la calotte (> 0 dedans, < 0 dehors), en unités de dir.y. Taille propre à chaque calotte :
+// le déséquilibre agrandit l'une et réduit l'autre (0 à 2) ; chacune est mesurée depuis son pôle sur toute la
+// sphère (une calotte de plus de 1 déborde sur l'autre hémisphère). Le bord combine de grands lobes (langues
+// de glace, baies), une découpe moyenne et une frange fine qui le morcelle en plaques et en îlots.
+float capDepth(vec3 dir) {
+  float capN = max(uCaps * (1.0 + uCapsBalance), 0.0);
+  float capS = max(uCaps * (1.0 - uCapsBalance), 0.0);
+  float e = uCapsEdge;
+  float n = fbm(dir * 3.0 + uSeed, 4) * (0.03 + 0.09 * e)
+          + fbm(dir * 9.0 + uSeed * 1.3 + 4.0, 4) * (0.025 + 0.035 * e);
+  float north = capN > 0.0 ? dir.y + n - (1.0 - capN) : -1.0;
+  float south = capS > 0.0 ? -dir.y + n - (1.0 - capS) : -1.0;
+  return max(north, south);
+}
+
+/** Part de glace polaire au point (0 à 1) : bord net, morcelé sur une bande qui s'élargit avec l'irrégularité. */
+float iceAmount(vec3 dir) {
+  if (uCaps <= 0.0) return 0.0;
+  float t = capDepth(dir);
+  float band = 0.004 + 0.03 * uCapsEdge;
+  if (t < -2.0 * band) return 0.0;
+  float fringe = fbm(dir * 40.0 + uSeed * 0.7 + 2.0, 4);
+  return smoothstep(-0.006, 0.006, t + band * fringe);
+}
+
+/** Part de calotte au bord élargi et doux (relief : érosion et cratères effacés dessous). */
+float capAmount(vec3 dir) {
+  if (uCaps <= 0.0) return 0.0;
+  return smoothstep(-0.04, 0.02, capDepth(dir));
+}
