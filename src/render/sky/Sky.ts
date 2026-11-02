@@ -168,12 +168,23 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
    * plutôt que lu dans un panorama précalculé (mobile).
    */
   setLiveDiffuse(live: boolean) {
-    if (live === this.live) return;
+    // Pas encore de panorama (voir `prime`) : le mode précalculé doit le calculer.
+    if (live === this.live && (live || this.diffuse)) return;
     this.live = live;
     if (live) this.material.defines.LIVE_DIFFUSE = '';
     else delete this.material.defines.LIVE_DIFFUSE;
     this.material.needsUpdate = true;
     if (!live && this.params) this.update(this.params, this.lastWidth);
+  }
+
+  /**
+   * Retient le ciel sans rien calculer : `setLiveDiffuse` fera le précalcul si le mode choisi l'exige
+   * (sur ordinateur, le ciel est calculé en direct : le panorama de départ ne servait à rien).
+   */
+  prime(p: SkyboxParams, width: number) {
+    this.params = p;
+    this.lastWidth = width;
+    this.setUniforms(p);
   }
 
   /** Met à jour le ciel ; en mode précalculé, `width` est la largeur du panorama. */
@@ -196,6 +207,11 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
     this.render(this.diffuse, { mode: 0, face: -1, pixelAngle: 0, exposure: 1 });
     this.material.uniforms.uDiffuse.value = this.diffuse.texture;
     this.material.uniforms.uDiffuseSize.value.set(width, width / 2);
+  }
+
+  /** Compile d'avance le shader du précalcul (voir `Viewer.warmUp`). */
+  warmUp(): Promise<void> {
+    return this.renderer.compileAsync(this.quadScene, this.quadCamera).then(() => undefined);
   }
 
   /** Uniformes du ciel (partagés par référence) : un autre shader peut l'évaluer à l'identique. */

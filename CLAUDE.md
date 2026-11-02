@@ -399,6 +399,26 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 
 ## Décisions techniques et pièges connus
 
+- **Démarrage et compilation des shaders** (signalé par Hugo : écran noir de plus en plus long au chargement,
+  mesuré 7 s de compilation bloquante sous Windows/Direct3D, dont 4,5 s pour la passe 2 des planètes) :
+  (1) la passe 2 (`surface.frag`) est compilée **par variante** sortie × type (`OUTPUT`, `KIND` en `defines`,
+  `PlanetBaker.surfaceMat`, uniformes partagés) : chaque variante ne garde que son code, 1,1 s au plus ; un
+  seul shader exécutait tout le code (sol, villes, gazeuses, nuages) quelle que soit la sortie. (2) Tout se
+  compile **en parallèle et sans figer la page** avant la première image (`renderer.compileAsync` :
+  `Viewer.warmUp` pour la scène et le précalcul du ciel, `PlanetBaker.warmUp` pour le précalcul des planètes,
+  les deux types) ; la boucle d'affichage ne démarre qu'après (`Viewer.start`). `Viewer.compile` compile
+  pour la cible du composer : compilés pour l'écran, les programmes différaient (tone mapping) et étaient
+  recompilés à la première image. (3) Le trou noir et la galaxie se compilent en arrière-plan après la première image
+  (`Editor.warmUp`, objet rendu visible le temps de l'appel ; 1,5 s et 0,3 s de page figée au premier passage
+  avant). Pas les astéroïdes (brouillard, lumière et ombres propres à l'onglet : autres programmes, 0,1 s).
+  La précompilation démarre pendant la lecture de la session ; au plus 20 s d'attente (pilote défaillant). (4) Sur ordinateur, plus de panorama du
+  ciel précalculé au démarrage (`Sky.prime`) : il ne servait qu'au mode mobile. Indicateur `#loading` dans
+  le HTML (visible avant le JavaScript), retiré à la première image. Pour mesurer : envelopper
+  `getProgramInfoLog` / `getProgramParameter` (premier appel bloquant = vraie compilation). Passe générale du
+  2026-11-02 : ni fuite de mémoire graphique (onglets, tirages, lunes, compagnons répétés), ni code mort, ni
+  coût processeur par image notable (0,1 à 0,4 ms) ; empêcher le
+  déroulage des boucles (sites des villes, volcans, octaves du bruit) ne changeait rien (essayé, retiré). Un nouveau gros shader doit passer
+  par un `warmUp`.
 - Un objet = une fiche de paramètres ; le rendu est recalculé par des shaders procéduraux. L'IA ne dessine pas : elle
   choisit des valeurs.
 - **Contexte des prompts** : chaque prompt est un appel indépendant ; on envoie la fiche actuelle et les

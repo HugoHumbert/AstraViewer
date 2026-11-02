@@ -157,7 +157,7 @@ export class Viewer {
     this.controls.enablePan = false;
 
     this.sky = new Sky(this.renderer);
-    this.sky.update(defaults(skyboxSpec) as unknown as SkyboxParams, 2048);
+    this.sky.prime(defaults(skyboxSpec) as unknown as SkyboxParams, 2048);
     this.scene.add(this.sky);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.015));
     this.sun.castShadow = true;
@@ -204,6 +204,32 @@ export class Viewer {
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
+  }
+
+  /**
+   * Compile d'avance, en parallèle et sans bloquer la page, les shaders de la scène et du ciel (sinon la
+   * première image les compile un à un, page figée). À attendre avant `start`.
+   */
+  async warmUp(): Promise<void> {
+    await Promise.all([this.compile(this.scene), this.sky.warmUp()]);
+  }
+
+  /**
+   * Compile en parallèle les shaders des objets visibles de `root` (la scène, ou un objet qui n'y est
+   * pas encore affiché), éclairés comme dans la scène. Compilé pour la cible du composer (sans tone
+   * mapping, espace linéaire), comme à l'affichage : pour l'écran, three produirait d'autres
+   * programmes, recompilés quand même à la première image.
+   */
+  compile(root: THREE.Object3D): Promise<void> {
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.composer.renderTarget1);
+    const done = this.renderer.compileAsync(root, this.camera, this.scene);
+    this.renderer.setRenderTarget(prev);
+    return done.then(() => undefined);
+  }
+
+  /** Lance la boucle d'affichage. */
+  start() {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 

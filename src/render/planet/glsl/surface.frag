@@ -1,4 +1,7 @@
 // Passe 2 : textures finales, une sortie par appel (uOutput).
+// Sortie et type sont fixés à la compilation (OUTPUT, KIND, une variante par couple, voir bake.ts) : le
+// compilateur ne garde que le code utile à chaque variante, et les variantes se compilent en parallèle.
+// Un seul shader pour tout mettait plus de 4 s à compiler sous Windows (Direct3D).
 // 0 = couleur, 1 = normales (espace tangent), 2 = rugosité (canal G, convention glTF),
 // 3 = émission, 4 = nuages (RGBA), 5 = lumières des villes (RGB couleur, A intensité).
 precision highp float;
@@ -7,8 +10,8 @@ precision highp float;
 in vec2 vUv;
 out vec4 outColor;
 
-uniform int uOutput;
-uniform int uKind; // 0 = tellurique, 1 = gazeuse
+const int uOutput = OUTPUT;
+const int uKind = KIND; // 0 = tellurique, 1 = gazeuse
 uniform sampler2D uHeight;
 uniform vec2 uTexel;
 uniform vec3 uSeed;

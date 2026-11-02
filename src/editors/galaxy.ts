@@ -42,6 +42,15 @@ export class GalaxyEditor implements Editor {
     this.galaxy.visible = false;
   }
 
+  async warmUp() {
+    // Seuls les objets visibles sont compilés ; la visibilité n'est changée que le temps de l'appel.
+    const shown = this.galaxy.visible;
+    this.galaxy.visible = true;
+    const volume = this.ctx.viewer.compile(this.galaxy);
+    this.galaxy.visible = shown;
+    await Promise.all([volume, this.galaxy.warmUpMaps()]);
+  }
+
   qualityChanged() {
     const q = this.ctx.quality();
     this.galaxy.setQuality(q.galaxyMap, q.galaxySteps);

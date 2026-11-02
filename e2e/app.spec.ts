@@ -57,6 +57,24 @@ test('la planète par défaut s’affiche sans erreur', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('chargement : indicateur affiché puis retiré, shaders compilés d’avance', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('#loading .spinner')).toBeVisible();
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#loading')).toHaveText(/.+/);
+  // Le trou noir est compilé en arrière-plan : son premier affichage ne fige plus la page (≈ 1,5 s avant).
+  await page.waitForTimeout(3000);
+  const ms = await page.evaluate(async () => {
+    const t = performance.now();
+    window.astra.switchEditor('blackhole');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return performance.now() - t;
+  });
+  expect(ms).toBeLessThan(500);
+  expect(errors).toEqual([]);
+});
+
 test('les curseurs modifient la planète', async ({ page }) => {
   await open(page);
   const before = await viewStats(page);

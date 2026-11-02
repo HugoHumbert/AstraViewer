@@ -43,6 +43,7 @@ const mobile = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
 // Thème avant tout affichage (pas d'éclair de l'autre thème au chargement).
 applyTheme(savedTheme());
 setLocale(detectLocale(), false);
+$('#loading span').textContent = t('app.loading');
 
 // ---------------------------------------------------------------- rendu et qualité
 
@@ -421,11 +422,20 @@ onLocaleChange(() => folderPanel.render());
 
 fillQualitySelect();
 applyStaticTexts();
+// Shaders compilés en parallèle, sans figer la page (indicateur de chargement), pendant que la session se
+// charge ; sinon chacun se compilait au premier usage, page figée (plusieurs secondes sous Windows).
+// Au plus 20 s : si la compilation n'aboutit pas (pilote, contexte perdu), on démarre quand même (les
+// shaders restants se compileront au premier usage) plutôt que de rester sur l'indicateur.
+const warmedUp = Promise.race([
+  Promise.all([viewer.warmUp(), planetEditor.planet.baker.warmUp()]).catch(() => undefined),
+  new Promise((resolve) => setTimeout(resolve, 20000)),
+]);
 await demo.refresh();
 if (demo.locked) demo.showGate();
 // Le motif du refus d'une invitation (`?invite=expired`) ne sert qu'une fois.
 if (location.search.includes('invite=')) history.replaceState(null, '', location.pathname);
 if (!demo.locked) {
+  await warmedUp;
   showEditorUi();
   editor.activate();
   setObject(null, state().name, state().params, false);
@@ -434,6 +444,15 @@ if (!demo.locked) {
   prompt.refresh();
   background.refresh().then(() => background.apply());
 }
+viewer.start();
+// Indicateur de chargement retiré une fois la première image affichée.
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const loading = $('#loading');
+  loading.classList.add('done');
+  setTimeout(() => (loading.hidden = true), 400);
+  // Puis, en arrière-plan, les shaders des autres onglets (le trou noir figeait la page 1,5 s).
+  if (!demo.locked) for (const e of Object.values(editors)) if (e !== editor) e.warmUp?.().catch(() => undefined);
+}));
 
 // Accès pour le débogage et les tests depuis la console.
 Object.assign(window, {

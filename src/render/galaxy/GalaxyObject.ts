@@ -200,6 +200,18 @@ export class GalaxyObject extends THREE.Group {
     this.stars.material.uniforms.uBright.value = p.stars.brightness;
   }
 
+  /** Compile d'avance le shader des cartes, sans bloquer la page (voir `Editor.warmUp`). */
+  warmUpMaps(): Promise<void> {
+    const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: MAP_VERTEX, fragmentShader: MAP_FRAGMENT, uniforms: this.mapUniforms });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    quad.frustumCulled = false;
+    // Le programme reste en cache (même source) une fois le matériau libéré.
+    return this.renderer.compileAsync(new THREE.Scene().add(quad), new THREE.Camera()).then(() => {
+      mat.dispose();
+      quad.geometry.dispose();
+    });
+  }
+
   /** Rend une couche de la carte (`layer`) dans une cible de `size` pixels (flottante si on doit la relire). */
   private renderMap(size: number, readable: boolean, layer = 0): { target: THREE.WebGLRenderTarget; pixels: Float32Array | null } {
     this.mapUniforms.uLayer.value = layer;

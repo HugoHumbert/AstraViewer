@@ -47,7 +47,9 @@ export class PlanetBaker {
   private scene = new THREE.Scene();
   private camera = new THREE.Camera();
   private heightMat: THREE.RawShaderMaterial;
-  private surfaceMat: THREE.RawShaderMaterial;
+  /** Uniformes de la passe 2, partagés par toutes ses variantes. */
+  private surfaceUniforms: Record<string, THREE.IUniform>;
+  private variants = new Map<string, THREE.RawShaderMaterial>();
   private heightRT: THREE.WebGLRenderTarget | null = null;
   readonly targets = new Map<Layer, THREE.WebGLRenderTarget>();
   width = 0;
@@ -67,22 +69,48 @@ export class PlanetBaker {
         uLandNorth: { value: 0 }, uLandEquator: { value: 0 }, uCraterSize: { value: 1 },
       },
     });
-    this.surfaceMat = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: VERTEX,
-      fragmentShader: withNoise(surfaceSrc),
-      uniforms: Object.fromEntries(
-        ['uOutput', 'uKind', 'uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uDry', 'uHighland',
+    this.surfaceUniforms = Object.fromEntries(
+        ['uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uDry', 'uHighland',
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uVolcanoes', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
           'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro', 'uVolcanoSites'].map((k) => [k, { value: null as unknown }]),
-      ),
-    });
+    );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
+  }
+
+  /** Variante de la passe 2 pour une sortie et un type de planète (créée au premier besoin). */
+  private surfaceMat(kind: number, output: number): THREE.RawShaderMaterial {
+    const key = `${kind}/${output}`;
+    let mat = this.variants.get(key);
+    if (!mat) {
+      mat = new THREE.RawShaderMaterial({
+        glslVersion: THREE.GLSL3,
+        vertexShader: VERTEX,
+        fragmentShader: withNoise(surfaceSrc),
+        defines: { OUTPUT: output, KIND: kind },
+        uniforms: this.surfaceUniforms,
+      });
+      this.variants.set(key, mat);
+    }
+    return mat;
+  }
+
+  /**
+   * Compile d'avance, en parallèle et sans bloquer la page, tous les shaders du précalcul : sinon le premier
+   * précalcul les compile un à un en figeant l'interface (plusieurs secondes sous Windows). Les programmes
+   * compilés sont partagés par tous les précalculateurs (cache de three, même source).
+   */
+  warmUp(): Promise<void> {
+    const scene = new THREE.Scene();
+    const geometry = this.quad.geometry;
+    scene.add(new THREE.Mesh(geometry, this.heightMat));
+    for (const kind of [0, 1]) for (const layer of LAYERS) scene.add(new THREE.Mesh(geometry, this.surfaceMat(kind, OUTPUT[layer])));
+    scene.traverse((o) => (o.frustumCulled = false));
+    return this.renderer.compileAsync(scene, this.camera).then(() => undefined);
   }
 
   private ensureTargets(width: number) {
@@ -146,9 +174,8 @@ export class PlanetBaker {
       this.renderer.render(this.scene, this.camera);
     }
 
-    const u = this.surfaceMat.uniforms;
+    const u = this.surfaceUniforms;
     const set = (k: string, v: unknown) => (u[k].value = v);
-    set('uKind', p.kind === 'gas' ? 1 : 0);
     set('uHeight', this.heightRT!.texture);
     set('uTexel', new THREE.Vector2(1 / width, 2 / width));
     set('uSeed', seed);
@@ -201,13 +228,13 @@ export class PlanetBaker {
     set('uCycloneSize', p.storms.size);
     set('uCycloneLatitude', THREE.MathUtils.degToRad(p.storms.latitude));
 
-    this.quad.material = this.surfaceMat;
+    const kind = p.kind === 'gas' ? 1 : 0;
     // Villes : couche calculée (et allouée) seulement si la planète en a.
     const cities = p.cities.amount > 0;
     if (cities && !this.targets.has('cities')) this.targets.set('cities', this.makeTarget('cities', width));
     for (const layer of LAYERS) {
       if (layer === 'cities' && !cities) continue;
-      set('uOutput', OUTPUT[layer]);
+      this.quad.material = this.surfaceMat(kind, OUTPUT[layer]);
       this.renderer.setRenderTarget(this.targets.get(layer)!);
       this.renderer.render(this.scene, this.camera);
     }
@@ -245,7 +272,7 @@ export class PlanetBaker {
   dispose() {
     this.disposeTargets();
     this.heightMat.dispose();
-    this.surfaceMat.dispose();
+    for (const mat of this.variants.values()) mat.dispose();
     this.quad.geometry.dispose();
   }
 }

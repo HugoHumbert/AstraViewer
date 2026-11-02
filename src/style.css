@@ -303,6 +303,32 @@ button.icon { padding: 2px 8px; }
 .view-tools button.active { background: var(--panel-2); color: var(--accent-2); box-shadow: 0 0 0 1px var(--line); }
 .view-selected { padding: 0 8px; color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-selected[hidden] { display: none; }
+/* Chargement : affiché dès la page (avant le JavaScript), retiré à la première image. L'animation ne touche
+   qu'à la rotation : le navigateur la joue même quand la page calcule. */
+#loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--muted);
+  pointer-events: none;
+  z-index: 4;
+  transition: opacity 0.4s;
+}
+#loading.done { opacity: 0; }
+#loading[hidden] { display: none; }
+#loading .spinner {
+  width: 38px;
+  height: 38px;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+  will-change: transform;
+}
 #gpu-lost {
   position: absolute;
   inset: 0;

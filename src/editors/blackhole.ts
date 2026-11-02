@@ -47,6 +47,16 @@ export class BlackholeEditor implements Editor {
     this.ctx.viewer.sky.visible = true;
   }
 
+  warmUp() {
+    // Seuls les objets visibles sont compilés ; la visibilité n'est changée que le temps de l'appel.
+    this.applySkyMode();
+    const shown = this.blackhole.visible;
+    this.blackhole.visible = true;
+    const done = this.ctx.viewer.compile(this.blackhole);
+    this.blackhole.visible = shown;
+    return done;
+  }
+
   qualityChanged() {
     const q = this.ctx.quality();
     this.blackhole.setQuality(q.blackholeCube, q.blackholeSteps);

@@ -59,6 +59,7 @@ export const fr = {
   'updates.install': 'Redémarrer et installer',
   'updates.error': 'Recherche impossible ({detail}).',
   'updates.unavailable': 'Mises à jour automatiques dans l’application installée seulement.',
+  'app.loading': 'Préparation du rendu 3D…',
   'app.unsavedTitle': 'Quitter sans enregistrer ?',
   'app.unsavedDetail': 'Certaines modifications ne sont pas enregistrées dans la bibliothèque : elles seront perdues.',
   'app.quitAnyway': 'Quitter sans enregistrer',

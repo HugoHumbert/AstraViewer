@@ -60,6 +60,7 @@ export const en: Record<MessageKey, string> = {
   'updates.install': 'Restart and install',
   'updates.error': 'Could not check for updates ({detail}).',
   'updates.unavailable': 'Automatic updates in the installed app only.',
+  'app.loading': 'Preparing the 3D view…',
   'app.unsavedTitle': 'Quit without saving?',
   'app.unsavedDetail': 'Some changes are not saved to the library: they will be lost.',
   'app.quitAnyway': 'Quit without saving',

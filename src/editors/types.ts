@@ -60,6 +60,8 @@ export interface Editor {
   export(id: string, name: string, params: Params): Promise<{ blob: Blob; filename: string }>;
   /** Appelé quand la skybox de fond change (si `usesBackground`). */
   backgroundChanged?(): void;
+  /** Compile d'avance ses shaders, en arrière-plan (sinon le premier affichage fige la page). */
+  warmUp?(): Promise<void>;
   /** Appelé quand le niveau de qualité d'affichage change. */
   qualityChanged?(): void;
   /** Traitement propre du prompt (ex. vues : composition puis création de plusieurs objets). */
