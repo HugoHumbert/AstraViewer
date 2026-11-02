@@ -3,6 +3,7 @@ import { planetSpec, type PlanetParams } from '../../shared/planet.ts';
 import { moonPlacement } from '../../shared/moons.ts';
 import type { Params } from '../../shared/spec.ts';
 import { PlanetObject } from '../render/planet/PlanetObject.ts';
+import { planetLodWidth } from '../render/quality.ts';
 import { exportPlanetGlb, fileName } from '../export/planet.ts';
 import { editorTexts, type Editor, type EditorContext, type ExportOption } from './types.ts';
 import { t } from '../i18n/index.ts';
@@ -26,12 +27,59 @@ export class PlanetEditor implements Editor {
   readonly usesBackground = true;
   readonly planet: PlanetObject;
   private params: PlanetParams | null = null;
+  /** Largeur actuelle des textures (niveau de détail selon la taille à l'écran), et celle visée. */
+  private lodWidth = 0;
+  private lodTarget = 0;
+  private lodWait = 0;
+  /** Glissement de curseur en cours : textures réduites, pas de changement de palier. */
+  private drafting = false;
 
   constructor(private ctx: EditorContext) {
     this.planet = new PlanetObject(ctx.viewer.renderer);
     this.planet.visible = false;
     ctx.viewer.scene.add(this.planet);
-    ctx.viewer.onTick((dt) => this.planet.visible && this.planet.tick(dt, ctx.viewer.sunDir, ctx.viewer.sunColor));
+    ctx.viewer.onTick((dt) => {
+      if (!this.planet.visible) return;
+      this.planet.tick(dt, ctx.viewer.sunDir, ctx.viewer.sunColor);
+      this.updateLod(dt);
+    });
+  }
+
+  /** Bornes des paliers : celles du niveau d'affichage, sans dépasser ce que la machine sait exporter. */
+  private lodRange(): [number, number] {
+    const q = this.ctx.quality();
+    return [q.planetMin, Math.min(q.planetMax, this.ctx.exports().planetTextures)];
+  }
+
+  /** Diamètre apparent de la planète, en pixels réels de l'image. */
+  private diameterPx(): number {
+    const { camera, renderer } = this.ctx.viewer;
+    const dist = camera.position.distanceTo(this.planet.position);
+    const height = renderer.domElement.height; // pixels réels (densité et résolution dynamique comprises)
+    const half = Math.asin(Math.min(1, 1 / Math.max(dist, 1.0001))); // demi-angle sous lequel on voit la sphère
+    return (height * Math.tan(half)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  }
+
+  /**
+   * Change de palier quand la planète grossit ou rapetisse à l'écran, une fois la caméra posée (0,4 s sur
+   * le même palier visé) : un recalcul coûte 15 à 25 ms en 4096, davantage en 8192.
+   */
+  private updateLod(dt: number) {
+    if (!this.params || this.drafting) return;
+    const [min, max] = this.lodRange();
+    const target = planetLodWidth(this.diameterPx(), this.lodWidth, min, max);
+    if (target === this.lodWidth) {
+      this.lodWait = 0;
+      return;
+    }
+    if (target !== this.lodTarget) {
+      this.lodTarget = target;
+      this.lodWait = 0;
+    }
+    this.lodWait += dt;
+    if (this.lodWait < 0.4) return;
+    this.lodWidth = target;
+    this.planet.update(this.params, this.lodWidth);
   }
 
   activate() {
@@ -48,9 +96,18 @@ export class PlanetEditor implements Editor {
     const before = this.params?.moons.length ?? 0;
     this.params = params as unknown as PlanetParams;
     const q = this.ctx.quality();
-    this.planet.update(this.params, draft ? q.planetDraft : q.planetPreview);
+    this.drafting = draft;
+    // Premier affichage : palier d'après le cadrage actuel (sans attendre un premier calcul inutile).
+    if (!this.lodWidth) this.lodWidth = planetLodWidth(this.diameterPx(), q.planetPreview, ...this.lodRange());
+    this.planet.update(this.params, draft ? q.planetDraft : this.lodWidth);
     this.ctx.viewer.setShadowExtent(this.planet.extent);
     if (this.params.moons.length > before) this.frameMoons();
+  }
+
+  qualityChanged() {
+    // Nouvelles bornes : le palier sera revu à la prochaine image.
+    const [min, max] = this.lodRange();
+    if (this.lodWidth) this.lodWidth = Math.min(max, Math.max(min, this.lodWidth));
   }
 
   /** Lune sous un point de l'écran (coordonnées de la page), ou -1. */
@@ -86,7 +143,7 @@ export class PlanetEditor implements Editor {
     try {
       return await this.ctx.viewer.capture(width, height);
     } finally {
-      this.planet.update(p, this.ctx.quality().planetPreview);
+      this.planet.update(p, this.lodWidth);
     }
   }
 
@@ -99,7 +156,7 @@ export class PlanetEditor implements Editor {
         return { blob: await this.captureHd(3840, 2160), filename: `${base}_4k.png` };
       case 'glb-4k':
       case 'glb-8k':
-        return { blob: await exportPlanetGlb(this.planet, name, id === 'glb-8k' ? 8192 : 4096, this.ctx.quality().planetPreview), filename: `${base}.glb` };
+        return { blob: await exportPlanetGlb(this.planet, name, id === 'glb-8k' ? 8192 : 4096, this.lodWidth), filename: `${base}.glb` };
     }
     throw new Error(`Export inconnu : ${id}`);
   }

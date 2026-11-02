@@ -15,6 +15,9 @@ export interface DisplayProfile {
   /** Largeur des textures de planète en aperçu, et pendant un glissement de curseur. */
   planetPreview: number;
   planetDraft: number;
+  /** Paliers des textures de la planète affichée selon sa taille à l'écran (`planetLodWidth`). */
+  planetMin: number;
+  planetMax: number;
   /** Ciel calculé à chaque image (net) plutôt que lu dans un panorama précalculé. */
   skyLive: boolean;
   /** Largeur du panorama précalculé quand le ciel n'est pas calculé en direct. */
@@ -44,21 +47,21 @@ export interface ExportProfile {
 export const DISPLAY_PROFILES: Record<QualityLevel, DisplayProfile> = {
   low: {
     level: 'low', maxPixelRatio: 1, msaa: 0, shadowMapSize: 1024,
-    planetPreview: 1024, planetDraft: 512, skyLive: false, skyPanorama: 2048,
+    planetPreview: 1024, planetDraft: 512, planetMin: 1024, planetMax: 2048, skyLive: false, skyPanorama: 2048,
     blackholeSteps: 200, blackholeCube: 1024,
     asteroidMax: 3000, asteroidDetail: [3, 2, 1],
     galaxyMap: 1024, galaxySteps: 48, bloomScale: 0.5,
   },
   medium: {
     level: 'medium', maxPixelRatio: 1.5, msaa: 2, shadowMapSize: 2048,
-    planetPreview: 2048, planetDraft: 512, skyLive: false, skyPanorama: 4096,
+    planetPreview: 2048, planetDraft: 512, planetMin: 1024, planetMax: 4096, skyLive: false, skyPanorama: 4096,
     blackholeSteps: 320, blackholeCube: 1536,
     asteroidMax: 8000, asteroidDetail: [4, 3, 1],
     galaxyMap: 2048, galaxySteps: 80, bloomScale: 0.5,
   },
   high: {
     level: 'high', maxPixelRatio: 2, msaa: 4, shadowMapSize: 2048,
-    planetPreview: 4096, planetDraft: 1024, skyLive: true, skyPanorama: 4096,
+    planetPreview: 4096, planetDraft: 1024, planetMin: 1024, planetMax: 8192, skyLive: true, skyPanorama: 4096,
     blackholeSteps: 500, blackholeCube: 2048,
     asteroidMax: 20000, asteroidDetail: [5, 4, 2],
     galaxyMap: 2048, galaxySteps: 128, bloomScale: 1,
@@ -151,6 +154,21 @@ export function exportProfile(d: DeviceInfo, level: QualityLevel = detectLevel(d
   p.planetTextures = Math.min(p.planetTextures, d.maxTextureSize);
   p.skyPanorama = Math.min(p.skyPanorama, d.maxTextureSize);
   return p;
+}
+
+/**
+ * Niveau de détail des textures d'une planète, comme dans les jeux vidéo : la largeur (puissance de 2,
+ * entre `min` et `max`) suit le diamètre de la planète à l'écran (pixels réels), environ un texel par pixel
+ * au centre du disque (la face visible couvre la moitié de la largeur). Hystérésis : on monte dès que le
+ * palier ne suffit plus, on ne redescend que bien en deçà (moins de 40 %), pour ne pas recalculer sans cesse
+ * autour d'un seuil.
+ */
+export function planetLodWidth(diameterPx: number, current: number, min: number, max: number): number {
+  const needed = 2 * Math.max(diameterPx, 1);
+  const tier = 2 ** Math.ceil(Math.log2(needed));
+  let width = current;
+  if (needed > current || needed < current * 0.4) width = tier;
+  return Math.min(max, Math.max(min, width));
 }
 
 /**

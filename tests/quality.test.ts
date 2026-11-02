@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectLevel, DynamicResolution, exportProfile, gpuLabel, gpuNameRecognized, resolveLevel } from '../src/render/quality.ts';
+import { detectLevel, DynamicResolution, exportProfile, gpuLabel, gpuNameRecognized, planetLodWidth, resolveLevel } from '../src/render/quality.ts';
 
 const desktop = (gpu: string, extra = {}) => ({ gpu, maxTextureSize: 16384, mobile: false, ...extra });
 const phone = (gpu: string) => ({ gpu, maxTextureSize: 16384, mobile: true });
@@ -111,5 +111,30 @@ describe('résolution dynamique', () => {
     let changes = 0;
     for (let i = 0; i < 3000; i++) if (dr.frame(i % 2 ? 16 : 30)) changes++;
     expect(changes).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('niveau de détail des textures de planète', () => {
+  it('suit la taille à l’écran : environ un texel par pixel au centre du disque', () => {
+    expect(planetLodWidth(400, 1024, 1024, 8192)).toBe(1024);
+    expect(planetLodWidth(1500, 1024, 1024, 8192)).toBe(4096);
+    expect(planetLodWidth(2600, 4096, 1024, 8192)).toBe(8192);
+  });
+
+  it('reste dans les bornes du niveau d’affichage', () => {
+    expect(planetLodWidth(5000, 2048, 1024, 2048)).toBe(2048);
+    expect(planetLodWidth(10, 2048, 1024, 8192)).toBe(1024);
+    // Bornes changées (niveau de qualité) : le palier actuel y est ramené.
+    expect(planetLodWidth(1500, 8192, 1024, 4096)).toBe(4096);
+  });
+
+  it('hystérésis : monte dès que nécessaire, ne redescend que bien en deçà', () => {
+    // 4096 en cours : besoin de 3000 (diamètre 1500) ou même de 2000 → on garde 4096.
+    expect(planetLodWidth(1500, 4096, 1024, 8192)).toBe(4096);
+    expect(planetLodWidth(1000, 4096, 1024, 8192)).toBe(4096);
+    // Besoin de moins de 40 % du palier : on redescend au palier utile.
+    expect(planetLodWidth(700, 4096, 1024, 8192)).toBe(2048);
+    // Besoin de 4200 avec 4096 en cours : on monte.
+    expect(planetLodWidth(2100, 4096, 1024, 8192)).toBe(8192);
   });
 });
