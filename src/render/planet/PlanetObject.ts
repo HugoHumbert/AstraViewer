@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PlanetParams } from '../../../shared/planet.ts';
-import { PlanetBaker } from './bake.ts';
+import { citySites, PlanetBaker, seedVector } from './bake.ts';
 import { moonPlacement } from '../../../shared/moons.ts';
 import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
 import { addRingShadow, createRingShadowUniforms, RING_GLSL } from './ringShadow.ts';
@@ -29,6 +29,7 @@ export class PlanetObject extends THREE.Group {
   params!: PlanetParams;
   /** Paramètres des textures précalculées (voir `update`). */
   private bakeKey = '';
+  private readonly inverseWorld = new THREE.Matrix4();
 
   constructor(private renderer: THREE.WebGLRenderer) {
     super();
@@ -118,6 +119,14 @@ export class PlanetObject extends THREE.Group {
     this.ringUniforms.uDetail.value = p.kind === 'terrestrial' ? Math.min(p.terrain.relief, 2) : 0;
     this.ringUniforms.uCityDetail.value = p.kind === 'gas' && p.cities.amount > 0 ? Math.min(1, p.cities.day * 2.5) : 0;
     this.ringUniforms.uCityDayColor.value.set(p.cities.dayColor);
+    // Villes en flocons : mêmes sites et même croissance que le précalcul (flake.glsl).
+    if (p.kind === 'gas' && p.cities.amount > 0) {
+      const ru = this.ringUniforms;
+      citySites(p.seed).forEach((v, i) => ru.uFlakeSites.value[i].copy(v));
+      ru.uFlakeAmount.value = p.cities.amount;
+      ru.uFlakeMetro.value = p.cities.metro;
+      ru.uFlakeSeed.value.copy(seedVector(p.seed));
+    }
     m.needsUpdate = true;
 
     const c = this.clouds.material;
@@ -311,6 +320,8 @@ export class PlanetObject extends THREE.Group {
     const ru = this.ringUniforms;
     // La direction du soleil sert aussi aux lumières des villes.
     ru.uRingSunDir.value.copy(u.uSunDir.value);
+    // Soleil dans le repère de la surface (qui tourne) : ombres portées des îlots des villes flottantes.
+    ru.uSunLocal.value.copy(u.uSunDir.value).transformDirection(this.inverseWorld.copy(this.surface.matrixWorld).invert());
     const scale = u.uRadius.value;
     ru.uRingCenter.value.copy(u.uCenter.value);
     const q = new THREE.Quaternion();

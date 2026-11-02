@@ -22,6 +22,7 @@ uniform vec3 uLowland, uDry, uHighland, uRock, uSnow;
 uniform float uMoisture, uSnowLine;
 uniform vec3 uIce;
 #include <caps>
+#include <flake>
 uniform float uLava;
 uniform float uVolcanoes; // nombre de volcans (0 : aucun, 0,5 : une vingtaine vers le milieu du curseur)
 uniform float uCities;
@@ -217,61 +218,64 @@ vec4 cityLights(vec3 dir, float base) {
 }
 
 /**
- * Villes flottantes d'une géante gazeuse : lanternes suspendues dans l'atmosphère. Chaque ville est un amas
- * compact de points lumineux entouré d'un halo, la lumière diffusée par les nuages. Chacune flotte à sa
+ * Villes flottantes d'une géante gazeuse, de nuit : lanternes suspendues dans l'atmosphère. Chaque ville a la
+ * forme de son flocon de jour (flake.glsl), semée de points lumineux et entourée d'un halo, la lumière diffusée
+ * par les nuages. Chacune flotte à sa
  * profondeur : en surface, points nets et halo serré ; plus bas, amas flou, plus terne, halo large. Elles
  * naissent une à une comme les villes telluriques (une au début, une soixantaine à 1) et grandissent.
  * (Essais abandonnés : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes.)
- * `structure` : emprise des plateformes vue de jour (0 à 1), nette pour une ville haute, noyée dans la brume
- * pour une ville profonde.
  */
-vec4 floatingCities(vec3 dir, out float structure) {
-  structure = 0.0;
+vec4 floatingCities(vec3 dir) {
   if (uCities <= 0.0) return vec4(uCityColor, 0.0);
   float light = 0.0;
+  float aa = 1.5 * 2.0 * PI * uTexel.x;
   // Points lumineux distincts : plateformes et quartiers.
   float dots = smoothstep(0.35, 0.85, snoise(dir * 900.0 + uSeed * 1.9)) * 1.6;
   float fine = smoothstep(0.5, 0.9, snoise(dir * 2000.0 + uSeed * 3.1)) * 1.4;
-  for (int i = 0; i < CITY_SITES; i++) {
-    float birth = 0.6 * pow(float(i) / 50.0, 1.5);
-    if (uCities <= birth) break;
+  for (int i = 0; i < FLAKE_SITES; i++) {
+    if (uCities <= 0.6 * pow(float(i) / 50.0, 1.5)) break;
+    float S, L, depth; vec3 h;
     vec3 c = uCitySites[i];
-    // Pas trop près des pôles : les bandes y deviennent chaotiques.
-    if (abs(c.y) > 0.85) continue;
-    float grow = uCities - birth;
-    // Rayon de l'amas selon l'âge et le curseur des métropoles.
-    float r = (0.006 + 0.016 * uCityMetro) * (0.5 + 1.5 * min(grow, 0.6)) * smoothstep(0.0, 0.01, grow);
-    // Profondeur propre à chaque ville (0 = au-dessus des nuages, 1 = enfouie dans la brume).
-    vec3 h3 = hash33(uSeed + float(i) * 7.31);
-    float depth = h3.x * h3.x;
-    float halo = r * (2.0 + 2.5 * depth);
+    if (!flakeCity(i, c, uCities, uCityMetro, uSeed, S, L, depth, h)) continue;
+    // Étendue du flocon et halo (plus large pour une ville profonde).
+    float r = S * (L + 1.0);
+    float halo = r * (0.8 + 1.0 * depth);
     float d = length(dir - c);
-    if (d >= halo * 2.0 + r * 2.0) continue;
-    // Deux quartiers satellites autour du centre : contour irrégulier plutôt qu'un disque.
-    vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), c));
-    vec3 north = cross(c, east);
-    float ang = h3.y * 6.2832;
-    vec3 s1 = c + r * 1.5 * (east * cos(ang) + north * sin(ang));
-    vec3 s2 = c + r * 1.3 * (east * cos(ang + 2.4) + north * sin(ang + 2.4));
-    float lump = 1.0 + 0.5 * snoise(dir * 250.0 + float(i) * 3.3);
-    float x = d / r * lump;
-    float x1 = length(dir - s1) / (r * 0.55) * lump;
-    float x2 = length(dir - s2) / (r * 0.4 * h3.z + r * 0.2) * lump;
-    float mask = max(exp(-x * x), 0.8 * max(exp(-x1 * x1), exp(-x2 * x2)));
-    // Une ville haute montre des points nets ; une ville profonde n'est plus qu'une tache floue.
+    if (d >= r * 1.4 + halo * 2.0) continue;
+    // Même forme que de jour : les îlots du flocon, un peu flous dans la brume.
+    vec3 id; vec2 local;
+    float mask = flakeCover(dir, c, S, L, h, aa + depth * S * 0.6, id, local);
+    // Une ville haute montre des points nets ; une ville profonde n'est plus qu'une lueur floue.
     float sharp = 1.0 - depth;
-    float cluster = mask * mix(0.25, 0.08 + dots + fine, sharp) * (0.35 + 0.65 * sharp);
-    float core = exp(-x * x * 5.0) * (0.15 + 0.5 * uCityMetro) * (0.3 + 0.7 * sharp);
-    // Halo : lumière diffusée par les nuages autour de la ville, plus large pour une ville profonde.
+    float cluster = mask * mix(0.25, 0.15 + dots + fine, sharp) * (0.35 + 0.65 * sharp) * (0.8 + 0.4 * id.x);
+    float x = d / max(S * 2.5, 1e-5);
+    float core = exp(-x * x) * (0.15 + 0.5 * uCityMetro) * (0.3 + 0.7 * sharp);
+    // Halo : lumière diffusée par les nuages autour de la ville.
     float hh = d / halo;
     float glow = exp(-hh * hh * 3.0) * (0.04 + 0.05 * depth) * (0.6 + uCityMetro);
     light = max(light, cluster + core + glow);
-    // De jour : les plateformes (sans le halo), d'autant plus visibles que la ville flotte haut.
-    structure = max(structure, smoothstep(0.1, 0.6, mask) * (1.0 - 0.85 * depth));
   }
   return vec4(uCityColor, clamp(light, 0.0, 1.0));
 }
 
+
+/**
+ * Emprise douce des villes flottantes vues de jour (flocons, voir flake.glsl), floue sur deux texels : de loin,
+ * l'affichage n'en garde que la forme ; de près, il dessine les îlots eux-mêmes. Atténuée pour une ville profonde.
+ */
+float flakeFootprint(vec3 dir) {
+  float best = 0.0;
+  float aa = 2.0 * 2.0 * PI * uTexel.x;
+  for (int i = 0; i < FLAKE_SITES; i++) {
+    float S, L, depth; vec3 h;
+    vec3 c = uCitySites[i];
+    if (!flakeCity(i, c, uCities, uCityMetro, uSeed, S, L, depth, h)) { if (uCities <= 0.6 * pow(float(i) / 50.0, 1.5)) break; continue; }
+    if (length(dir - c) > S * (L + 3.0) + aa) continue;
+    vec3 id; vec2 local;
+    best = max(best, flakeCover(dir, c, S, L, h, max(aa, 0.25 * S), id, local) * (1.0 - 0.3 * depth));
+  }
+  return best;
+}
 
 /** Emprise des villes vue de jour : zones continues, denses au centre, effilochées en périphérie. */
 float urbanArea(vec3 dir, float base) {
@@ -498,8 +502,7 @@ void main() {
   if (uOutput == 4) { outColor = uKind == 1 ? vec4(uCloudColor, 0.0) : clouds(dir); return; }
 
   if (uKind == 1) {
-    float structure;
-    if (uOutput == 5) { outColor = floatingCities(dir, structure); return; }
+    if (uOutput == 5) { outColor = floatingCities(dir); return; }
     if (uOutput == 0) {
       // Les villes flottantes vues de jour sont dessinées à l'affichage (CITY_DETAIL dans ringShadow.ts),
       // d'après leur emprise rangée dans l'alpha de la carte de rugosité.
@@ -509,7 +512,7 @@ void main() {
     else if (uOutput == 2) {
       // Rugosité (G) ; emprise douce des villes flottantes (A), découpée et détaillée à l'affichage.
       float plat = 0.0;
-      if (uCities > 0.0 && uCityDay > 0.0) { floatingCities(dir, structure); plat = structure; }
+      if (uCities > 0.0 && uCityDay > 0.0) plat = flakeFootprint(dir);
       outColor = vec4(1.0, 0.75, 0.0, plat);
     }
     else outColor = vec4(0.0, 0.0, 0.0, 1.0);

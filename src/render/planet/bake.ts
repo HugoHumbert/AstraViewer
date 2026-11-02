@@ -4,6 +4,7 @@ import { random } from '../../../shared/moons.ts';
 import { MAX_PLATES, tectonicPlates } from '../../../shared/tectonics.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
 import capsSrc from './glsl/caps.glsl?raw';
+import flakeSrc from './glsl/flake.glsl?raw';
 import heightSrc from './glsl/height.frag?raw';
 import surfaceSrc from './glsl/surface.frag?raw';
 
@@ -14,7 +15,7 @@ out vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc).replace('#include <caps>', capsSrc);
+const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc).replace('#include <caps>', capsSrc).replace('#include <flake>', flakeSrc);
 
 export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds' | 'cities';
 const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4, cities: 5 };
@@ -293,7 +294,7 @@ const CITY_SITES = 96;
  * ne garde que ceux qui tombent sur des terres habitables ; l'urbanisation fait naître les premiers,
  * puis les suivants, et grandir chacun.
  */
-function citySites(seed: number): THREE.Vector3[] {
+export function citySites(seed: number): THREE.Vector3[] {
   return sphereSites(seed, CITY_SITES);
 }
 

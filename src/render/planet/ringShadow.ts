@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import noiseSrc from '../glsl/noise.glsl?raw';
+import flakeSrc from './glsl/flake.glsl?raw';
 
 /** Nombre maximal de ceintures d'anneaux. */
 const MAX_RINGS = 4;
@@ -31,6 +32,12 @@ export function createRingShadowUniforms() {
     // Villes flottantes vues de jour (géantes gazeuses) : force de la marque de jour (0 = aucune) et couleur.
     uCityDetail: { value: 0 },
     uCityDayColor: { value: new THREE.Color(0.5, 0.5, 0.5) },
+    // Villes en flocons : sites, quantité, métropoles et graine (les mêmes que pour le précalcul).
+    uFlakeSites: { value: Array.from({ length: 96 }, () => new THREE.Vector3(0, 1, 0)) },
+    uFlakeAmount: { value: 0 },
+    uFlakeMetro: { value: 0 },
+    uFlakeSeed: { value: new THREE.Vector3() },
+    uSunLocal: { value: new THREE.Vector3(1, 0, 0) },
   };
 }
 export type RingShadowUniforms = ReturnType<typeof createRingShadowUniforms>;
@@ -102,6 +109,35 @@ const SKY_FILL = /* glsl */ `
 `;
 
 /**
+ * Villes flottantes en flocons à l'affichage (flake.glsl) : îlots nets à la résolution de l'écran. Les sites des
+ * villes et la croissance sont les mêmes que dans le précalcul (uniformes recopiés par PlanetObject).
+ */
+const ISLANDS = /* glsl */ `
+uniform vec3 uFlakeSites[96];
+uniform float uFlakeAmount, uFlakeMetro;
+uniform vec3 uFlakeSeed;
+uniform vec3 uSunLocal; // direction du soleil dans le repère de la planète (ombres des îlots)
+${flakeSrc}
+// Part couverte par les îlots au point dir (aa : flou en radians) ; id : tirages de l'îlot ; local : position
+// dans l'îlot (-1 à 1) ; S : pas de la grille de la ville trouvée.
+float flakeIslands(vec3 dir, float aa, out vec3 id, out vec2 local, out float S) {
+  float best = 0.0;
+  id = vec3(0.0); local = vec2(0.0); S = 1.0;
+  for (int i = 0; i < FLAKE_SITES; i++) {
+    if (uFlakeAmount <= 0.6 * pow(float(i) / 50.0, 1.5)) break;
+    float s, L, depth; vec3 h;
+    vec3 c = uFlakeSites[i];
+    if (!flakeCity(i, c, uFlakeAmount, uFlakeMetro, uFlakeSeed, s, L, depth, h)) continue;
+    if (length(dir - c) > s * (L + 3.0)) continue;
+    vec3 id1; vec2 l1;
+    float k = flakeCover(dir, c, s, L, h, aa, id1, l1) * (1.0 - 0.3 * depth);
+    if (k > best) { best = k; id = id1; local = l1; S = s; }
+  }
+  return best;
+}
+`;
+
+/**
  * Villes flottantes vues de jour, dessinées à la résolution de l'écran (nettes à tout zoom) d'après leur
  * emprise douce précalculée (alpha de la carte de rugosité) : contour découpé par un bruit jusqu'au pixel,
  * plateformes opaques texturées comme les villes telluriques de jour (quartiers, avenues, cœurs denses), de
@@ -111,9 +147,11 @@ const SKY_FILL = /* glsl */ `
 const CITY_DETAIL = /* glsl */ `
 #ifdef USE_ROUGHNESSMAP
 {
+  // Dérivées hors de toute condition (sinon indéfinies au bord de la ville : contour en pointillé).
   float px = max(length(dFdx(vCityDir)), length(dFdy(vCityDir)));
   float soft = texture2D(roughnessMap, vRoughnessMapUv).a;
-  if (uCityDetail > 0.0 && soft > 0.02) {
+  // Condition uniforme seulement : une condition sur l'emprise faisait un pointillé sur son bord (Direct3D).
+  if (uCityDetail > 0.0) {
     // Éloignement : 0 de près, 1 quand un pixel couvre un texel ou plus.
     float far = clamp(px / uDetailTexel, 0.0, 1.0);
     // Contour : seuil de l'emprise perturbé par un bruit à plusieurs échelles, jusqu'à quatre pixels de près
@@ -128,6 +166,41 @@ const CITY_DETAIL = /* glsl */ `
     // Bord doux, plus encore de loin.
     float edge = 0.08 + 0.25 * far;
     float cover = smoothstep(0.42 - edge, 0.42 + edge, soft + n) * min(uCityDetail, 1.0);
+    // Îlots du flocon dès qu'ils sont lisibles (de loin, la forme douce ci-dessus) ; de près, des plateformes
+    // dans chaque îlot, séparées par des passes étroites ; teinte propre à chaque îlot.
+    float geo = smoothstep(1.0, 3.0, 0.0012 / px);
+    float tone = 1.0, deck = 1.0;
+    if (geo > 0.0) {
+      vec3 id; vec2 local; float S;
+      float c1 = flakeIslands(normalize(vCityDir), 1.2 * px, id, local, S);
+      float detail = smoothstep(1.5, 4.0, S * 0.12 / px);
+      if (detail > 0.0 && c1 > 0.0) {
+        vec2 g = local * 2.2;
+        vec2 gl = fract(g) - 0.5;
+        vec3 h2 = hash33(vec3(floor(g), id.x * 53.0));
+        float s2 = 0.36 + 0.08 * h2.x;
+        float e = 1.2 * px / (S * 0.42 / 2.2);
+        float k2 = smoothstep(s2 + e, s2 - e, h2.y < 0.75 ? max(abs(gl.x), abs(gl.y)) : length(gl));
+        if (h2.z > 0.92) k2 = 0.0;
+        // Entre les plateformes : le pont de l'îlot, plus sombre (opaque : on ne voit pas les nuages au travers).
+        deck = mix(1.0, mix(0.6, 1.0, k2), detail);
+        id.z = mix(id.z, h2.x, 0.4 * detail);
+      }
+      cover = mix(cover, c1 * min(uCityDetail, 1.0), geo);
+      tone = mix(1.0, (0.8 + 0.4 * id.z) * deck, geo);
+      // Ombre portée sur les nuages : les îlots flottent au-dessus ; on cherche s'il y en a un entre ce point
+      // et le soleil (point décalé vers le soleil, d'autant plus loin que le soleil est bas).
+      vec3 pd = normalize(vCityDir);
+      float up = dot(uSunLocal, pd);
+      if (up > 0.02 && c1 < 1.0) {
+        vec3 tg = uSunLocal - up * pd;
+        vec3 sp = normalize(pd + tg / max(up, 0.25) * 0.0007);
+        vec3 sid; vec2 sl; float sS;
+        float caster = flakeIslands(sp, 1.5 * px + 0.00012, sid, sl, sS);
+        float shade = 0.5 * caster * geo * smoothstep(0.02, 0.15, up) * min(uCityDetail, 1.0);
+        diffuseColor.rgb *= 1.0 - shade * (1.0 - c1);
+      }
+    }
     if (cover > 0.0) {
       // Même recette que les villes telluriques vues de jour (surface.frag) : quartiers plus ou moins denses
       // (bruit à plusieurs échelles), avenues fines, et le motif des lumières de nuit pour les cœurs denses ;
@@ -150,7 +223,7 @@ const CITY_DETAIL = /* glsl */ `
       // Motif de nuit (cœurs denses) : défini au texel près, il s'efface de près, où il ne ferait que des taches floues.
       float dense = texture2D(uCityMap, vCityUv).a * (1.0 - smoothstep(1.5, 4.0, uDetailTexel / px));
       dense = max(dense, min(3.0 * towns / max(norm, 1e-3), 1.0));
-      float shade = (0.55 + 0.9 * blocks) * (0.7 + 0.7 * dense);
+      float shade = (0.55 + 0.9 * blocks) * (0.7 + 0.7 * dense) * tone;
       // Avenues : traits plus sombres entre les quartiers ; cœurs et bourgs plus clairs.
       shade *= 1.0 - 0.45 * streets;
       vec3 city = uCityDayColor * shade + vec3(max(0.06 * (blocks - 0.3) + 0.14 * dense, 0.0));
@@ -360,7 +433,8 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
       fragment = fragment
         .replace('#include <common>', '#include <common>\nvarying vec3 vEastView;\nvarying vec3 vNorthView;\n' + DETAIL_HEADER)
         .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT + CITY_DETAIL)
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKY_FILL);
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKY_FILL)
+        .replace('#include <roughnessmap_pars_fragment>', '#include <roughnessmap_pars_fragment>\n' + ISLANDS);
       fragment = fragment.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
