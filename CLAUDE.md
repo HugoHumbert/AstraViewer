@@ -127,6 +127,24 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `src/render/viewer.ts` : renderer, caméra (`orbit` pour les objets, `inside` pour les skyboxes), post-traitement.
 - `src/render/planet/` : shaders précalculés en textures équirectangulaires (`bake.ts`), atmosphère par diffusion
   Rayleigh/Mie (lancer de rayons), anneaux et ombre analytique des anneaux (`ringShadow.ts`).
+  **Niveau de détail des textures** (demande d'Hugo, comme dans les jeux) : dans l'onglet Planètes, la largeur
+  suit le diamètre de la planète à l'écran en pixels réels (`planetLodWidth` dans `quality.ts`, pure et testée :
+  ≈ un texel par pixel au centre du disque, paliers puissances de 2 entre `planetMin` et `planetMax` du niveau
+  d'affichage, 2048 / 4096 / 8192, plafonnés par l'export de la machine ; hystérésis : on monte dès qu'il faut,
+  on ne redescend que sous 40 %). `PlanetEditor.updateLod` attend 0,4 s de caméra posée avant de recalculer ;
+  rien pendant un glissement de curseur. Cadrage de départ en densité 2 : 4096 comme avant ; de près 8192 (net :
+  vallées et crêtes fines), de loin 2048 puis 1024 (≈ 200 Mo de textures en 4096, une quinzaine en 1024). Les
+  lunes suivent (leur largeur dépend de celle de la planète). Les vues gardent `planetTextureWidth` (taille dans
+  le cadre). **Cran au-delà de 8192** (demande d'Hugo) : pas de 16384 (≈ 4 Go de cibles, risqué après le crash
+  du pilote), mais un **relief fin calculé au rendu** (`DETAIL_HEADER` / `DETAIL_FRAGMENT` dans `ringShadow.ts`,
+  comme les « detail maps » des jeux) : dès qu'un texel couvre plus de 1,2 pixel (`uDetailTexel` = 2π / largeur),
+  relief sous la taille du texel (normale et léger grain de couleur), sol rugueux seulement, octaves d'au moins
+  10 pixels. **Motif selon la nature du sol** (demande d'Hugo : trop homogène), reconnue à la couleur (linéaire) et à
+  la pente de la carte des normales : végétation en touffes (creux sombres, zones sèches), sable en dunes (crêtes
+  perpendiculaires à un axe fixe : un axe perpendiculaire à la position rendait `dot` constant, aucune dune), roche en
+  arêtes, neige lisse ; force variable par région, moitié moindre sur les pentes raides (l'éclairage rasant y faisait
+  des creux noirs). Premier essai 7× plus fort : aspect de moquette. Pour régler : afficher les poids
+  (`vec3(rock, sand, veg)`) à la place de la couleur.
   **Précalcul seulement si besoin** : `PlanetObject.update` ne refait les textures que si leurs paramètres ou leur
   largeur changent (`bakeKey` : graine, type, relief, océans, sol, glace, lave, nuages, tempêtes, gaz, villes) ;
   atmosphère, anneaux, orientation et lunes se retouchent sans précalcul (avant : 4096 px à chaque curseur). Un

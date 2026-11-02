@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import noiseSrc from '../glsl/noise.glsl?raw';
 
 /** Nombre maximal de ceintures d'anneaux. */
 const MAX_RINGS = 4;
@@ -22,6 +23,9 @@ export function createRingShadowUniforms() {
     uCityIntensity: { value: 0 },
     // Nuages : rotation de leur couche par rapport au sol (pour lire les villes situées dessous).
     uCloudTurn: { value: 0 },
+    // Relief fin de près (sol) : taille d'un texel des cartes sur la sphère unité, et force (0 = aucun).
+    uDetailTexel: { value: 1 },
+    uDetail: { value: 0 },
   };
 }
 export type RingShadowUniforms = ReturnType<typeof createRingShadowUniforms>;
@@ -73,6 +77,132 @@ float ringShadow() {
 `;
 
 /**
+ * Relief fin de près (comme les « detail maps » des jeux) : quand la caméra s'approche au point qu'un
+ * texel des cartes précalculées couvre plusieurs pixels, un relief calculé au rendu prolonge le sol sous
+ * la taille du texel. Il ne commence qu'au-delà du texel (aucun doublon avec les cartes), épargne océans
+ * et glace (rugosité) et ne garde que les octaves d'au moins dix pixels (pas de scintillement).
+ * Motif selon la nature du sol, reconnue à sa couleur et à sa pente : végétation en touffes (creux
+ * sombres, zones sèches), sable en dunes et rides, roche en arêtes vives, neige lisse ; force variable
+ * d'une région à l'autre.
+ */
+const DETAIL_HEADER = /* glsl */ `
+uniform float uDetailTexel, uDetail;
+${noiseSrc}
+// Chaque motif : octaves de pente égale (hauteur ∝ longueur d'onde) ; \`lod\` : nombre d'octaves gardées.
+float detailBase(vec3 p, float wave, float lod) {
+  float h = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float w = clamp(lod - float(i), 0.0, 1.0);
+    if (w <= 0.0) break;
+    h += w * wave * snoise(p / wave);
+    wave *= 0.5;
+  }
+  return h;
+}
+// Touffes de végétation : bosses arrondies serrées.
+float detailCanopy(vec3 p, float wave, float lod) {
+  float h = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float w = clamp(lod - float(i), 0.0, 1.0);
+    if (w <= 0.0) break;
+    float n = 1.0 - abs(snoise(p / wave + 3.1));
+    h += w * wave * (n * n * n - 0.4);
+    wave *= 0.5;
+  }
+  return h;
+}
+// Arêtes vives de la roche (chaque octave plus marquée sur les crêtes de la précédente).
+float detailRock(vec3 p, float wave, float lod) {
+  float h = 0.0, prev = 1.0;
+  for (int i = 0; i < 4; i++) {
+    float w = clamp(lod - float(i), 0.0, 1.0);
+    if (w <= 0.0) break;
+    float n = 1.0 - abs(snoise(p / wave + 5.7));
+    h += w * wave * (n * n - 0.5) * prev;
+    prev = clamp(n * 1.4, 0.4, 1.0);
+    wave *= 0.5;
+  }
+  return h;
+}
+// Dunes : crêtes parallèles ondulées, rides plus fines par-dessus.
+float detailDunes(vec3 p, float wave, float lod) {
+  float bend = snoise(p / (wave * 25.0) + 1.3) * wave * 5.0;
+  // Vent dominant : crêtes perpendiculaires à un axe fixe (même sens sur tout un désert).
+  float d = (dot(p, vec3(0.9, 0.15, 0.41)) + bend) / (wave * 1.1);
+  float dune = pow(0.5 + 0.5 * sin(d), 1.6);
+  float ripples = clamp(lod - 1.0, 0.0, 1.0) * 0.15 * sin(d * 7.0 + 2.0 * snoise(p / (wave * 2.0)));
+  return wave * (1.4 * dune + ripples);
+}
+vec3 detailPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDirection) {
+  vec3 vSigmaX = normalize(dFdx(surfPos));
+  vec3 vSigmaY = normalize(dFdy(surfPos));
+  vec3 R1 = cross(vSigmaY, surfNorm);
+  vec3 R2 = cross(surfNorm, vSigmaX);
+  float fDet = dot(vSigmaX, R1) * faceDirection;
+  vec3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
+  return normalize(abs(fDet) * surfNorm - vGrad);
+}
+`;
+
+const DETAIL_FRAGMENT = /* glsl */ `
+if (uDetail > 0.0) {
+  vec2 step = max(vec2(length(dFdx(vCityDir)), length(dFdy(vCityDir))), vec2(1e-7));
+  float px = max(step.x, step.y);
+  // Grossissement : nombre de pixels couverts par un texel.
+  float fade = smoothstep(1.2, 3.0, uDetailTexel / px);
+  float land = smoothstep(0.5, 0.75, roughnessFactor);
+  float h = 0.0, tint = 0.0;
+  vec3 c = diffuseColor.rgb;
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  // Nature du sol d'après la couleur (linéaire) et la pente de la carte des normales.
+  float steep = smoothstep(0.08, 0.35, length(mapN.xy));
+  float snowy = smoothstep(0.28, 0.5, lum) * (1.0 - smoothstep(0.15, 0.35, (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) / (lum + 0.02)));
+  float veg = smoothstep(0.02, 0.3, (c.g - max(c.r, c.b)) / (lum + 0.02)) * (1.0 - snowy) * (1.0 - 0.7 * steep);
+  float sand = smoothstep(0.15, 0.6, (c.r - c.b) / (lum + 0.02)) * smoothstep(0.06, 0.2, lum) * (1.0 - veg) * (1.0 - snowy) * (1.0 - steep);
+  float rock = max(1.0 - veg - sand - snowy, steep * (1.0 - snowy));
+  float total = veg + sand + rock + snowy + 1e-4;
+  veg /= total; sand /= total; rock /= total; snowy /= total;
+  // Moins fort sur les pentes raides : leur éclairage rasant y changeait le moindre creux en ombre noire.
+  float k = fade * land * uDetail * (1.0 - 0.5 * steep);
+  if (k > 0.0) {
+    vec3 p = vCityDir;
+    // Première octave à deux texels, la dernière à dix pixels au moins.
+    float wave = 2.0 * uDetailTexel;
+    float lod = log2(wave / (10.0 * px)) + 1.0;
+    // Force variable d'une région à l'autre : pas de motif uniforme.
+    k *= 0.45 + 0.55 * smoothstep(-0.6, 0.6, snoise(p / (wave * 40.0) + 9.1));
+    float hb = detailBase(p, wave, lod);
+    h += hb * (0.3 + 0.15 * rock + 0.25 * snowy) * (1.0 - 0.7 * sand - 0.4 * veg);
+    if (veg > 0.01) {
+      float hc = detailCanopy(p, wave * 0.5, lod - 1.0);
+      h += 2.0 * veg * hc;
+      tint += veg * 0.9 * hc / wave;
+    }
+    if (rock > 0.01) {
+      float hr = detailRock(p, wave, lod);
+      h += 0.45 * rock * hr;
+      tint += rock * 0.35 * hr / wave;
+    }
+    if (sand > 0.01) {
+      float hd = detailDunes(p, wave, lod);
+      h += 3.0 * sand * hd;
+      tint += sand * 0.4 * hd / wave;
+    }
+    tint += 0.1 * hb / wave;
+  }
+  // Dérivées hors des branches (valeurs indéfinies sinon).
+  vec2 slope = vec2(dFdx(h), dFdy(h)) / step;
+  if (k > 0.0) {
+    normal = detailPerturb(-vViewPosition, normal, slope * 0.05 * k, faceDirection);
+    diffuseColor.rgb *= max(1.0 + 0.15 * k * tint, 0.0);
+    // Zones plus sèches dans la végétation.
+    float dry = veg * k * smoothstep(0.1, 0.7, snoise(vCityDir / (uDetailTexel * 12.0) + 4.4));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.25, 1.1, 0.7), dry * 0.6);
+  }
+}
+`;
+
+/**
  * Ombre des anneaux dans un matériau standard, et selon `night` :
  * - `surface` : lumières des villes, allumées seulement là où le soleil est couché ;
  * - `clouds` : nuages de nuit, à peine éclairés par le ciel et par la lueur des villes situées dessous
@@ -117,6 +247,9 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
       );
     }
     if (night === 'surface') {
+      fragment = fragment
+        .replace('#include <common>', '#include <common>\n' + DETAIL_HEADER)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + DETAIL_FRAGMENT);
       fragment = fragment.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>

@@ -113,6 +113,9 @@ export class PlanetObject extends THREE.Group {
     const cities = p.cities.amount > 0;
     this.ringUniforms.uCityMap.value = cities ? b.texture('cities') : null;
     this.ringUniforms.uCityIntensity.value = cities ? p.cities.intensity * 1.5 : 0;
+    // Relief fin de près (voir ringShadow.ts) : sol des planètes telluriques seulement.
+    this.ringUniforms.uDetailTexel.value = (2 * Math.PI) / width;
+    this.ringUniforms.uDetail.value = p.kind === 'terrestrial' ? Math.min(p.terrain.relief, 2) : 0;
     m.needsUpdate = true;
 
     const c = this.clouds.material;
