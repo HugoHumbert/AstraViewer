@@ -235,7 +235,8 @@ void main() {
   if (uCraters > 0.0) {
     vec3 cp = dir * (6.0 / uCraterSize) + uSeed * 0.37;
     float c = craterField(cp) * 0.7 + craterField(cp * 2.7 + 3.0) * 0.4 + craterField(cp * 7.0 + 9.0) * 0.25;
-    crater = uCraters * c;
+    // Pas sous les calottes : la glace recouvre les cratères (relief et couleurs).
+    crater = uCraters * c * (1.0 - capAmount(dir));
     h += crater;
   }
 
