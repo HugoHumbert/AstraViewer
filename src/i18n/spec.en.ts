@@ -12,6 +12,7 @@ export const specEn: Record<string, string> = {
   'planet.terrain.warp': 'Warp',
   'planet.terrain.mountains': 'Mountains',
   'planet.terrain.ridges': 'Ridges',
+  'planet.terrain.erosion': 'Erosion',
   'planet.terrain.tectonics': 'Tectonics',
   'planet.terrain.plates': 'Plates',
   'planet.terrain.craters': 'Craters',

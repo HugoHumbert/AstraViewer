@@ -191,6 +191,14 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   liseré d'ombre (signalé par Hugo) ; près des jonctions de trois plaques, les deux frontières se mêlent ; le rift
   s'efface quand l'écartement tend vers 0 ; la croûte voisine (continent ou océan) se mêle aussi près des jonctions. Pour chercher une marche : relire la cible de hauteur et marquer les
   sauts de pente d'un pixel (> 0,1). Calculé au précalcul seulement.
+  **Érosion** (`terrain.erosion`, défaut 0,3 ; lunes à 0 ; demande d'Hugo : chaînes lisses et courbées, comme
+  peignées) : dans `height.frag`, pente générale du relief grossier (`terrainHeight` à 4 octaves en trois points),
+  puis ravines (`gullies`, bruit de Gabor-Voronoï 3D : ondes le long de la courbe de niveau) dont chaque octave
+  suit la pente déjà creusée (vallées en arbre, éperons) ; profondeur ∝ pente (sinon invisible sur les grandes
+  chaînes), nulle en plaine ; presque nulle sous les calottes (`capAmount`, même tracé que `iceAmount`, bord
+  élargi ; avis d'Hugo : ravines laides sur la glace), où la carte des normales est aussi aplatie à 10 % (dômes
+  de glace lisses, seuls les grands reliefs percent) ; octaves limitées par la résolution (`uErosionOctaves`, cellule ≥ 3 texels). Précalcul
+  4096 : 18 → 50 ms sur RTX 5080.
   **Lave** (demande d'Hugo, « comme les villes ») : volcans nés un à un sur 48 sites (`sphereSites` dans `bake.ts`,
   uniforme `uVolcanoSites`), seulement ceux qui tombent sur une terre émergée ; le k-ième naît à 0,5·(k/20)^1,3 (un
   dès le début, une vingtaine vers 0,5), sites bien espacés (`volcanoSites` : le meilleur de 20 tirages) pour que deux
@@ -242,6 +250,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **Atmosphère et objets devant** : caméra hors de la coque, face avant avec test de profondeur (une lune ou une
   planète placée devant masque l'atmosphère) ; caméra dans la coque, face arrière sans test (`onBeforeRender`).
   Avant, l'atmosphère se dessinait toujours par-dessus.
+  **Repère de la carte des normales** (signalé par Hugo : éclairage incohérent aux pôles) : three.js déduit
+  l'orientation des dérivées des UV et ramène les deux axes à la longueur du plus long ; sur l'équirectangulaire,
+  pente est-ouest divisée par deux à l'équateur, pente nord-sud effacée près des pôles (relief peigné). Remplacé
+  par de vrais axes est / nord unitaires calculés par sommet d'après la longitude (`FRAME_VERTEX`, `ringShadow.ts`).
+  **Lumière du ciel** sur le sol (`uSkyFill`, couleur de l'atmosphère × 0,14 × densité, côté jour seulement) : sous
+  un soleil bas, les pentes à l'ombre étaient noires (lumière ambiante 0,015) ; elles sont bleutées comme sur Terre.
   **Atmosphère et anneaux** (signalé par Hugo) : l'atmosphère reçoit l'ombre des anneaux et atténue la part d'elle-même
   située derrière un anneau (`ringTransmit` dans `RING_GLSL`, `ringShadow.ts`, partagé avec la surface) ; les anneaux
   sont dessinés **avant** elle (ordre 2, atmosphère 3) : un anneau derrière la planète reste sous le halo. Avant,

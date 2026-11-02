@@ -55,6 +55,7 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'warp', label: 'Torsion', min: 0, max: 2, step: 0.01, default: 0.6, doc: 'Domain warping: swirly, organic, eroded-looking shapes' },
         { type: 'number', key: 'mountains', label: 'Montagnes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Amount of mountain ranges on land' },
         { type: 'number', key: 'ridges', label: 'Crêtes', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Sharpness of mountain ridges' },
+        { type: 'number', key: 'erosion', label: 'Érosion', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Water erosion carving branching valleys and spurs into slopes and mountains: 0 = smooth uneroded relief (airless moons), 0.5-0.7 = Earth-like, 1 = deeply incised ranges' },
         { type: 'number', key: 'tectonics', label: 'Tectonique', min: 0, max: 1, step: 0.01, default: 1, doc: 'Plate tectonics shaping the continents: 1 = Earth-like logic (mountain ranges where plates collide, rift seas where they split apart with matching coastlines, mid-ocean ridges, island arcs), 0 = free-form random continents. Keep 1 for Earth-like worlds' },
         { type: 'int', key: 'plates', label: 'Plaques', min: 4, max: 20, default: 12, doc: 'Number of tectonic plates: 6 = a few big plates, 12 = Earth-like, 20 = many small ones' },
         { type: 'number', key: 'craters', label: 'Cratères', min: 0, max: 1, step: 0.01, default: 0, doc: 'Impact craters. 0 for worlds with oceans or thick atmosphere (erosion erases them); 0.3-0.9 for moons and airless rocks' },
@@ -198,7 +199,7 @@ export interface PlanetParams {
   radiusKm: number;
   terrain: {
     tectonics: number;
-    plates: number; size: number; detail: number; warp: number; mountains: number; ridges: number; craters: number; craterSize: number; north: number; equator: number; relief: number };
+    plates: number; size: number; detail: number; warp: number; mountains: number; ridges: number; erosion: number; craters: number; craterSize: number; north: number; equator: number; relief: number };
   ocean: { level: number; deep: string; shallow: string };
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
   ice: { caps: number; balance: number; color: string };

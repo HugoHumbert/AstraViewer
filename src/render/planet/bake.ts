@@ -62,7 +62,7 @@ export class PlanetBaker {
       uniforms: {
         uSeed: { value: new THREE.Vector3() },
         uScale: { value: 1 }, uDetail: { value: 7 }, uWarp: { value: 0 },
-        uMountains: { value: 0 }, uRidges: { value: 0 }, uCraters: { value: 0 },
+        uMountains: { value: 0 }, uRidges: { value: 0 }, uErosion: { value: 0 }, uErosionOctaves: { value: 1 }, uCaps: { value: 0 }, uCapsBalance: { value: 0 }, uCraters: { value: 0 },
         uTectonics: { value: 0 }, uPlateCount: { value: 0 },
         uPlates: { value: Array.from({ length: MAX_PLATES }, () => new THREE.Vector4()) },
         uPlateSpin: { value: Array.from({ length: MAX_PLATES }, () => new THREE.Vector3()) },
@@ -157,6 +157,11 @@ export class PlanetBaker {
       h.uWarp.value = p.terrain.warp;
       h.uMountains.value = p.terrain.mountains;
       h.uRidges.value = p.terrain.ridges;
+      h.uErosion.value = p.terrain.erosion;
+      h.uCaps.value = p.ice.caps;
+      h.uCapsBalance.value = p.ice.balance;
+      // Cellule de la k-ième octave : 1 / (40·2^k) radian, au moins trois texels (2π / largeur chacun).
+      h.uErosionOctaves.value = Math.max(1, Math.log2(width / (40 * 6 * Math.PI)) + 1);
       h.uCraters.value = p.terrain.craters;
       h.uLandNorth.value = p.terrain.north;
       h.uLandEquator.value = p.terrain.equator;

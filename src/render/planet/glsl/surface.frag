@@ -371,7 +371,8 @@ vec3 terrainNormal(vec3 dir) {
   float coslat = max(sqrt(1.0 - dir.y * dir.y), 0.05);
   float east = (hE - hW) / (2.0 * uTexel.x * 2.0 * PI * coslat);
   float north = (hN - hS) / (2.0 * uTexel.y * PI);
-  const float amplitude = 0.06; // relief exagéré, ajusté ensuite par normalScale
+  // Relief exagéré, ajusté ensuite par normalScale ; adouci sous les calottes (la glace l'enfouit sous des dômes lisses).
+  float amplitude = 0.06 * (1.0 - 0.9 * iceAmount(dir));
   vec3 n = normalize(vec3(-east * amplitude, -north * amplitude, 1.0));
   return n * 0.5 + 0.5;
 }

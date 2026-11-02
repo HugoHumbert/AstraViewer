@@ -23,6 +23,9 @@ describe('lunes : une liste de planètes autour de la planète', () => {
     expect(m).toMatchObject({ name: 'Lune 1', spin: 0 });
     expect(moonRatio(m, p.radiusKm)).toBeCloseTo(0.27, 2); // la Lune pour la Terre
     expect(m.params).toMatchObject({ kind: 'terrestrial', ocean: { level: 0 }, atmosphere: { enabled: false }, moons: [] });
+    // Sans eau, pas d'érosion (la planète, elle, en a par défaut).
+    expect(m.params.terrain.erosion).toBe(0);
+    expect(p.terrain.erosion).toBeGreaterThan(0);
     expect(m.distance - moonRatio(m, p.radiusKm)).toBeGreaterThan(p.rings.outer);
   });
 
