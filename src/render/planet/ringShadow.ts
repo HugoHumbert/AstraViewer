@@ -28,6 +28,9 @@ export function createRingShadowUniforms() {
     uDetail: { value: 0 },
     // Lumière du ciel (diffusée par l'atmosphère) reçue par le sol, en part de celle du soleil.
     uSkyFill: { value: new THREE.Color(0, 0, 0) },
+    // Villes flottantes vues de jour (géantes gazeuses) : force de la marque de jour (0 = aucune) et couleur.
+    uCityDetail: { value: 0 },
+    uCityDayColor: { value: new THREE.Color(0.5, 0.5, 0.5) },
   };
 }
 export type RingShadowUniforms = ReturnType<typeof createRingShadowUniforms>;
@@ -99,6 +102,66 @@ const SKY_FILL = /* glsl */ `
 `;
 
 /**
+ * Villes flottantes vues de jour, dessinées à la résolution de l'écran (nettes à tout zoom) d'après leur
+ * emprise douce précalculée (alpha de la carte de rugosité) : contour découpé par un bruit jusqu'au pixel,
+ * plateformes opaques texturées comme les villes telluriques de jour (quartiers, avenues, cœurs denses), de
+ * plus en plus fines de près (chaque octave n'apparaît qu'au-dessus de six pixels). Le précalcul ne les dessinait qu'à la taille du texel : contour en
+ * escalier, amas flou et comme transparent.
+ */
+const CITY_DETAIL = /* glsl */ `
+#ifdef USE_ROUGHNESSMAP
+{
+  float px = max(length(dFdx(vCityDir)), length(dFdy(vCityDir)));
+  float soft = texture2D(roughnessMap, vRoughnessMapUv).a;
+  if (uCityDetail > 0.0 && soft > 0.02) {
+    // Éloignement : 0 de près, 1 quand un pixel couvre un texel ou plus.
+    float far = clamp(px / uDetailTexel, 0.0, 1.0);
+    // Contour : seuil de l'emprise perturbé par un bruit à plusieurs échelles, jusqu'à quatre pixels de près
+    // et six de loin (sinon, une frange de fragments d'un pixel durcit le bord).
+    float n = 0.0, amp = 0.22, size = 6.0 * uDetailTexel;
+    for (int i = 0; i < 6; i++) {
+      float w = clamp(log2(size / ((4.0 + 2.0 * far) * px)), 0.0, 1.0);
+      if (w <= 0.0) break;
+      n += w * amp * snoise(vCityDir / size + 3.7 * float(i));
+      size *= 0.5; amp *= 0.6;
+    }
+    // Bord doux, plus encore de loin.
+    float edge = 0.08 + 0.25 * far;
+    float cover = smoothstep(0.42 - edge, 0.42 + edge, soft + n) * min(uCityDetail, 1.0);
+    if (cover > 0.0) {
+      // Même recette que les villes telluriques vues de jour (surface.frag) : quartiers plus ou moins denses
+      // (bruit à plusieurs échelles), avenues fines, et le motif des lumières de nuit pour les cœurs denses ;
+      // ici calculés à l'affichage, jusqu'à six pixels, pour rester nets de près.
+      float blocks = 0.0, streets = 0.0, towns = 0.0, norm = 0.0, amp = 1.0;
+      size = 12.0 * uDetailTexel;
+      for (int i = 0; i < 7; i++) {
+        float w = clamp(log2(size / (6.0 * px)), 0.0, 1.0);
+        if (w <= 0.0) break;
+        blocks += w * amp * snoise(vCityDir / size + 1.7 * float(i));
+        streets += w * amp * pow(max(1.0 - abs(snoise(vCityDir / (size * 2.5) + 9.0 + 2.3 * float(i))), 0.0), 8.0);
+        // Points denses (bourgs, tours), comme les \`towns\` des lumières telluriques.
+        towns += w * amp * pow(max(snoise(vCityDir / (size * 0.6) + 4.1 * float(i)), 0.0), 5.0);
+        norm += amp;
+        size *= 0.5; amp *= 0.85;
+      }
+      // Contraste rétabli : la moyenne de nombreuses octaves s'aplatit.
+      blocks = clamp(blocks / max(norm, 1e-3) * 1.4 + 0.5, 0.0, 1.0);
+      streets = min(streets / max(norm, 1e-3) * 2.5, 1.0);
+      // Motif de nuit (cœurs denses) : défini au texel près, il s'efface de près, où il ne ferait que des taches floues.
+      float dense = texture2D(uCityMap, vCityUv).a * (1.0 - smoothstep(1.5, 4.0, uDetailTexel / px));
+      dense = max(dense, min(3.0 * towns / max(norm, 1e-3), 1.0));
+      float shade = (0.55 + 0.9 * blocks) * (0.7 + 0.7 * dense);
+      // Avenues : traits plus sombres entre les quartiers ; cœurs et bourgs plus clairs.
+      shade *= 1.0 - 0.45 * streets;
+      vec3 city = uCityDayColor * shade + vec3(max(0.06 * (blocks - 0.3) + 0.14 * dense, 0.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, city, cover);
+    }
+  }
+}
+#endif
+`;
+
+/**
  * Repère est / nord de la carte des normales. three.js le déduit des dérivées des coordonnées de texture et
  * ramène les deux axes à la longueur du plus long : sur une carte équirectangulaire, la pente est-ouest était
  * réduite de moitié à l'équateur et la pente nord-sud presque effacée près des pôles (relief « peigné »,
@@ -130,8 +193,10 @@ normal = normalize(normalize(vEastView) * mapN.x + normalize(vNorthView) * mapN.
  * d'une région à l'autre.
  */
 const DETAIL_HEADER = /* glsl */ `
-uniform float uDetailTexel, uDetail;
-uniform vec3 uSkyFill;
+uniform float uDetailTexel, uDetail, uCityDetail;
+uniform vec3 uSkyFill, uCityDayColor;
+
+
 ${noiseSrc}
 // Chaque motif : octaves de pente égale (hauteur ∝ longueur d'onde) ; \`lod\` : nombre d'octaves gardées.
 float detailBase(vec3 p, float wave, float lod) {
@@ -178,9 +243,10 @@ float detailDunes(vec3 p, float wave, float lod) {
   float ripples = clamp(lod - 1.0, 0.0, 1.0) * 0.15 * sin(d * 7.0 + 2.0 * snoise(p / (wave * 2.0)));
   return wave * (1.4 * dune + ripples);
 }
-vec3 detailPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDirection) {
-  vec3 vSigmaX = normalize(dFdx(surfPos));
-  vec3 vSigmaY = normalize(dFdy(surfPos));
+// \`dpx\`, \`dpy\` : dérivées d'écran de la position, calculées par l'appelant hors de toute condition.
+vec3 detailPerturb(vec3 dpx, vec3 dpy, vec3 surfNorm, vec2 dHdxy, float faceDirection) {
+  vec3 vSigmaX = normalize(dpx);
+  vec3 vSigmaY = normalize(dpy);
   vec3 R1 = cross(vSigmaY, surfNorm);
   vec3 R2 = cross(surfNorm, vSigmaX);
   float fDet = dot(vSigmaX, R1) * faceDirection;
@@ -192,11 +258,13 @@ vec3 detailPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDirection)
 const DETAIL_FRAGMENT = /* glsl */ `
 if (uDetail > 0.0) {
   vec2 step = max(vec2(length(dFdx(vCityDir)), length(dFdy(vCityDir))), vec2(1e-7));
+  // Dérivées d'écran prises ici, hors des conditions : dans une branche qui change d'un pixel à l'autre (bord des
+  // terres, de la glace), elles sont indéfinies et faisaient un liseré sombre en pointillé.
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
   float px = max(step.x, step.y);
   // Grossissement : nombre de pixels couverts par un texel.
   float fade = smoothstep(1.2, 3.0, uDetailTexel / px);
   float land = smoothstep(0.5, 0.75, roughnessFactor);
-  float h = 0.0, tint = 0.0;
   vec3 c = diffuseColor.rgb;
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // Nature du sol d'après la couleur (linéaire) et la pente de la carte des normales.
@@ -209,36 +277,30 @@ if (uDetail > 0.0) {
   veg /= total; sand /= total; rock /= total; snowy /= total;
   // Moins fort sur les pentes raides : leur éclairage rasant y changeait le moindre creux en ombre noire.
   float k = fade * land * uDetail * (1.0 - 0.5 * steep);
-  if (k > 0.0) {
+  // Chaque motif est calculé partout où le détail apparaît (\`fade\`, qui varie lentement à l'écran) et dérivé
+  // seul : le mélange selon la nature du sol se fait sur les pentes. Dériver le relief déjà mélangé changeait
+  // en pente raide le saut de poids d'un pixel à l'autre (liseré sombre au bord de la glace et des côtes).
+  float hb = 0.0, hc = 0.0, hr = 0.0, hd = 0.0, wave = 2.0 * uDetailTexel;
+  if (fade > 0.0) {
     vec3 p = vCityDir;
     // Première octave à deux texels, la dernière à dix pixels au moins.
-    float wave = 2.0 * uDetailTexel;
     float lod = log2(wave / (10.0 * px)) + 1.0;
+    hb = detailBase(p, wave, lod);
+    hc = detailCanopy(p, wave * 0.5, lod - 1.0);
+    hr = detailRock(p, wave, lod);
+    hd = detailDunes(p, wave, lod);
     // Force variable d'une région à l'autre : pas de motif uniforme.
     k *= 0.45 + 0.55 * smoothstep(-0.6, 0.6, snoise(p / (wave * 40.0) + 9.1));
-    float hb = detailBase(p, wave, lod);
-    h += hb * (0.3 + 0.15 * rock + 0.25 * snowy) * (1.0 - 0.7 * sand - 0.4 * veg);
-    if (veg > 0.01) {
-      float hc = detailCanopy(p, wave * 0.5, lod - 1.0);
-      h += 2.0 * veg * hc;
-      tint += veg * 0.9 * hc / wave;
-    }
-    if (rock > 0.01) {
-      float hr = detailRock(p, wave, lod);
-      h += 0.45 * rock * hr;
-      tint += rock * 0.35 * hr / wave;
-    }
-    if (sand > 0.01) {
-      float hd = detailDunes(p, wave, lod);
-      h += 3.0 * sand * hd;
-      tint += sand * 0.4 * hd / wave;
-    }
-    tint += 0.1 * hb / wave;
   }
   // Dérivées hors des branches (valeurs indéfinies sinon).
-  vec2 slope = vec2(dFdx(h), dFdy(h)) / step;
+  vec2 slope = (vec2(dFdx(hb), dFdy(hb)) * (0.3 + 0.15 * rock + 0.25 * snowy) * (1.0 - 0.7 * sand - 0.4 * veg)
+    + vec2(dFdx(hc), dFdy(hc)) * 2.0 * veg
+    + vec2(dFdx(hr), dFdy(hr)) * 0.45 * rock
+    + vec2(dFdx(hd), dFdy(hd)) * 3.0 * sand) / step;
+  // Sans condition (identité à k = 0) : dans une branche, le compilateur de Direct3D y ramène les dérivées.
+  normal = detailPerturb(dpx, dpy, normal, slope * 0.05 * k, faceDirection);
   if (k > 0.0) {
-    normal = detailPerturb(-vViewPosition, normal, slope * 0.05 * k, faceDirection);
+    float tint = (0.1 * hb + veg * 0.9 * hc + rock * 0.35 * hr + sand * 0.4 * hd) / wave;
     diffuseColor.rgb *= max(1.0 + 0.15 * k * tint, 0.0);
     // Zones plus sèches dans la végétation.
     float dry = veg * k * smoothstep(0.1, 0.7, snoise(vCityDir / (uDetailTexel * 12.0) + 4.4));
@@ -297,7 +359,7 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FRAME_VERTEX);
       fragment = fragment
         .replace('#include <common>', '#include <common>\nvarying vec3 vEastView;\nvarying vec3 vNorthView;\n' + DETAIL_HEADER)
-        .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT)
+        .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT + CITY_DETAIL)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKY_FILL);
       fragment = fragment.replace(
         '#include <emissivemap_fragment>',

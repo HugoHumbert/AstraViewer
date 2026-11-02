@@ -3,6 +3,7 @@ import type { PlanetParams } from '../../../shared/planet.ts';
 import { random } from '../../../shared/moons.ts';
 import { MAX_PLATES, tectonicPlates } from '../../../shared/tectonics.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
+import capsSrc from './glsl/caps.glsl?raw';
 import heightSrc from './glsl/height.frag?raw';
 import surfaceSrc from './glsl/surface.frag?raw';
 
@@ -13,7 +14,7 @@ out vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc);
+const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc).replace('#include <caps>', capsSrc);
 
 export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds' | 'cities';
 const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4, cities: 5 };
@@ -62,7 +63,7 @@ export class PlanetBaker {
       uniforms: {
         uSeed: { value: new THREE.Vector3() },
         uScale: { value: 1 }, uDetail: { value: 7 }, uWarp: { value: 0 },
-        uMountains: { value: 0 }, uRidges: { value: 0 }, uErosion: { value: 0 }, uErosionOctaves: { value: 1 }, uCaps: { value: 0 }, uCapsBalance: { value: 0 }, uCraters: { value: 0 },
+        uMountains: { value: 0 }, uRidges: { value: 0 }, uErosion: { value: 0 }, uErosionOctaves: { value: 1 }, uCaps: { value: 0 }, uCapsBalance: { value: 0 }, uCapsEdge: { value: 0.5 }, uCraters: { value: 0 },
         uTectonics: { value: 0 }, uPlateCount: { value: 0 },
         uPlates: { value: Array.from({ length: MAX_PLATES }, () => new THREE.Vector4()) },
         uPlateSpin: { value: Array.from({ length: MAX_PLATES }, () => new THREE.Vector3()) },
@@ -73,7 +74,7 @@ export class PlanetBaker {
         ['uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uDry', 'uHighland',
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uVolcanoes', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
-          'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCloudEquator', 'uCloudBands', 'uCyclones',
+          'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCapsEdge', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
           'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro', 'uVolcanoSites'].map((k) => [k, { value: null as unknown }]),
     );
@@ -160,6 +161,7 @@ export class PlanetBaker {
       h.uErosion.value = p.terrain.erosion;
       h.uCaps.value = p.ice.caps;
       h.uCapsBalance.value = p.ice.balance;
+      h.uCapsEdge.value = p.ice.edge;
       // Cellule de la k-ième octave : 1 / (40·2^k) radian, au moins trois texels (2π / largeur chacun).
       h.uErosionOctaves.value = Math.max(1, Math.log2(width / (40 * 6 * Math.PI)) + 1);
       h.uCraters.value = p.terrain.craters;
@@ -220,6 +222,7 @@ export class PlanetBaker {
     set('uCloudOpacity', p.clouds.opacity);
     set('uCloudColor', color(p.clouds.color));
     set('uCapsBalance', p.ice.balance);
+    set('uCapsEdge', p.ice.edge);
     set('uCities', p.cities.amount);
     set('uCityColor', color(p.cities.color));
     set('uCityDayColor', color(p.cities.dayColor));

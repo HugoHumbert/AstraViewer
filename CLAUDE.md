@@ -155,7 +155,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   sinon les terres déplacées deviennent des sommets enneigés. Sans océan (seuil -10), l'altitude se compte depuis
   `LOWEST_SEA` (-0,46, le niveau d'un océan de 1 %) : sinon tout le sol passait en roche et neige (signalé par Hugo). Nuages par latitude (`clouds.equator`, `clouds.bands`),
   cyclones (`storms.*`, planètes telluriques seulement : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
-  asymétriques (`ice.balance`). ; chaque calotte (de 0 à 2 avec le déséquilibre) est mesurée depuis son pôle sur toute la sphère : au-delà de 1 elle déborde sur l'autre hémisphère (autrefois plafonnée par hémisphère : coupure droite à l'équateur, signalée par Hugo) Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
+  asymétriques (`ice.balance`), déformation du bord (`ice.edge`, demande d'Hugo : bord trop homogène ; grands lobes, découpe moyenne, frange fine qui morcelle le bord en plaques ; tracé unique dans `glsl/caps.glsl`, inclus par `height.frag` et `surface.frag`) ; chaque calotte (de 0 à 2 avec le déséquilibre) est mesurée depuis son pôle sur toute la sphère : au-delà de 1 elle déborde sur l'autre hémisphère (autrefois plafonnée par hémisphère : coupure droite à l'équateur, signalée par Hugo) Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
   rubrique `gasStorms` (nombre, grande tempête et **sa position** `greatLatitude` / `greatLongitude`, taille, allongement,
   tourbillon, latitude des autres, couleur, intensité ; vérifié sur la carte à plat : haut = nord). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
@@ -175,8 +175,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   irrégulier (deux quartiers satellites), cœur et halo de lumière diffusée par les nuages ; profondeur propre à
   chaque ville (une ville profonde est floue, terne, à halo large) ; taille et éclat selon `metro`. Essais refusés
   par Hugo : amas reliés par des ponts en pointillés, puis traînées étirées le long des bandes ; sur les lanternes,
-  traits entre villes voisines puis passerelles entre les points d'une ville, refusés aussi (pas de traits). Rubrique intitulée « Villes flottantes » sur une géante gazeuse (`altLabel` d'un groupe, traduit par `planet.cities.floating`). Pas de marque de jour (`visibleIf` par champ, nouveau
-  dans `Field`) ; le dé n'en met qu'une fois sur quatre environ (`constrain`).
+  traits entre villes voisines puis passerelles entre les points d'une ville, refusés aussi (pas de traits). Rubrique intitulée « Villes flottantes » sur une géante gazeuse (`altLabel` d'un groupe, traduit par `planet.cities.floating`). **Marque de jour** aussi (demande d'Hugo, comme
+  les villes telluriques ; avant, curseur masqué) : `floatingCities` rend l'emprise douce des plateformes (`structure`, sans le halo, atténuée pour une ville profonde), rangée dans l'alpha de la carte de rugosité ; la ville est **dessinée à l'affichage** (`CITY_DETAIL`, `ringShadow.ts`) : contour = seuil de l'emprise perturbé par un bruit jusqu'à deux pixels, plateformes opaques de la couleur de jour texturées **comme les villes telluriques** (demande d'Hugo) : quartiers (bruit à plusieurs échelles, contraste rétabli : la moyenne des octaves s'aplatit), avenues plus sombres, bourgs clairs et motif des lumières de nuit pour les cœurs (effacé de près, où il n'est qu'une tache floue) ; octaves jusqu'à 6 pixels. Peinte dans le précalcul, elle était floue, semi-transparente et en escalier de près (signalé par Hugo) ; conséquence : pas de villes de jour dans la texture exportée en GLB. Essais refusés : ombre portée sur les nuages, reflets métalliques (même doux et texturés), quadrillage à angles droits, modules en cellules de Voronoï (pavage). Pour juger un éclairage dans un script : déplacer aussi `viewer.sun.position`, pas seulement `sunDir` (qui ne règle que l'atmosphère et la ligne jour / nuit); le dé n'en met qu'une fois sur quatre environ (`constrain`).
   **Tectonique des plaques** (demande d'Hugo : continents « logiques », qui s'emboîtent) : `terrain.tectonics`
   (0 = continents libres d'avant, 1 = plaques ; planète enregistrée sans le champ → 0 par `migrate`, nouvelle → 1 ;
   lunes à 0) et `terrain.plates` (4 à 20). `tectonicPlates` (`shared/tectonics.ts`, pur et testé) : centres bien
@@ -523,7 +523,13 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   devenir « non enregistrées » (reprise automatique, pas une retouche).
 - Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
 - Shaders : dans des branches ou boucles divergentes, lire les textures avec `textureLod(..., 0.0)` (dérivées implicites
-  indéfinies → valeurs aléatoires selon le pilote). `half` est un mot réservé en GLSL.
+  indéfinies → valeurs aléatoires selon le pilote). `half` est un mot réservé en GLSL. Même règle pour `dFdx` /
+  `dFdy` : les prendre hors de toute condition **et** ne pas appeler dans une branche une fonction qui en dépend
+  (le compilateur de Direct3D y ramène les dérivées). Liseré sombre en pointillé au bord des terres et de la glace,
+  signalé par Hugo : `detailPerturb` appelé sous `if (k > 0.0)` ; il est maintenant appelé sans condition (identité à 0).
+- Carte des normales : l'eau est plate jusqu'au rivage (`terrainNormal`). Un texel de mer voisin de la côte prenait la
+  pente de la terre et, lisse comme l'eau, renvoyait le soleil en un trait brillant le long des côtes (signalé par
+  Hugo ; 15 000 texels d'eau inclinés en 2048 avant, aucun après).
 - **Rectangles noirs clignotants** (signalés par Hugo sur le trou noir puis les planètes, jamais reproduits en headless
   où le GPU neutralise lui-même les NaN) : deux défenses. (1) Une passe `SanitizeShader` après le RenderPass, avant le
   bloom, pour **tous** les objets : un pixel NaN/Inf devient noir, plafond 1000. Détection par les bits
