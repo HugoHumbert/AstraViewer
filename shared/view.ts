@@ -1,5 +1,6 @@
 import { defaults, sanitize, type ObjectSpec, type Params } from './spec.ts';
 import { NO_LINK, type SourceLink } from './link.ts';
+import { photoSettings, type PhotoSettings } from './photo.ts';
 
 /** Types d'objets qu'une vue peut contenir (la skybox est à part : c'est le fond). */
 export const VIEW_ELEMENT_TYPES = ['planet', 'star', 'blackhole', 'galaxy', 'asteroids'] as const;
@@ -25,6 +26,8 @@ export interface ViewScene {
   elements: ViewElement[];
   /** Élément qui éclaire la scène (une étoile), sinon la direction réglée dans `light`. */
   lightFrom: number;
+  /** Réglages photo propres à la vue (une vue = un plan) ; absents : ceux du panneau, communs à tout. */
+  photo?: PhotoSettings;
 }
 
 /** Bornes de composition. */
@@ -77,6 +80,7 @@ function makeSceneSanitizer(specs: Record<string, ObjectSpec>) {
       },
       elements,
       lightFrom: elements[lightFrom]?.type === 'star' ? lightFrom : -1,
+      ...(src.photo && typeof src.photo === 'object' ? { photo: photoSettings(src.photo) } : {}),
     };
   };
 }

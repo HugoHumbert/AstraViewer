@@ -914,6 +914,100 @@ test('source de l’IA : Local, Claude ou ChatGPT, une seule à la fois', async 
   await expect(page.locator('#model')).toHaveValue('claude:claude-haiku-5-5');
 });
 
+test('photo : profondeur de champ, point de netteté choisi d’un clic, réglages mémorisés, export flouté', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page);
+  // Une lune, pour y faire la mise au point.
+  await page.click('.tabs button[data-tab="manual"]');
+  const moons = page.locator('details.moons');
+  await moons.locator('summary').click();
+  await moons.getByRole('button', { name: '+ Ajouter une lune' }).click();
+
+  await page.click('#photo-panel summary');
+  await expect(page.locator('[data-row="focal"] .photo-value')).toHaveText('38 mm');
+  await expect(page.locator('[data-row="aperture"]')).toHaveCount(0);
+  await page.locator('[data-row="dof"] input').check();
+  await expect(page.locator('[data-row="aperture"] .photo-value')).toHaveText(/^f\/2[,.]8$/);
+  await page.locator('[data-row="aperture"] input').fill('2');
+  await expect(page.locator('[data-row="aperture"] .photo-value')).toHaveText(/^f\/1[,.]4$/);
+  await expect(page.locator('.focus-mark')).toBeVisible();
+
+  // « Choisir » puis clic sur la lune : le point de netteté y va, la lune ne s'ouvre pas.
+  const moon = await page.evaluate(() => {
+    const v = window.astra.viewer;
+    const p = window.astra.planet.moonParts[0].object.getWorldPosition(v.camera.position.clone()).project(v.camera);
+    const r = document.querySelector('#viewport')!.getBoundingClientRect();
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height, u: (p.x + 1) / 2, v: (p.y + 1) / 2 };
+  });
+  await page.locator('.photo-pick').click();
+  await expect(page.locator('.focus-hint')).toBeVisible();
+  await page.mouse.click(moon.x, moon.y);
+  await expect(page.locator('.focus-hint')).toBeHidden();
+  await expect(page.locator('#moon-banner')).toBeHidden();
+  const point = await page.evaluate(() => window.astra.viewer.photo.focusPoint);
+  expect(point[0]).toBeCloseTo(moon.u, 2);
+  expect(point[1]).toBeCloseTo(moon.v, 2);
+
+  // Export : l'image floutée diffère de l'image nette (fond étoilé).
+  const difference = await page.evaluate(async () => {
+    const v = window.astra.viewer;
+    const pixels = async () => {
+      const img = await createImageBitmap(await v.capture(320, 180, 1));
+      const c = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, 320, 180).data;
+    };
+    const blurred = await pixels();
+    v.setPhoto({ ...v.photo, dof: false });
+    const sharp = await pixels();
+    v.setPhoto({ ...v.photo, dof: true });
+    let sum = 0;
+    for (let i = 0; i < sharp.length; i += 4) sum += Math.abs(sharp[i] - blurred[i]);
+    return sum / (sharp.length / 4);
+  });
+  expect(difference).toBeGreaterThan(0.5);
+
+  // Le repère se fait glisser : la netteté suit.
+  const box = (await page.locator('.focus-mark').boundingBox())!;
+  const view = (await page.locator('#viewport').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(view.x + view.width * 0.25, view.y + view.height * 0.5, { steps: 5 });
+  await page.mouse.up();
+  const dragged = await page.evaluate(() => window.astra.viewer.photo.focusPoint);
+  expect(dragged[0]).toBeCloseTo(0.25, 2);
+  expect(dragged[1]).toBeCloseTo(0.5, 2);
+  await expect(page.locator('#moon-banner')).toBeHidden();
+
+  // Vues : réglages propres (enregistrés avec la vue) ou communs.
+  await page.click('[data-type="view"]');
+  await expect(page.locator('[data-row="focal"]')).toHaveCount(0);
+  await page.locator('[data-row="own"] input').check();
+  await page.locator('[data-row="aperture"] input').fill('12'); // f/8
+  const ownView = await page.evaluate(() => ({ view: window.astra.state.params.scene.photo?.aperture, viewer: window.astra.viewer.photo.aperture, dirty: window.astra.state.dirty }));
+  expect(ownView).toEqual({ view: 8, viewer: 8, dirty: true });
+  await page.click('[data-type="planet"]');
+  expect(await page.evaluate(() => window.astra.viewer.photo.aperture)).toBe(1.4);
+  await page.click('[data-type="view"]');
+  expect(await page.evaluate(() => window.astra.viewer.photo.aperture)).toBe(8);
+  await page.locator('[data-row="own"] input').uncheck();
+  expect(await page.evaluate(() => ({ view: window.astra.state.params.scene.photo, viewer: window.astra.viewer.photo.aperture }))).toEqual({ view: undefined, viewer: 1.4 });
+  await page.click('[data-type="planet"]');
+
+  // Mise au point manuelle, puis réglages retrouvés au rechargement.
+  await page.locator('[data-focus="manual"]').click();
+  await expect(page.locator('[data-row="distance"]')).toBeVisible();
+  await expect(page.locator('[data-row="pick"]')).toHaveCount(0);
+  await page.reload();
+  await page.waitForFunction(() => window.astra?.state);
+  expect(await page.evaluate(() => {
+    const p = window.astra.viewer.photo;
+    return { dof: p.dof, aperture: p.aperture, focus: p.focus };
+  })).toEqual({ dof: true, aperture: 1.4, focus: 'manual' });
+  expect(errors).toEqual([]);
+});
+
 test('lunes et anneaux : ajouter ou retirer une lune garde les anneaux cochés', async ({ page }) => {
   await open(page);
   await page.click('.tabs button[data-tab="manual"]');

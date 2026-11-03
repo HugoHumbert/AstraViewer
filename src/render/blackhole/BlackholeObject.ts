@@ -5,6 +5,7 @@ import { seedVector } from '../planet/bake.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
 import skySrc from '../sky/glsl/sky.glsl?raw';
 import bhSrc from './glsl/blackhole.glsl?raw';
+import { depthProxy, isDepthProxy } from '../depthProxy.ts';
 
 const [bhVertex, bhFragment] = bhSrc.split('//#fragment');
 
@@ -46,6 +47,13 @@ function blackbodyLut(): THREE.DataTexture {
 export class BlackholeObject extends THREE.Group {
   /** Repère du trou noir : origine, inclinaison du disque, échelle (1 unité locale = 1 Rs). */
   readonly frame = new THREE.Object3D();
+  /**
+   * Profondeur pour la profondeur de champ (le trou noir est dessiné par le fond, sans profondeur) : l'ombre et
+   * l'arc du disque qui passe au-dessus d'elle (sphère), le disque dans son plan (anneau). Une doublure plus
+   * large laissait nettes les étoiles du fond tout autour.
+   */
+  private shadowDepth = depthProxy(new THREE.SphereGeometry(1, 32, 16));
+  private diskDepth = depthProxy(new THREE.RingGeometry(1, 2, 96), { side: THREE.DoubleSide });
   private mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private cubeTarget!: THREE.WebGLCubeRenderTarget;
   private cubeCamera!: THREE.CubeCamera;
@@ -60,6 +68,9 @@ export class BlackholeObject extends THREE.Group {
     super();
     this.frame.scale.setScalar(WORLD_PER_RS);
     this.add(this.frame);
+    this.shadowDepth.scale.setScalar(4);
+    this.diskDepth.rotation.x = -Math.PI / 2;
+    this.frame.add(this.shadowDepth, this.diskDepth);
     this.createCube(cubeSize);
 
     this.mesh = new THREE.Mesh(
@@ -158,6 +169,9 @@ export class BlackholeObject extends THREE.Group {
     // Assez grand pour contenir le disque et les jets ; au-delà, la déviation analytique suffit.
     u.uMarchRadius.value = Math.max(30, u.uOuter.value * 2, p.jets.enabled ? p.jets.length * 1.2 : 0);
     this.frame.rotation.z = THREE.MathUtils.degToRad(p.disk.tilt);
+    this.diskDepth.visible = p.disk.enabled;
+    this.diskDepth.geometry.dispose();
+    this.diskDepth.geometry = new THREE.RingGeometry(p.disk.inner, u.uOuter.value, 96);
   }
 
   /** Rayon englobant (disque ou jets), en unités de scène. */
@@ -275,10 +289,17 @@ export class BlackholeObject extends THREE.Group {
     this.mesh.material.uniforms.uBlackbody.value.dispose();
     this.mesh.material.dispose();
     this.mesh.geometry.dispose();
+    for (const m of [this.shadowDepth, this.diskDepth]) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
   }
 }
 
-/** Place un objet et tous ses descendants sur un seul calque. */
+/**
+ * Place un objet et tous ses descendants sur un seul calque. Ses doublures de profondeur ne vont pas dans
+ * l'image des objets de derrière (une atmosphère y deviendrait opaque) : calque inutilisé.
+ */
 function setLayer(object: THREE.Object3D, layer: number) {
-  object.traverse((o) => o.layers.set(layer));
+  object.traverse((o) => o.layers.set(layer !== 0 && isDepthProxy(o) ? 31 : layer));
 }

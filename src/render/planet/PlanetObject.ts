@@ -5,6 +5,7 @@ import { moonPlacement } from '../../../shared/moons.ts';
 import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
 import { addRingShadow, createRingShadowUniforms, RING_GLSL } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
+import { depthProxy } from '../depthProxy.ts';
 
 const [atmVertex, atmFragment] = atmosphereSrc.split('//#fragment');
 
@@ -20,6 +21,8 @@ export class PlanetObject extends THREE.Group {
   private surface: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private clouds: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private atmosphere: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  /** Profondeur de l'atmosphère pour la profondeur de champ (sinon son halo serait flou comme le fond). */
+  private atmosphereDepth = depthProxy(new THREE.SphereGeometry(1, 48, 24));
   private rings: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
   private ringTexture: THREE.CanvasTexture | null = null;
   private ringUniforms = createRingShadowUniforms();
@@ -87,6 +90,7 @@ export class PlanetObject extends THREE.Group {
       this.atmosphere.material.depthTest = outside;
     };
     this.add(this.atmosphere);
+    this.add(this.atmosphereDepth);
   }
 
   /** Recalcule les textures (largeur de l'équirectangulaire) et met à jour les matériaux. */
@@ -223,6 +227,9 @@ export class PlanetObject extends THREE.Group {
     const u = this.atmosphere.material.uniforms;
     const atmR = 1 + a.thickness;
     this.atmosphere.scale.setScalar(atmR);
+    // Le bas de l'atmosphère, là où son halo est visible (au-delà, le ciel reste « au fond »).
+    this.atmosphereDepth.visible = this.atmosphere.visible;
+    this.atmosphereDepth.scale.setScalar(1 + a.thickness * 0.35);
     u.uAtmRadius.value = atmR;
     const col = new THREE.Color(a.color); // linéaire
     // Normalisé par l'épaisseur pour qu'une atmosphère épaisse ne sature pas.
@@ -237,6 +244,7 @@ export class PlanetObject extends THREE.Group {
   private updateRings(p: PlanetParams) {
     for (const ring of this.rings) {
       this.tilt.remove(ring);
+      for (const proxy of ring.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) proxy.material.dispose();
       ring.geometry.dispose();
       ring.material.map?.dispose();
       ring.material.dispose();
@@ -289,6 +297,8 @@ export class PlanetObject extends THREE.Group {
       mesh.userData.belt = belt;
       mesh.receiveShadow = true;
       mesh.renderOrder = 2;
+      // Profondeur des parties assez opaques de l'anneau (profondeur de champ).
+      mesh.add(depthProxy(mesh.geometry, { side: THREE.DoubleSide, map, alphaTest: 0.3 }));
       this.rings.push(mesh);
       this.tilt.add(mesh);
     });
@@ -348,6 +358,8 @@ export class PlanetObject extends THREE.Group {
     this.clouds.material.dispose();
     this.atmosphere.geometry.dispose();
     this.atmosphere.material.dispose();
+    this.atmosphereDepth.geometry.dispose();
+    this.atmosphereDepth.material.dispose();
     this.updateRings({ ...this.params, rings: { ...this.params.rings, enabled: false } });
   }
 }

@@ -220,7 +220,7 @@ export class Library {
     const name = s.name.trim() || t('library.untitled');
     const id = s.id ?? newId(name);
     try {
-      const thumbnail = await blobToDataUrl(await app.viewer.capture(256, 256));
+      const thumbnail = await blobToDataUrl(await app.viewer.capture(256, 256, undefined, false));
       await api.save(type, id, { name, params: s.params, thumbnail });
       s.id = id;
       app.markDirty(false);

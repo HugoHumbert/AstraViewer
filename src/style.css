@@ -206,10 +206,18 @@ button.icon { padding: 2px 8px; }
 .stage { position: relative; min-width: 0; min-height: 0; }
 #viewport { position: absolute; inset: 0; }
 #viewport canvas { display: block; touch-action: none; }
-.light {
+.stage-panels {
   position: absolute;
+  /* Au-dessus de l'assombrissement hors du cadre d'une vue (.view-frame, placé après dans la page). */
+  z-index: 1;
   left: 10px;
   bottom: 10px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: calc(100% - 20px);
+}
+.light, .photo {
   background: var(--overlay);
   backdrop-filter: blur(6px);
   border: 1px solid var(--line);
@@ -217,7 +225,47 @@ button.icon { padding: 2px 8px; }
   padding: 6px 10px;
   font-size: 13px;
 }
-.light summary { cursor: pointer; color: var(--muted); }
+.light summary, .photo summary { cursor: pointer; color: var(--muted); }
+.photo { max-height: calc(100vh - 220px); overflow-y: auto; }
+.photo-row { display: grid; grid-template-columns: 150px 140px 58px; align-items: center; margin-top: 6px; gap: 6px; }
+.photo-row input[type=checkbox] { justify-self: start; margin: 0; }
+.photo-value { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.photo-pair { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.photo-pair input { flex: 1; min-width: 0; }
+.photo-modes { display: flex; }
+.photo-modes button { flex: 1; border-radius: 0; padding: 2px 6px; }
+.photo-modes button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.photo-modes button:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: none; }
+.photo-modes button.active, .photo-pick.active { border-color: var(--accent); color: var(--accent); }
+.photo-pick { display: inline-flex; align-items: center; gap: 4px; justify-self: start; }
+.photo-reset { margin-top: 8px; }
+/* Repère du point de netteté (jamais dans les images exportées). */
+.focus-mark {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 1.5px solid #ffffffc0;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #0008;
+  cursor: move;
+  touch-action: none;
+}
+.focus-mark.dragging { border-color: var(--accent); }
+.focus-mark[hidden], .focus-hint[hidden] { display: none; }
+.focus-hint {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--overlay);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  font-size: 13px;
+  pointer-events: none;
+}
+#viewport.picking-focus canvas { cursor: crosshair; }
 .light label { display: grid; grid-template-columns: 80px 140px; align-items: center; margin-top: 6px; }
 .bg-picker {
   position: absolute;

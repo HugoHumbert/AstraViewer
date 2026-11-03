@@ -71,7 +71,8 @@ export async function composeView(req: PromptRequest, progress: (text: string) =
   // Une étoile n'éclaire la scène que si l'IA la désigne ; sinon la lumière suit la direction réglée.
   const lightFrom = elements[res.lightFrom]?.type === 'star' ? res.lightFrom : -1;
 
-  const scene: ViewScene = { skybox, elements, lightFrom };
+  // Les réglages photo de la vue ne dépendent pas du prompt : gardés.
+  const scene: ViewScene = { skybox, elements, lightFrom, ...(current.scene.photo ? { photo: current.scene.photo } : {}) };
   return { name: res.name || req.current.name, params: sanitize(specs.view, { camera: res.camera, light: res.light, scene }) };
 }
 

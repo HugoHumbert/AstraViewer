@@ -5,6 +5,7 @@ import { seedVector } from '../planet/bake.ts';
 import noiseSrc from '../glsl/noise.glsl?raw';
 import mapSrc from './glsl/map.glsl?raw';
 import volumeSrc from './glsl/volume.glsl?raw';
+import { depthProxy } from '../depthProxy.ts';
 
 const [volumeVertex, volumeFragment] = volumeSrc.split('//#fragment');
 
@@ -57,6 +58,8 @@ const SAMPLE_MAP = 256;
 export class GalaxyObject extends THREE.Group {
   /** Pivot incliné selon `orientation.tilt` ; la galaxie tourne autour de son axe à l'intérieur. */
   private readonly spin = new THREE.Group();
+  /** Profondeur du disque (profondeur de champ) : le volume, transparent, n'en écrit pas. */
+  private depth = depthProxy(new THREE.CircleGeometry(1.1, 64), { side: THREE.DoubleSide });
   /** Cartes vues de dessus : couche jeune et mince (avec la poussière), disque épais des vieilles étoiles. */
   private maps: THREE.WebGLRenderTarget[] = [];
   private mapUniforms: Record<string, THREE.IUniform>;
@@ -131,6 +134,8 @@ export class GalaxyObject extends THREE.Group {
     this.stars.frustumCulled = false;
     this.stars.renderOrder = 2;
     this.spin.add(this.stars);
+    this.depth.rotation.x = -Math.PI / 2;
+    this.spin.add(this.depth);
   }
 
   /** Qualité d'affichage : taille de la carte et nombre de pas du lancer de rayons. */
@@ -292,5 +297,7 @@ export class GalaxyObject extends THREE.Group {
     this.volume.material.dispose();
     this.stars.geometry.dispose();
     this.stars.material.dispose();
+    this.depth.geometry.dispose();
+    this.depth.material.dispose();
   }
 }

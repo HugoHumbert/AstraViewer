@@ -23,6 +23,8 @@ const PATHS = {
   // Flèches en cercle : les mises à jour.
   update: '<path d="M13.5 8A5.5 5.5 0 0 1 3.6 11.3M2.5 8a5.5 5.5 0 0 1 9.9-3.3"/><path d="M12.6 1.8v3h-3M3.4 14.2v-3h3"/>',
   add: '<path d="M8 3v10M3 8h10"/>',
+  // Viseur : le point de netteté.
+  focus: '<circle cx="8" cy="8" r="4.5"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

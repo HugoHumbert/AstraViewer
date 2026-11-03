@@ -9,6 +9,7 @@ import { newCompanion } from '../shared/companions.ts';
 import { starSpec, type StarParams } from '../shared/star.ts';
 import { blackholeSpec, type BlackholeParams } from '../shared/blackhole.ts';
 import { planetSpec, type PlanetParams } from '../shared/planet.ts';
+import type { ViewParams } from '../shared/view.ts';
 import { Viewer, readDeviceInfo, sanitizePixels, type LightSettings } from './render/viewer.ts';
 import { DISPLAY_PROFILES, QUALITY_LEVELS, exportProfile, gpuLabel, gpuNameRecognized, resolveLevel, type QualityLevel } from './render/quality.ts';
 import { benchmarkGpu } from './render/benchmark.ts';
@@ -17,6 +18,7 @@ import { moonsSection } from './ui/moonsPanel.ts';
 import { companionsSection } from './ui/companionsPanel.ts';
 import { sceneControlsSection } from './ui/sceneControls.ts';
 import { LibraryFolderPanel } from './ui/libraryFolder.ts';
+import { PhotoPanel, type ViewPhoto } from './ui/photoPanel.ts';
 import { applyTheme, savedTheme, SettingsMenu } from './ui/settings.ts';
 import { $, storage, toast } from './ui/dom.ts';
 import type { Editor } from './editors/types.ts';
@@ -89,6 +91,30 @@ lightColor.addEventListener('input', () => {
 });
 viewer.setLight(light);
 
+// Panneau « Photo » (à côté de « Lumière ») : objectif et rendu de l'image, mémorisés.
+const photo = new PhotoPanel($<HTMLDetailsElement>('#photo-panel'), viewer, $('#viewport'));
+// Réglages photo propres à la vue affichée (`scene.photo`, enregistrés avec elle).
+const viewScene = () => (states.view.params as unknown as ViewParams).scene;
+const viewPhoto: ViewPhoto = {
+  get: () => viewScene().photo,
+  set: (s) => {
+    if (s) viewScene().photo = s;
+    else delete viewScene().photo;
+    markDirty();
+  },
+};
+/**
+ * Les réglages photo de la vue ne passent ni par ses curseurs ni par l'outil de déplacement, qui renvoient
+ * leur propre copie de la fiche : on y remet ceux de la vue.
+ */
+function keepViewPhoto(params: Params): Params {
+  const scene = (params as unknown as ViewParams).scene;
+  const own = viewScene().photo;
+  if (own) scene.photo = own;
+  else delete scene.photo;
+  return params;
+}
+
 // ---------------------------------------------------------------- éditeurs et objet de chaque onglet
 
 const ctx = { viewer, quality: () => display, exports: () => viewer.exportProfile, exposure: () => light.exposure, background: () => background.params };
@@ -141,6 +167,7 @@ function setObject(id: string | null, name: string, params: Params, dirty: boole
   s.params = sanitize(editor.spec, params);
   nameInput.value = name;
   panels[editor.type].set(s.params);
+  if (editor.type === 'view') photo.syncView();
   markDirty(dirty);
   scheduleBake(false);
   library.highlight();
@@ -180,6 +207,7 @@ function showEditorUi() {
   for (const row of document.querySelectorAll<HTMLElement>('.light-dir')) row.hidden = !editor.usesLightDirection;
   // Sans direction de la lumière, le panneau ne contient que l'exposition : il en prend le nom.
   $('.light summary').textContent = t(editor.usesLightDirection ? 'stage.light' : 'stage.exposure');
+  photo.setContext(view ? viewPhoto : null);
   $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
   exportMenu.render();
   prompt.renderHistory();
@@ -283,7 +311,7 @@ for (const e of Object.values(editors)) {
   const section = sections[e.type];
   const extra = section ? (params: Params, change: (p: Params, k: ChangeKind, r?: boolean) => void) => (children.editing(e.type) ? null : section(params, change)) : undefined;
   panels[e.type] = new ControlsPanel(e.spec, (params, kind: ChangeKind) => {
-    states[e.type].params = params;
+    states[e.type].params = e.type === 'view' ? keepViewPhoto(params) : params;
     markDirty();
     // Pendant un glissement de curseur : rendu allégé, puis complet 300 ms après le dernier mouvement.
     clearTimeout(draftTimer);
@@ -295,7 +323,7 @@ for (const e of Object.values(editors)) {
 }
 // Objet d'une vue déplacé à la souris : comme un curseur des réglages.
 viewEditor.onEdited = (params) => {
-  states.view.params = params;
+  states.view.params = keepViewPhoto(params);
   markDirty();
   panels.view.set(params);
 };
@@ -366,6 +394,7 @@ onLocaleChange(() => {
   applyStaticTexts();
   showEditorUi();
   for (const p of Object.values(panels)) p.refresh();
+  photo.refresh();
   library.refresh();
   background.refresh();
   prompt.refresh();

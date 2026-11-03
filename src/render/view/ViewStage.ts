@@ -256,9 +256,8 @@ export class ViewStage extends THREE.Group {
   /** Quitte la vue : plus de cadrage imposé ni de brume. */
   release() {
     this.viewer.composition = null;
-    // Le champ de vision avait été ajusté au cadrage : retour à celui du vol libre.
-    this.viewer.camera.fov = 60;
-    this.viewer.camera.updateProjectionMatrix();
+    // Le champ de vision avait été ajusté au cadrage : retour à celui du vol libre (ou de la focale imposée).
+    this.viewer.applyLens();
     if (this.viewer.scene.fog === this.fog) this.viewer.scene.fog = null;
     this.viewer.sky.visible = true;
   }

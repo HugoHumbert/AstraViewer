@@ -8,6 +8,9 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Sky } from './sky/Sky.ts';
 import { DISPLAY_PROFILES, DynamicResolution, type DeviceInfo, type DisplayProfile, type ExportProfile } from './quality.ts';
 import { defaults } from '../../shared/spec.ts';
+import { DofPass, FocusTracker } from './photo/DofPass.ts';
+import { LensShader, applyLens, lensIsNeutral } from './photo/LensShader.ts';
+import { DEFAULT_PHOTO, focalFromFov, fovFromFocal, type PhotoSettings } from '../../shared/photo.ts';
 import { skyboxSpec, type SkyboxParams } from '../../shared/skybox.ts';
 
 /** Ce que le navigateur dit de la carte graphique, pour choisir le niveau de qualité. */
@@ -80,16 +83,46 @@ export function sanitizePixels(renderer: THREE.WebGLRenderer, rgba: Float32Array
   return out;
 }
 
-const BLOOM = { strength: 0.5, radius: 0.6, threshold: 0.85 };
+const BLOOM = { strength: DEFAULT_PHOTO.bloom, radius: 0.6, threshold: 0.85 };
+/** Anneaux du flou d'objectif à l'affichage selon la qualité (les captures prennent le maximum). */
+const DOF_RINGS = { low: 4, medium: 6, high: 8 } as const;
 
-/** Chaîne de rendu commune à l'affichage et aux captures : scène HDR, nettoyage, bloom. */
-function addScenePasses(composer: EffectComposer, scene: THREE.Scene, camera: THREE.Camera, size: THREE.Vector2) {
+interface ScenePasses {
+  bloom: UnrealBloomPass;
+  dof: DofPass;
+  lens: ShaderPass;
+}
+
+/**
+ * Chaîne de rendu commune à l'affichage et aux captures : scène HDR, profondeur de champ (elle lit la
+ * profondeur de la scène : cible du composer avec `depthTexture`), nettoyage, bloom, rendu de l'objectif.
+ */
+function addScenePasses(composer: EffectComposer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, size: THREE.Vector2, focus: FocusTracker, ownsFocus: boolean): ScenePasses {
   composer.addPass(new RenderPass(scene, camera));
+  const dof = new DofPass(camera, focus, ownsFocus);
+  composer.addPass(dof);
   composer.addPass(new ShaderPass(SanitizeShader));
   const bloom = new UnrealBloomPass(size, BLOOM.strength, BLOOM.radius, BLOOM.threshold);
   composer.addPass(bloom);
-  return bloom;
+  const lens = new ShaderPass(LensShader);
+  composer.addPass(lens);
+  return { bloom, dof, lens };
 }
+
+const lensUniforms = (p: ScenePasses) => p.lens.uniforms as unknown as typeof LensShader.uniforms;
+
+/** Recopie les réglages photo dans les passes. */
+function applyPhoto(p: ScenePasses, s: PhotoSettings, camera: THREE.PerspectiveCamera) {
+  p.dof.enabled = s.dof;
+  p.dof.settings = s;
+  p.bloom.strength = s.bloom;
+  p.lens.enabled = !lensIsNeutral(s);
+  applyLens(lensUniforms(p), s, camera);
+}
+
+/** Cible HDR du composer, avec la profondeur de la scène (lue par la profondeur de champ). */
+const sceneTarget = (w: number, h: number, samples: number) =>
+  new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
 
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -103,7 +136,14 @@ export class Viewer {
   /** Couleur de la lumière (linéaire) : blanche par défaut, réglée dans le panneau « Lumière » ou la vue. */
   readonly sunColor = new THREE.Color(1, 1, 1);
   private composer: EffectComposer;
-  private bloom: UnrealBloomPass;
+  private passes: ScenePasses;
+  /** Mise au point automatique, partagée par l'affichage et les captures. */
+  private focus = new FocusTracker();
+  /** Réglages photo (panneau « Photo ») ; changer avec `setPhoto`. */
+  photo: PhotoSettings = structuredClone(DEFAULT_PHOTO);
+  /** Champ de vision du mode de caméra quand aucune focale n'est imposée. */
+  private baseFov = 35;
+  private lensListeners: (() => void)[] = [];
   readonly sky: Sky;
   private mode: CameraMode = 'orbit';
   /** Vol libre : vitesse (unités par seconde) et touches enfoncées. */
@@ -168,13 +208,11 @@ export class Viewer {
     this.setLight({ azimuth: 80, elevation: 10, exposure: 1 });
 
     // Cible HDR multi-échantillonnée : l'antialias du renderer ne s'applique pas au post-traitement.
-    const target = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
-      samples: Math.min(this.profile.msaa, this.renderer.capabilities.maxSamples),
-    });
+    const target = sceneTarget(1, 1, Math.min(this.profile.msaa, this.renderer.capabilities.maxSamples));
     this.composer = new EffectComposer(this.renderer, target);
-    this.bloom = addScenePasses(this.composer, this.scene, this.camera, new THREE.Vector2(256, 256));
+    this.passes = addScenePasses(this.composer, this.scene, this.camera, new THREE.Vector2(256, 256), this.focus, true);
     this.composer.addPass(new OutputPass());
+    applyPhoto(this.passes, this.photo, this.camera);
 
     // Vue intérieure (skybox) : la molette change le champ de vision. Vol libre : elle fait avancer.
     this.renderer.domElement.addEventListener(
@@ -186,8 +224,12 @@ export class Viewer {
           this.moveBy(new THREE.Vector3(0, 0, e.deltaY < 0 ? 1 : -1).multiplyScalar(this.flySpeed * 0.3));
           return;
         }
-        this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 10, 110);
-        this.camera.updateProjectionMatrix();
+        const fov = THREE.MathUtils.clamp(this.camera.fov * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 10, 110);
+        // La molette change la focale si elle est imposée, sinon le champ de vision du mode.
+        if (this.photo.focal !== null) this.photo.focal = focalFromFov(fov);
+        else this.baseFov = fov;
+        this.applyLens();
+        for (const fn of this.lensListeners) fn();
       },
       { passive: false },
     );
@@ -242,6 +284,38 @@ export class Viewer {
     this.setSunColor(l.color ? new THREE.Color(l.color) : null);
   }
 
+  /** Applique les réglages photo (objectif et rendu) à l'affichage ; les captures les reprennent. */
+  setPhoto(s: PhotoSettings) {
+    const point = this.photo.focusPoint.join() !== s.focusPoint.join() || this.photo.focus !== s.focus;
+    this.photo = s;
+    applyPhoto(this.passes, s, this.camera);
+    if (point) this.focus.reset();
+    this.applyLens();
+  }
+
+  /** Prévient quand la focale change hors du panneau (molette dans une skybox). */
+  onLensChange(fn: () => void) {
+    this.lensListeners.push(fn);
+  }
+
+  /** Focale effective (mm) de la caméra. */
+  get focal(): number {
+    return focalFromFov(this.camera.fov);
+  }
+
+  /**
+   * Champ de vision d'après la focale imposée, sinon celui du mode de caméra. Sans effet dans une vue
+   * (cadrage imposé : son propre champ de vision).
+   */
+  applyLens() {
+    if (this.composition) return;
+    const fov = this.photo.focal !== null ? fovFromFocal(this.photo.focal) : this.baseFov;
+    if (Math.abs(fov - this.camera.fov) > 1e-6) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   /** Couleur de la lumière (null = blanche) : la lumière directionnelle et les atmosphères la suivent. */
   setSunColor(color: THREE.Color | null) {
     this.sunColor.copy(color ?? new THREE.Color(1, 1, 1));
@@ -273,6 +347,7 @@ export class Viewer {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
+    this.passes.dof.rings = DOF_RINGS[p.level];
     this.dynamic.reset();
     this.updatePixelRatio();
   }
@@ -336,15 +411,15 @@ export class Viewer {
       c.rotateSpeed = -0.35;
       this.resetFly();
       // Vol : champ de vision plus large, plus immersif.
-      this.camera.fov = mode === 'fly' ? 60 : 35;
-      this.camera.updateProjectionMatrix();
+      this.baseFov = mode === 'fly' ? 60 : 35;
     } else {
       c.enableZoom = true;
       c.rotateSpeed = 1;
-      this.camera.fov = 35;
-      this.camera.updateProjectionMatrix();
+      this.baseFov = 35;
       this.camera.position.copy(this.orbitPosition);
     }
+    this.applyLens();
+    this.focus.reset();
     c.update();
     this.mode = mode;
   }
@@ -398,7 +473,9 @@ export class Viewer {
     // Halo lumineux calculé à plus basse résolution sur les petites machines (image quasi identique,
     // ≈ 13 % d'une image en moins) ; les captures ont leur propre chaîne, en pleine résolution.
     const bloom = this.renderer.getPixelRatio() * this.profile.bloomScale;
-    if (this.profile.bloomScale !== 1) this.bloom.setSize(Math.round(w * bloom), Math.round(h * bloom));
+    if (this.profile.bloomScale !== 1) this.passes.bloom.setSize(Math.round(w * bloom), Math.round(h * bloom));
+    const ratio = this.renderer.getPixelRatio();
+    lensUniforms(this.passes).uResolution.value.set(Math.round(w * ratio), Math.round(h * ratio));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -419,6 +496,10 @@ export class Viewer {
     for (const t of this.tickers) t(dt);
     this.sky.position.copy(this.camera.position);
     this.updatePixelAngle(this.container.clientHeight * this.renderer.getPixelRatio());
+    this.passes.dof.dt = dt;
+    const lens = lensUniforms(this.passes);
+    applyLens(lens, this.photo, this.camera);
+    lens.uSeed.value = Math.random() * 100;
     this.composer.render();
     // Aides d'édition (poignées) : par-dessus l'image, hors post-traitement et jamais dans les captures.
     if (this.overlay.children.some((o) => o.visible)) {
@@ -437,7 +518,7 @@ export class Viewer {
    * rendu à `supersample` fois la taille puis réduit, en plus du MSAA. Le canvas affiché n'est
    * jamais touché (le redimensionner provoquait un flash noir visible).
    */
-  async capture(width: number, height: number, supersample = this.exportProfile.imageSupersample): Promise<Blob> {
+  async capture(width: number, height: number, supersample = this.exportProfile.imageSupersample, photo = true): Promise<Blob> {
     const r = this.renderer;
     const max = Math.min(r.capabilities.maxTextureSize, 16384);
     const factor = Math.max(1, Math.min(supersample, Math.floor(max / Math.max(width, height))));
@@ -450,12 +531,17 @@ export class Viewer {
       r,
       // Rendu agrandi (factor > 1) : il lisse déjà l'image, le MSAA en plus ne ferait que multiplier la
       // mémoire graphique (≈ 1 Go pour un PNG 4K).
-      new THREE.WebGLRenderTarget(rw, rh, { type: THREE.HalfFloatType, samples: factor > 1 ? 0 : Math.min(this.exportProfile.msaa, r.capabilities.maxSamples) }),
+      sceneTarget(rw, rh, factor > 1 ? 0 : Math.min(this.exportProfile.msaa, r.capabilities.maxSamples)),
     );
     composer.renderToScreen = false;
     composer.setPixelRatio(1);
     composer.setSize(rw, rh);
-    const bloom = addScenePasses(composer, this.scene, this.camera, new THREE.Vector2(rw, rh));
+    // Mise au point lue sur celle de l'affichage : même netteté à l'écran et dans l'image.
+    const passes = addScenePasses(composer, this.scene, this.camera, new THREE.Vector2(rw, rh), this.focus, false);
+    // Vignettes de la bibliothèque (`photo` faux) : l'objet tel quel, sans les effets d'objectif.
+    const settings = photo ? this.photo : DEFAULT_PHOTO;
+    lensUniforms(passes).uResolution.value.set(rw, rh);
+    lensUniforms(passes).uGrainScale.value = factor;
     const output = new OutputPass();
     const ldr = new THREE.WebGLRenderTarget(rw, rh, { type: THREE.UnsignedByteType, depthBuffer: false });
 
@@ -466,6 +552,7 @@ export class Viewer {
       // Étoiles dimensionnées pour l'image finale, pas pour le rendu suréchantillonné.
       this.sky.position.copy(this.camera.position);
       this.updatePixelAngle(height);
+      applyPhoto(passes, settings, this.camera);
       composer.render();
       // Tonemapping et sRGB vers une cible 8 bits, relue ensuite par bandes.
       output.render(r, ldr, composer.readBuffer, 0, false);
@@ -503,7 +590,7 @@ export class Viewer {
       this.camera.updateProjectionMatrix();
       this.applyComposition(aspect);
       this.updatePixelAngle(this.container.clientHeight * ratio);
-      bloom.dispose();
+      for (const pass of composer.passes) pass.dispose();
       output.dispose();
       ldr.dispose();
       composer.dispose();

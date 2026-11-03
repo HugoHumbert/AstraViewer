@@ -88,6 +88,11 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
   handle; or use the "In the image" sliders in Settings. Objects can also be added without the prompt: "+ Add" in
   "In the scene" picks one from your library (or an exported file), "Remove" takes it out.
 
+**Photo** panel (bottom left of the view, next to "Light"): focal length, depth of field (aperture, autofocus on a
+point you click in the image or a manual distance, round or polygonal bokeh), white balance, vignetting, chromatic
+aberration, grain and glow; drag the focus square to move the sharpness. The settings apply to every tab and to
+PNG exports (not to library thumbnails); a view can also keep its own ("Specific to this view"), saved with it.
+
 The quality adapts to your graphics card (selector in the header), from a small laptop to a high-end desktop.
 
 ## Exports
