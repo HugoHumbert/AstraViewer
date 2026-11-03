@@ -123,6 +123,17 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'City light brightness' },
         { type: 'number', key: 'day', label: 'Marque de jour', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How visible cities are on the day side (grey urban patches following the night lights pattern; on a gas giant, the floating platforms in the clouds); 0 = invisible by day' },
         { type: 'color', key: 'dayColor', label: 'Couleur de jour', default: '#85827d', doc: 'Color of urban areas seen by day (concrete grey #85827d, sandstone #b39a76, alien metal #6f8ea0)' },
+        {
+          type: 'enum', key: 'pattern', label: 'Plan des rues', default: 'grid', visibleIf: (p) => p.kind !== 'gas',
+          doc: 'Street layout of terrestrial cities seen up close: grid = square blocks (Manhattan), hex = hexagonal blocks (futuristic), radial = concentric rings and radiating streets around each district, organic = irregular old-town blocks, mixed = each district its own layout',
+          options: [
+            { value: 'grid', label: 'Quadrillage' },
+            { value: 'hex', label: 'Hexagones' },
+            { value: 'radial', label: 'Concentrique' },
+            { value: 'organic', label: 'Organique' },
+            { value: 'mixed', label: 'Mélange' },
+          ],
+        },
       ],
     },
     {
@@ -210,6 +221,10 @@ export const planetSpec: ObjectSpec = {
   ],
 };
 
+/** Plans des rues des villes telluriques (vus de près), dans l'ordre de l'uniforme `uCityPattern`. */
+export const CITY_PATTERNS = ['grid', 'hex', 'radial', 'organic', 'mixed'] as const;
+export type CityPattern = (typeof CITY_PATTERNS)[number];
+
 export interface PlanetParams {
   kind: 'terrestrial' | 'gas';
   seed: number;
@@ -221,7 +236,7 @@ export interface PlanetParams {
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
   ice: { caps: number; balance: number; edge: number; color: string };
   lava: { amount: number; volcanoes: number; color: string; intensity: number };
-  cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string };
+  cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string; pattern: CityPattern };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
   gasStorms: { count: number; great: number; greatLatitude: number; greatLongitude: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
   clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number; thickness: number; cirrus: number; shadows: number; volumetric: boolean };

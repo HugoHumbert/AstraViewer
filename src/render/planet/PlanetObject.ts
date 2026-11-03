@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PlanetParams } from '../../../shared/planet.ts';
+import { CITY_PATTERNS, type PlanetParams } from '../../../shared/planet.ts';
 import { citySites, PlanetBaker, seedVector } from './bake.ts';
 import { moonPlacement } from '../../../shared/moons.ts';
 import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
@@ -142,6 +142,7 @@ export class PlanetObject extends THREE.Group {
     this.ringUniforms.uDetail.value = p.kind === 'terrestrial' ? Math.min(p.terrain.relief, 2) : 0;
     this.ringUniforms.uCityDetail.value = p.kind === 'gas' && p.cities.amount > 0 ? Math.min(1, p.cities.day * 2.5) : 0;
     this.ringUniforms.uCityFine.value = p.kind === 'terrestrial' && cities ? 1 : 0;
+    this.ringUniforms.uCityPattern.value = Math.max(0, CITY_PATTERNS.indexOf(p.cities.pattern));
     this.ringUniforms.uCityDayColor.value.set(p.cities.dayColor);
     // Villes en flocons : mêmes sites et même croissance que le précalcul (flake.glsl).
     if (p.kind === 'gas' && p.cities.amount > 0) {

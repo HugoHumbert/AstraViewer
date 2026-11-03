@@ -33,6 +33,8 @@ export function createRingShadowUniforms() {
     uCityDetail: { value: 0 },
     /** Détail des villes telluriques de près (CITY_FINE) : 1 si la planète en a. */
     uCityFine: { value: 0 },
+    /** Plan des rues : 0 quadrillage, 1 hexagones, 2 concentrique, 3 organique, 4 mélange (un par quartier). */
+    uCityPattern: { value: 0 },
     uCityDayColor: { value: new THREE.Color(0.5, 0.5, 0.5) },
     // Villes en flocons : sites, quantité, métropoles et graine (les mêmes que pour le précalcul).
     uFlakeSites: { value: Array.from({ length: 96 }, () => new THREE.Vector3(0, 1, 0)) },
@@ -475,13 +477,63 @@ ${noiseSrc}
 // Villes telluriques de près (CITY_FINE) : multiplicateur des lumières de nuit, appliqué à l'émission.
 float gCityNight = 1.0;
 vec2 gCityJitter = vec2(0.0);
-uniform float uCityFine;
+uniform float uCityFine, uCityPattern;
 const float CITY_DISTRICT = 0.008;  // taille d'un quartier (radians)
 // Part visible d'un motif de période w : nulle sous six pixels, entière au-delà de douze (seulement de près).
 float cityVis(float w, float px) { return smoothstep(6.0, 12.0, w / px); }
 // Rue de demi-largeur e (en mailles) au bord de chaque maille, adoucie sur aa (pixel en mailles).
 float cityLine(float u, float e, float aa) {
   return smoothstep(0.5 - e - aa, 0.5 - e + aa, abs(fract(u) - 0.5));
+}
+// Maille du plan des rues au point w (en mailles) : x = rue (1 sur la rue, 0 dans l'îlot), yz = identifiant de
+// l'îlot. e : demi-largeur de la rue, aa : pixel (en mailles), c : centre du plan concentrique (le quartier).
+vec3 cityCell(vec2 w, float e, float aa, int pat, vec2 c) {
+  if (pat == 1) {
+    // Hexagones : deux réseaux rectangulaires décalés, centre le plus proche ; rayon inscrit 0,5.
+    const vec2 s = vec2(1.0, 1.7320508);
+    vec2 a = (floor(w / s) + 0.5) * s, b = floor(w / s + 0.5) * s;
+    vec2 ctr = dot(w - a, w - a) < dot(w - b, w - b) ? a : b;
+    vec2 r = abs(w - ctr);
+    float d = 0.5 - max(r.x, dot(r, vec2(0.5, 0.8660254)));
+    return vec3(1.0 - smoothstep(e - aa, e + aa, d), floor(ctr * 2.0 + 0.5));
+  }
+  if (pat == 2) {
+    // Concentrique : anneaux autour du centre du quartier, rues rayonnantes de plus en plus nombreuses vers
+    // l'extérieur (îlots à peu près carrés) ; place ronde au centre.
+    vec2 l = w - c;
+    float r = length(l);
+    float ring = floor(r);
+    float n = max(6.0, floor(6.2831853 * (ring + 0.5)));
+    float ang = atan(l.y, l.x) / 6.2831853 * n;
+    float k = n / (6.2831853 * max(r, 0.5));
+    float st = cityLine(r, e, aa);
+    if (ring >= 1.0) st = max(st, cityLine(ang, e * k, aa * k));
+    return vec3(st, ring, floor(ang));
+  }
+  if (pat == 3) {
+    // Organique : îlots irréguliers (cellules de Voronoï), distance exacte au bord en deux passes.
+    vec2 cell = floor(w), f = w - cell;
+    vec2 mg = vec2(0.0), mr = vec2(0.0);
+    float md = 8.0;
+    for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 r = g + 0.5 + 0.75 * (hash33(vec3(cell + g, 17.0)).xy - 0.5) - f;
+      float d = dot(r, r);
+      if (d < md) { md = d; mr = r; mg = g; }
+    }
+    md = 8.0;
+    for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = mg + vec2(float(i), float(j));
+      vec2 r = g + 0.5 + 0.75 * (hash33(vec3(cell + g, 17.0)).xy - 0.5) - f;
+      vec2 dr = r - mr;
+      if (dot(dr, dr) > 1e-5) md = min(md, dot(0.5 * (mr + r), normalize(dr)));
+    }
+    return vec3(1.0 - smoothstep(e - aa, e + aa, md), cell + mg);
+  }
+  // Quadrillage.
+  return vec3(max(cityLine(w.x, e, aa), cityLine(w.y, e, aa)), floor(w));
 }
 // Jour (multiplicateur de la couleur) et nuit (de l'éclat), moyennes proches de 1.
 vec2 cityFine(vec3 p, float px) {
@@ -511,6 +563,11 @@ vec2 cityFine(vec3 p, float px) {
   // Rues : maille d'environ un huitième de quartier, plus serrée dans les quartiers denses.
   float g = CITY_DISTRICT * (0.1 + 0.04 * h.z);
   float u = dot(p, t1) / g, v = dot(p, t2) / g;
+  // Centre du quartier dans la trame (plan concentrique) et plan des rues, propre au quartier en mélange.
+  vec3 pc = best * CITY_DISTRICT;
+  vec2 c = vec2(dot(pc, t1), dot(pc, t2)) / g;
+  int pat = int(uCityPattern + 0.5);
+  if (pat == 4) pat = int(floor(hash33(bestId + 53.0).x * 3.999));
   // Rues courbes : trame déformée, à peine dans les quartiers neufs, fortement dans les vieux quartiers
   // (sinon, un carrelage).
   float bend = h.x > 0.55 ? 0.9 : 0.25;
@@ -520,14 +577,16 @@ vec2 cityFine(vec3 p, float px) {
   float aa = 0.75 * px / g;
   // Avenues : toutes les quatre rues (pas au bord des quartiers : on y voyait un pavage).
   float va = cityVis(4.0 * g, px);
-  float ave = max(cityLine(u * 0.25, 0.03, aa * 0.25), cityLine(v * 0.25, 0.03, aa * 0.25));
+  vec2 w = vec2(u, v);
+  float ave = cityCell(w * 0.25, 0.03, aa * 0.25, pat, c * 0.25).x;
   day *= mix(1.0, 1.0 - 0.3 * ave, va);
   night *= mix(1.0, 0.85 + 1.0 * ave, va);
   // Rues et îlots.
   float vs = cityVis(g, px);
   if (vs > 0.0) {
-    float street = max(cityLine(u, 0.08, aa), cityLine(v, 0.08, aa));
-    vec3 b = hash33(vec3(floor(u), floor(v), bestId.x + 3.0 * bestId.y + 7.0 * bestId.z));
+    vec3 cell = cityCell(w, 0.08, aa, pat, c);
+    float street = cell.x;
+    vec3 b = hash33(vec3(cell.yz, bestId.x + 3.0 * bestId.y + 7.0 * bestId.z));
     // Îlot : toits plus ou moins clairs ; quelques parcs, plus sombres et verts.
     vec3 roof = vec3(0.6 + 0.8 * b.x);
     if (b.y > 0.9) roof = vec3(0.55, 0.75, 0.5);
@@ -541,8 +600,9 @@ vec2 cityFine(vec3 p, float px) {
     // Parcelles : bâtiments d'un tiers d'îlot.
     float vl = cityVis(g / 3.0, px);
     if (vl > 0.0) {
-      vec3 l = hash33(vec3(floor(u * 3.0), floor(v * 3.0), b.x * 91.0));
-      float lot = max(cityLine(u * 3.0, 0.06, aa * 3.0), cityLine(v * 3.0, 0.06, aa * 3.0));
+      vec3 lc = cityCell(w * 3.0, 0.06, aa * 3.0, pat, c * 3.0);
+      vec3 l = hash33(vec3(lc.yz, b.x * 91.0));
+      float lot = lc.x;
       float k = vl * (1.0 - street);
       day *= mix(1.0, (0.8 + 0.4 * l.x) * (1.0 - 0.25 * lot), k);
       night *= mix(1.0, l.y > 0.5 ? 1.0 + 0.8 * l.z : 0.5, k);

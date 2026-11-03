@@ -184,6 +184,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   +3 ms de précalcul en 4096). Lumières lues en un point décalé d'un bruit d'un texel (`gCityJitter`) : le bord
   des villes faisait des marches d'escalier. Essais refusés en route : bord des quartiers en avenues (pavage de
   cellules), trame droite partout (carrelage).
+  **Plan des rues** (`cities.pattern`, demande d'Hugo : « seulement des carrés ») : quadrillage (l'ancien, par
+  défaut : planètes enregistrées inchangées), hexagones, concentrique (anneaux autour du centre de chaque quartier,
+  rues rayonnantes de plus en plus nombreuses vers l'extérieur, place ronde au centre), organique (îlots de
+  Voronoï, distance exacte au bord en deux passes), mélange (un plan tiré par quartier). `cityCell` (`ringShadow.ts`)
+  sert aux trois échelles (avenues = même plan à 4 mailles, rues, parcelles au tiers) ; rang dans `CITY_PATTERNS`
+  (`shared/planet.ts`) = uniforme `uCityPattern`. Rendu seulement, hors précalcul ; masqué sur une géante gazeuse.
   **Villes flottantes** des géantes gazeuses (`floatingCities`) : mêmes sites sans test de terrain (pas près des
   pôles), une soixantaine au plus, chacune une « lanterne » : amas compact de points lumineux nets, contour
   irrégulier (deux quartiers satellites), cœur et halo de lumière diffusée par les nuages ; profondeur propre à

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { randomize } from '../shared/randomize.ts';
 import { defaults, jsonSchema, sanitize } from '../shared/spec.ts';
 import { specs } from '../shared/registry.ts';
+import { CITY_PATTERNS } from '../shared/planet.ts';
 
 describe.each(Object.values(specs))('spécification $type', (spec) => {
   it('les valeurs par défaut sont valides', () => {
@@ -109,6 +110,17 @@ describe('nuages en couches', () => {
     expect(old.clouds.thickness).toBe(0.5);
     const fresh = sanitize(specs.planet, {}) as { clouds: { cirrus: number } };
     expect(fresh.clouds.cirrus).toBeGreaterThan(0);
+  });
+});
+
+describe('plan des rues', () => {
+  it('une planète sans plan garde le quadrillage ; un plan inconnu est refusé ; chaque plan a son rang dans le shader', () => {
+    const old = sanitize(specs.planet, { cities: { amount: 0.3 } }) as { cities: { pattern: string } };
+    expect(old.cities.pattern).toBe('grid');
+    const bad = sanitize(specs.planet, { cities: { pattern: 'triangles' } }) as { cities: { pattern: string } };
+    expect(bad.cities.pattern).toBe('grid');
+    const field = specs.planet.groups.find((g) => g.key === 'cities')!.fields.find((f) => f.key === 'pattern')!;
+    expect(field.type === 'enum' && field.options.map((o) => o.value)).toEqual([...CITY_PATTERNS]);
   });
 });
 

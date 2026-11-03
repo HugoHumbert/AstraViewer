@@ -26,7 +26,8 @@ describe('schéma pour les IA hébergées', () => {
   it('retire les bornes, les décrit, et rend chaque objet strict', () => {
     const out = hostedSchema(jsonSchema(planetSpec));
     walk(out, (o) => {
-      for (const k of ['minimum', 'maximum', 'pattern', 'maxItems']) expect(o).not.toHaveProperty(k);
+      // Mots-clés vérifiés sur les nœuds du schéma seulement (pas sur `properties`, où ce sont des noms de champs).
+      if (typeof o.type === 'string') for (const k of ['minimum', 'maximum', 'pattern', 'maxItems']) expect(o).not.toHaveProperty(k);
       if (o.type === 'object' && o.properties) {
         expect(o.additionalProperties).toBe(false);
         expect(o.required).toEqual(Object.keys(o.properties as object));
