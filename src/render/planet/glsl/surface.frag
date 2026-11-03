@@ -51,7 +51,8 @@ const float PI = 3.14159265359;
 
 // ---------------------------------------------------------------- tellurique
 
-struct Surface { vec3 albedo; float rough; float lava; };
+// urban : emprise des villes vue de jour (part du sol couverte), détaillée à l'affichage (ringShadow.ts).
+struct Surface { vec3 albedo; float rough; float lava; float urban; };
 
 // Niveau de la mer au texel courant : global, abaissé (terres) ou relevé (mers) par la répartition.
 float gSea;
@@ -301,6 +302,7 @@ float terrainSlope(vec3 dir) {
 Surface terrestrial(vec3 dir, vec2 hm) {
   float h = hm.x;
   Surface s;
+  s.urban = 0.0;
   if (h < gSea) {
     float depth = clamp((gSea - h) / 0.3, 0.0, 1.0);
     s.albedo = mix(uShallow, uDeep, pow(depth, 0.5));
@@ -335,14 +337,15 @@ Surface terrestrial(vec3 dir, vec2 hm) {
 
   // Villes vues de jour : taches grises (béton, toits) qui suivent le motif des lumières de nuit,
   // plus denses au cœur des agglomérations.
-  // Seulement pour la couleur (la passe de rugosité ou d'émission n'en a pas besoin).
-  if (uOutput == 0 && uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
+  // Pour la couleur, et pour la rugosité dont l'alpha porte l'emprise (détail des villes de près).
+  if ((uOutput == 0 || uOutput == 2) && uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
     float base = cityRegions(dir, h, ice, s.lava);
     float urban = urbanArea(dir, base);
     // Marque forte : l'emprise devient continue (toute la région) et couvre entièrement le sol ;
     // à 1, plus rien de la couleur du terrain ne transparaît.
     float area = mix(urban, max(base, urban), uCityDay);
     float cover = smoothstep(0.0, mix(1.0, 0.25, uCityDay), area) * uCityDay;
+    s.urban = cover;
     // Nuances : quartiers plus ou moins denses, cœurs plus sombres. La part ajoutée garde des
     // variations même avec une couleur noire (quartiers, avenues), comme les lumières de nuit.
     float blocks = fbm(dir * 220.0 + uSeed, 3) * 0.5 + 0.5;
@@ -527,6 +530,6 @@ void main() {
   if (uOutput == 1) { outColor = vec4(terrainNormal(dir), 1.0); return; }
   Surface s = terrestrial(dir, hm);
   if (uOutput == 0) outColor = vec4(s.albedo, 1.0);
-  else if (uOutput == 2) outColor = vec4(1.0, s.rough, 0.0, 1.0);
+  else if (uOutput == 2) outColor = vec4(1.0, s.rough, 0.0, s.urban);
   else outColor = vec4(uLavaColor * s.lava, 1.0);
 }

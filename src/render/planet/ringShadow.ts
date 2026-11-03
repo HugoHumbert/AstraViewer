@@ -31,6 +31,8 @@ export function createRingShadowUniforms() {
     uSkyFill: { value: new THREE.Color(0, 0, 0) },
     // Villes flottantes vues de jour (géantes gazeuses) : force de la marque de jour (0 = aucune) et couleur.
     uCityDetail: { value: 0 },
+    /** Détail des villes telluriques de près (CITY_FINE) : 1 si la planète en a. */
+    uCityFine: { value: 0 },
     uCityDayColor: { value: new THREE.Color(0.5, 0.5, 0.5) },
     // Villes en flocons : sites, quantité, métropoles et graine (les mêmes que pour le précalcul).
     uFlakeSites: { value: Array.from({ length: 96 }, () => new THREE.Vector3(0, 1, 0)) },
@@ -235,6 +237,37 @@ const CITY_DETAIL = /* glsl */ `
 `;
 
 /**
+ * Villes telluriques de près : le précalcul ne va pas plus fin que ses quartiers (quelques texels) et devient
+ * flou au zoom. À l'affichage, sous la taille de ces motifs : quartiers (cellules de Voronoï) ayant chacun sa
+ * trame de rues orientée au hasard, avenues entre les quartiers et toutes les quatre rues, îlots de teinte
+ * propre (toits clairs ou sombres, parcs), parcelles. De nuit, la même trame : rues et avenues éclairées,
+ * îlots plus ou moins allumés. Chaque niveau n'apparaît qu'au-delà de quatre pixels et garde en moyenne la
+ * teinte et l'éclat précalculés (de loin, rien ne change). Emprise de jour : alpha de la carte de rugosité.
+ */
+const CITY_FINE = /* glsl */ `
+#ifdef USE_ROUGHNESSMAP
+if (uCityFine > 0.0) {
+  // Lectures et dérivées hors des conditions qui varient d'un pixel à l'autre.
+  float px = max(length(dFdx(vCityDir)), length(dFdy(vCityDir)));
+  float urban = texture2D(roughnessMap, vRoughnessMapUv).a;
+  // Lumières de nuit lues en un point décalé d'un bruit d'environ un texel : de près, le bord des villes
+  // faisait des marches d'escalier (texels de la carte) ; il devient irrégulier.
+  if (px * 1.5 < uDetailTexel) {
+    vec3 jp = vCityDir / (1.5 * uDetailTexel);
+    // Un texel vaut 1 / largeur en u, 2 / largeur en v (carte deux fois plus large que haute).
+    gCityJitter = vec2(snoise(jp + 2.3), 2.0 * snoise(jp + 8.1)) * 0.6 * uDetailTexel / 6.28318530718;
+  }
+  float lit = texture2D(uCityMap, vCityUv + gCityJitter).a;
+  if ((urban > 0.0 || lit > 0.0) && px < CITY_DISTRICT / 6.0) {
+    vec2 f = cityFine(normalize(vCityDir), px);
+    diffuseColor.rgb *= mix(1.0, f.x, urban);
+    gCityNight = f.y;
+  }
+}
+#endif
+`;
+
+/**
  * Repère est / nord de la carte des normales. three.js le déduit des dérivées des coordonnées de texture et
  * ramène les deux axes à la longueur du plus long : sur une carte équirectangulaire, la pente est-ouest était
  * réduite de moitié à l'équateur et la pente nord-sud presque effacée près des pôles (relief « peigné »,
@@ -269,8 +302,85 @@ const DETAIL_HEADER = /* glsl */ `
 uniform float uDetailTexel, uDetail, uCityDetail;
 uniform vec3 uSkyFill, uCityDayColor;
 
-
 ${noiseSrc}
+// Villes telluriques de près (CITY_FINE) : multiplicateur des lumières de nuit, appliqué à l'émission.
+float gCityNight = 1.0;
+vec2 gCityJitter = vec2(0.0);
+uniform float uCityFine;
+const float CITY_DISTRICT = 0.008;  // taille d'un quartier (radians)
+// Part visible d'un motif de période w : nulle sous six pixels, entière au-delà de douze (seulement de près).
+float cityVis(float w, float px) { return smoothstep(6.0, 12.0, w / px); }
+// Rue de demi-largeur e (en mailles) au bord de chaque maille, adoucie sur aa (pixel en mailles).
+float cityLine(float u, float e, float aa) {
+  return smoothstep(0.5 - e - aa, 0.5 - e + aa, abs(fract(u) - 0.5));
+}
+// Jour (multiplicateur de la couleur) et nuit (de l'éclat), moyennes proches de 1.
+vec2 cityFine(vec3 p, float px) {
+  // Quartier le plus proche (Voronoï 3D).
+  vec3 q = p / CITY_DISTRICT, cell = floor(q);
+  float d1 = 1e9;
+  vec3 best = vec3(0.0), bestId = vec3(0.0);
+  for (int x = -1; x <= 1; x++)
+  for (int y = -1; y <= 1; y++)
+  for (int z = -1; z <= 1; z++) {
+    vec3 c = cell + vec3(x, y, z);
+    vec3 o = c + 0.15 + 0.7 * hash33(c + 41.0);
+    float d = length(q - o);
+    if (d < d1) { d1 = d; best = o; bestId = c; }
+  }
+  vec3 h = hash33(bestId + 7.0);
+  float day = 1.0, night = 1.0;
+  // Teinte et densité propres au quartier.
+  float vd = cityVis(CITY_DISTRICT, px);
+  day *= mix(1.0, 0.92 + 0.16 * h.x, vd);
+  night *= mix(1.0, 0.75 + 0.5 * h.y, vd);
+  // Trame du quartier : deux axes tangents en son centre, tournés au hasard.
+  vec3 n = normalize(best);
+  vec3 a = normalize(hash33(bestId + 19.0) - 0.5);
+  vec3 t1 = normalize(cross(n, a));
+  vec3 t2 = cross(n, t1);
+  // Rues : maille d'environ un huitième de quartier, plus serrée dans les quartiers denses.
+  float g = CITY_DISTRICT * (0.1 + 0.04 * h.z);
+  float u = dot(p, t1) / g, v = dot(p, t2) / g;
+  // Rues courbes : trame déformée, à peine dans les quartiers neufs, fortement dans les vieux quartiers
+  // (sinon, un carrelage).
+  float bend = h.x > 0.55 ? 0.9 : 0.25;
+  vec3 wp = p / (g * 5.0) + bestId;
+  u += bend * snoise(wp);
+  v += bend * snoise(wp + 13.7);
+  float aa = 0.75 * px / g;
+  // Avenues : toutes les quatre rues (pas au bord des quartiers : on y voyait un pavage).
+  float va = cityVis(4.0 * g, px);
+  float ave = max(cityLine(u * 0.25, 0.03, aa * 0.25), cityLine(v * 0.25, 0.03, aa * 0.25));
+  day *= mix(1.0, 1.0 - 0.3 * ave, va);
+  night *= mix(1.0, 0.85 + 1.0 * ave, va);
+  // Rues et îlots.
+  float vs = cityVis(g, px);
+  if (vs > 0.0) {
+    float street = max(cityLine(u, 0.08, aa), cityLine(v, 0.08, aa));
+    vec3 b = hash33(vec3(floor(u), floor(v), bestId.x + 3.0 * bestId.y + 7.0 * bestId.z));
+    // Îlot : toits plus ou moins clairs ; quelques parcs, plus sombres et verts.
+    vec3 roof = vec3(0.6 + 0.8 * b.x);
+    if (b.y > 0.9) roof = vec3(0.55, 0.75, 0.5);
+    vec3 dayBlock = mix(roof, vec3(0.5), street);
+    day *= mix(1.0, dot(dayBlock, vec3(0.2126, 0.7152, 0.0722)), vs);
+    // De nuit : rues éclairées, îlots plus ou moins allumés, parcs éteints.
+    float lights = (b.y > 0.9 ? 0.2 : 0.45 + 0.8 * b.z);
+    // Rues plus ou moins éclairées d'un tronçon à l'autre.
+    float lamp = 1.2 + 1.2 * fract(b.x * 17.0 + b.z * 5.0);
+    night *= mix(1.0, mix(lights, lamp, street), vs);
+    // Parcelles : bâtiments d'un tiers d'îlot.
+    float vl = cityVis(g / 3.0, px);
+    if (vl > 0.0) {
+      vec3 l = hash33(vec3(floor(u * 3.0), floor(v * 3.0), b.x * 91.0));
+      float lot = max(cityLine(u * 3.0, 0.06, aa * 3.0), cityLine(v * 3.0, 0.06, aa * 3.0));
+      float k = vl * (1.0 - street);
+      day *= mix(1.0, (0.8 + 0.4 * l.x) * (1.0 - 0.25 * lot), k);
+      night *= mix(1.0, l.y > 0.5 ? 1.0 + 0.8 * l.z : 0.5, k);
+    }
+  }
+  return vec2(day, night);
+}
 // Chaque motif : octaves de pente égale (hauteur ∝ longueur d'onde) ; \`lod\` : nombre d'octaves gardées.
 float detailBase(vec3 p, float wave, float lod) {
   float h = 0.0;
@@ -432,7 +542,7 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FRAME_VERTEX);
       fragment = fragment
         .replace('#include <common>', '#include <common>\nvarying vec3 vEastView;\nvarying vec3 vNorthView;\n' + DETAIL_HEADER)
-        .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT + CITY_DETAIL)
+        .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT + CITY_DETAIL + CITY_FINE)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKY_FILL)
         .replace('#include <roughnessmap_pars_fragment>', '#include <roughnessmap_pars_fragment>\n' + ISLANDS);
       fragment = fragment.replace(
@@ -442,8 +552,8 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
           // Nuit : le soleil est sous l'horizon local (transition douce au crépuscule).
           float night = 1.0 - smoothstep(-0.12, 0.08, dot(normalize(vCityNormal), uRingSunDir));
           // Coordonnée propre : vMapUv n'existe que si le matériau a déjà une texture.
-          vec4 city = texture2D(uCityMap, vCityUv);
-          totalEmissiveRadiance += city.rgb * city.a * uCityIntensity * night;
+          vec4 city = texture2D(uCityMap, vCityUv + gCityJitter);
+          totalEmissiveRadiance += city.rgb * city.a * uCityIntensity * night * gCityNight;
         }`,
       );
     }

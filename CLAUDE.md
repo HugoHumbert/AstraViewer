@@ -170,6 +170,15 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Curseur **Métropoles** (`cities.metro`, demande d'Hugo : centres trop intenses) : taille et éclat des cœurs denses
   (`gCityCore`) et des grandes taches (`metro`). **Marque de jour à 1** : emprise continue (toute la région) qui
   couvre entièrement le sol ; nuances fortes (quartiers, avenues, motif des lumières) même en noir.
+  **Villes de près** (demande d'Hugo : floues au zoom) : `CITY_FINE` / `cityFine` (`ringShadow.ts`), au rendu,
+  sous les motifs précalculés : quartiers de Voronoï (`CITY_DISTRICT` = 0,008 rad) ayant chacun sa trame de rues
+  orientée au hasard, courbée dans les vieux quartiers (`bend`), avenues toutes les quatre rues, îlots de teinte
+  propre (parcs), parcelles ; de nuit, la même trame (rues éclairées par tronçons, îlots plus ou moins allumés),
+  multiplicateur `gCityNight` de l'émission. Chaque niveau n'apparaît qu'au-delà de 6 à 12 pixels (`cityVis`) et
+  garde la moyenne : de loin, rien ne change. Emprise de jour dans l'alpha de la carte de rugosité (`s.urban`,
+  +3 ms de précalcul en 4096). Lumières lues en un point décalé d'un bruit d'un texel (`gCityJitter`) : le bord
+  des villes faisait des marches d'escalier. Essais refusés en route : bord des quartiers en avenues (pavage de
+  cellules), trame droite partout (carrelage).
   **Villes flottantes** des géantes gazeuses (`floatingCities`) : mêmes sites sans test de terrain (pas près des
   pôles), une soixantaine au plus, chacune une « lanterne » : amas compact de points lumineux nets, contour
   irrégulier (deux quartiers satellites), cœur et halo de lumière diffusée par les nuages ; profondeur propre à
