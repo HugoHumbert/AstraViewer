@@ -914,6 +914,23 @@ test('source de l’IA : Local, Claude ou ChatGPT, une seule à la fois', async 
   await expect(page.locator('#model')).toHaveValue('claude:claude-haiku-5-5');
 });
 
+test('lunes et anneaux : ajouter ou retirer une lune garde les anneaux cochés', async ({ page }) => {
+  await open(page);
+  await page.click('.tabs button[data-tab="manual"]');
+  const rings = page.locator('.controls details', { has: page.locator('summary', { hasText: /^Anneaux$/ }) });
+  await rings.locator('summary').click();
+  await rings.locator('input[type=checkbox]').first().check();
+  const moons = page.locator('details.moons');
+  await moons.locator('summary').click();
+  await moons.getByRole('button', { name: '+ Ajouter une lune' }).click();
+  const state = () => page.evaluate(() => ({ rings: window.astra.state.params.rings.enabled, moons: window.astra.state.params.moons.length }));
+  expect(await state()).toEqual({ rings: true, moons: 1 });
+  await expect(rings.locator('input[type=checkbox]').first()).toBeChecked();
+  page.once('dialog', (d) => d.accept());
+  await moons.locator('.moon-card').getByRole('button', { name: 'Supprimer' }).click();
+  expect(await state()).toEqual({ rings: true, moons: 0 });
+});
+
 test('lunes : ajout une à une, ouverture par clic, retour à la planète, enregistrement, GLB', async ({ page }) => {
   const errors = collectErrors(page);
   const saved: string[] = [];

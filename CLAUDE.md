@@ -155,7 +155,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   sinon les terres déplacées deviennent des sommets enneigés. Sans océan (seuil -10), l'altitude se compte depuis
   `LOWEST_SEA` (-0,46, le niveau d'un océan de 1 %) : sinon tout le sol passait en roche et neige (signalé par Hugo). Nuages par latitude (`clouds.equator`, `clouds.bands`),
   cyclones (`storms.*`, planètes telluriques seulement : domaine du bruit enroulé autour de centres, sens selon l'hémisphère, œil dégagé), calottes
-  asymétriques (`ice.balance`), déformation du bord (`ice.edge`, demande d'Hugo : bord trop homogène ; grands lobes, découpe moyenne, frange fine qui morcelle le bord en plaques ; tracé unique dans `glsl/caps.glsl`, inclus par `height.frag` et `surface.frag`) ; chaque calotte (de 0 à 2 avec le déséquilibre) est mesurée depuis son pôle sur toute la sphère : au-delà de 1 elle déborde sur l'autre hémisphère (autrefois plafonnée par hémisphère : coupure droite à l'équateur, signalée par Hugo) Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
+  asymétriques (`ice.balance`), déformation du bord (`ice.edge`, demande d'Hugo : bord trop homogène ; grands lobes, découpe moyenne, frange fine qui morcelle le bord en plaques ; tracé unique dans `glsl/caps.glsl`, inclus par `height.frag` et `surface.frag`) ; chaque calotte (de 0 à 2 avec le déséquilibre) est mesurée depuis son pôle sur toute la sphère : au-delà de 1 elle déborde sur l'autre hémisphère (autrefois plafonnée par hémisphère : coupure droite à l'équateur, signalée par Hugo) ; entre 0,8 et 1, chaque calotte déborde de 0,4 de plus (`frozen`) : à 1, monde entièrement gelé (avant, une bande de terre restait à l'équateur, signalée par Hugo). Géantes gazeuses : **ni couche de nuages ni cyclones** (les bandes sont les nuages) ;
   rubrique `gasStorms` (nombre, grande tempête et **sa position** `greatLatitude` / `greatLongitude`, taille, allongement,
   tourbillon, latitude des autres, couleur, intensité ; vérifié sur la carte à plat : haut = nord). Pour juger une répartition : regarder la carte à plat (`baker.toCanvas`), pas la sphère.
   Villes : couche `cities` (RGB couleur, A intensité) calculée sur les terres basses habitables ; allumées **seulement
@@ -229,7 +229,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   curseurs, éphémère) converti par `migrateMoonGroup`. Rendu : une `PlanetObject` par lune, enfant du groupe
   d'inclinaison, précalculée selon sa taille et **pas recalculée si sa fiche ne change pas** (`key`) ;
   `pickMoon` (rayon/sphère, une lune cachée par la planète n'est pas prise). Interface : section « Lunes » des
-  réglages (`src/ui/moonsPanel.ts`, section `extra` de `ControlsPanel`, curseurs `rangeRow`) ; « Modifier » ou clic
+  réglages (`src/ui/moonsPanel.ts`, section `extra` de `ControlsPanel`, curseurs `rangeRow`) ; une section `extra` reçoit la fiche **même** du panneau, pas une copie (une copie restait figée : anneaux cochés puis « Ajouter une lune » les décochait, signalé par Hugo) ; « Modifier » ou clic
   sur la lune dans la vue → `Children.open('moon', i)` : boîte `choose` (enregistrer la planète / continuer / annuler), puis l'onglet
   Planètes affiche la lune (bandeau `#moon-banner`, « ← Retour ») ; la planète attend dans `Children.current` et reprend la
   lune au retour (`Children.close`). Enregistrer pendant l'édition d'une lune = retour puis enregistrement de la planète.

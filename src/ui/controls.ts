@@ -74,9 +74,11 @@ export class ControlsPanel {
       const label = alt ? specLabel(`${this.spec.type}.${g.key}.${alt.key}`, alt.label) : specLabel(`${this.spec.type}.${g.key}`, g.label);
       this.el.append(this.section(g.key, label, g.fields, g.key));
     }
-    const extra = this.extra?.(structuredClone(this.params), (params, kind, rerender) => {
-      this.params = structuredClone(params);
-      this.onChange(structuredClone(params), kind);
+    // La section reçoit la fiche du panneau elle-même (pas une copie) : une copie faite à l'affichage restait
+    // figée quand un autre réglage changeait ensuite (anneaux cochés, puis « Ajouter une lune » les décochait).
+    const extra = this.extra?.(this.params, (params, kind, rerender) => {
+      if (params !== this.params) this.params = structuredClone(params);
+      this.onChange(structuredClone(this.params), kind);
       if (rerender) this.render();
     });
     if (extra) this.el.append(extra);

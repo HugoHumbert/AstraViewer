@@ -11,6 +11,11 @@ uniform float uCapsEdge;    // irrégularité du bord : 0 = bord régulier, 1 = 
 float capDepth(vec3 dir) {
   float capN = max(uCaps * (1.0 + uCapsBalance), 0.0);
   float capS = max(uCaps * (1.0 - uCapsBalance), 0.0);
+  // Vers 1 (monde entièrement gelé), les calottes débordent au-delà de l'équateur : sinon, mesurées pile jusqu'à
+  // lui, le bruit du bord y laissait une bande de terre.
+  float frozen = 0.4 * smoothstep(0.8, 1.0, uCaps);
+  if (capN > 0.0) capN += frozen;
+  if (capS > 0.0) capS += frozen;
   float e = uCapsEdge;
   float n = fbm(dir * 3.0 + uSeed, 4) * (0.03 + 0.09 * e)
           + fbm(dir * 9.0 + uSeed * 1.3 + 4.0, 4) * (0.025 + 0.035 * e);
