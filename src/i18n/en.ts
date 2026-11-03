@@ -289,6 +289,7 @@ export const en: Record<MessageKey, string> = {
   'companion.banner': 'Companion “{name}” of “{star}”',
   'companion.clickToEdit': 'Click to edit this companion',
   'controls.fantasyNote': 'Fantasy: real rings stay in a single plane.',
+  'controls.volumetricNote': 'Experimental: not yet as good as the regular clouds, and much more expensive to display (powerful computers).',
   'controls.scaleNote': 'Real size: does not change the preview, keeps objects in proportion in future composed views.',
 
   'library.search': 'Search…',

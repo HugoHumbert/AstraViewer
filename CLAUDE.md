@@ -229,7 +229,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   pente mesurée sur 0,25° quelle que soit la résolution ; `SNOW_SLOPE_*`) : roche à nu sur les versants, neige sur
   les crêtes et replats. Avant, les plateaux des chaînes faisaient de grandes taches blanches au bord franc.
   Cratères : signal dans le canal A de la cible de
-  hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
+  hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Le bourrelet (`craterField`) s'éteint entre 1,45
+  et 1,8 rayon : coupé net à 1,4, il laissait un fin cercle sombre autour des cratères (signalé par Hugo sur Ikaari). Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
   analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan). **Orientation** : inclinaison `tilt` (autour de z) puis
   direction de l'inclinaison `azimuth` (demande d'Hugo, 0-360°, autour de la verticale : 90° = pôle nord vers la
@@ -274,7 +275,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   volumétrique (étape 3) viendra en option à activer, jamais par défaut. Trois sphères (`cloudLayerMaterial`,
   `CLOUD_LAYER` 0 nuages à 1,006, 1 sommets des nuages épais un peu plus haut selon `clouds.thickness`, seuls
   les cœurs denses, 2 voiles d'altitude `cirrus` à 1,013, carte `cirrus` précalculée à demi-largeur, sortie 6
-  de `surface.frag`) ; les deux dernières sont enfants de la première (même rotation). Éclairage (`CLOUD_SHADE`) :
+  de `surface.frag`) ; les deux dernières sont enfants de la première (même rotation). Opacité par défaut 0,7 (avis d'Hugo : plus beau que 0,9). Éclairage (`CLOUD_SHADE`) :
   relief tiré de la pente de la densité (sur six texels : plus fin, motif craquelé) et d'un bruit « gonflé »
   calculé au rendu (valeur absolue adoucie : un pli vif faisait des fissures ; octaves d'au moins 16 pixels :
   plus fin, une croûte de neige), pente obtenue par les dérivées d'écran dans le plan tangent ; ombre propre
@@ -285,6 +286,24 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   (`sunsetTint`, `uSunset` selon la densité de l'atmosphère), sol et nuages. `gLight` (en-tête commun) porte
   ces facteurs jusqu'à la lumière directionnelle. Planète enregistrée sans `clouds.cirrus` → 0 (`migrate`).
   Coût en rendu logiciel, planète plein écran : 98 → 115 ms. GLB : coque `voiles_altitude` en plus.
+  **Nuages volumétriques** (`clouds.volumetric`, **expérimental** : Hugo les juge encore moins beaux que les
+  couches, gardés en option marquée « (expérimental) » avec une note ; case décochée par défaut, jamais tirée par le dé ni proposée
+  par l'IA sans demande ; première passe) : `CloudVolume` (`src/render/planet/cloudVolume.ts`), sphère englobante
+  1,03 enfant de la couche des nuages, lancer de rayons dans la coque 1,003 → 1,008 + 0,012 × épaisseur (20 à 48
+  pas, décalage par pixel). Densité : couverture de la carte des nuages (les faibles valeurs ne font pas de voile),
+  sommet de colonne selon la couverture et des « tours » (bruit à deux échelles), bourgeons (bruit 3D à trois
+  échelles) qui érodent le haut et les bords, jamais le cœur ; octaves effacées sous six pixels (`octave`, de loin
+  une croûte). Lumière : 4 pas vers le soleil, diffusion multiple en trois octaves, contre-jour, ciel, ombre de
+  la planète et des anneaux, couchant, villes et clair de ciel la nuit ; couleur prémultipliée. Remplace les
+  couches basses (matériau de la couche masqué, elle porte toujours les voiles). Caméra dans la coque : face
+  arrière sans test de profondeur. Précompilé en arrière-plan (`PlanetEditor.warmUp`, `warmUpVolume` ; `main.ts`
+  appelle aussi le `warmUp` de l'onglet affiché). Coût en rendu logiciel, planète plein écran : 126 → 144-192 ms.
+  Deuxième réglage après l'avis d'Hugo (« semblent solides », référence Star Citizen ; bord de la planète très
+  lumineux) : densité 1100 → 600 (la lumière pénètre), sommet bosselé partout par les bourgeons (choux-fleurs,
+  sans percer les nappes), jusqu'à cinq octaves fines de près, deux dans les pas vers le soleil (ombres des
+  bourgeons), contre-jour plus modéré, brume (`uAerial` = 4 × densité de l'atmosphère, comptée depuis l'entrée
+  dans l'air `uAtmTop` : comptée depuis la caméra, les nuages disparaissaient vus de l'espace). Le bord éblouissant
+  venait des rayons rasants qui traversent toute la coque (longues cordes). Pistes : rendu à demi-résolution.
   **Lumière du ciel** sur le sol (`uSkyFill`, couleur de l'atmosphère × 0,14 × densité, côté jour seulement) : sous
   un soleil bas, les pentes à l'ombre étaient noires (lumière ambiante 0,015) ; elles sont bleutées comme sur Terre.
   **Soleil couché** (`sunAbove`, signalé par Hugo : reliefs éclairés sur la face de nuit) : la lumière directe

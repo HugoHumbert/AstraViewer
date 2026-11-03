@@ -104,6 +104,11 @@ export class PlanetEditor implements Editor {
     if (this.params.moons.length > before) this.frameMoons();
   }
 
+  /** En arrière-plan après la première image : le shader des nuages volumétriques (option). */
+  warmUp() {
+    return this.planet.warmUpVolume((o) => this.ctx.viewer.compile(o));
+  }
+
   qualityChanged() {
     // Nouvelles bornes : le palier sera revu à la prochaine image.
     const [min, max] = this.lodRange();

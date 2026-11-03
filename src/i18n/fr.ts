@@ -288,6 +288,7 @@ export const fr = {
   'companion.banner': 'Compagnon « {name} » de « {star} »',
   'companion.clickToEdit': 'Cliquer pour modifier ce compagnon',
   'controls.fantasyNote': 'Fantaisie : de vrais anneaux restent dans un seul plan.',
+  'controls.volumetricNote': 'Expérimental : encore moins beaux que les nuages normaux, et bien plus coûteux à afficher (machines puissantes).',
   'controls.scaleNote': 'Taille réelle : ne change pas l’aperçu, sert à respecter les proportions entre objets dans les futures vues.',
 
   'library.search': 'Rechercher…',

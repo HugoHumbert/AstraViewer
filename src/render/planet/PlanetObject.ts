@@ -6,6 +6,7 @@ import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
 import { addRingShadow, cloudLayerMaterial, createRingShadowUniforms, RING_GLSL } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
 import { depthProxy } from '../depthProxy.ts';
+import { CloudVolume } from './cloudVolume.ts';
 
 const [atmVertex, atmFragment] = atmosphereSrc.split('//#fragment');
 
@@ -13,6 +14,8 @@ const CLOUD_RADIUS = 1.006;
 /** Voiles d'altitude : au-dessus des nuages. */
 const CIRRUS_RADIUS = 1.013;
 const SUN_INTENSITY = 14;
+/** Intensité de la lumière directionnelle de la visionneuse (Viewer.sun). */
+const SUN_LIGHT = 3.2;
 const WHITE = new THREE.Color(1, 1, 1);
 
 /** Planète affichée dans la visionneuse. Rayon 1 en unités de scène. */
@@ -26,6 +29,8 @@ export class PlanetObject extends THREE.Group {
   private cloudTops: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   /** Voiles d'altitude (cirrus), plus haut encore. Les deux tournent avec les nuages (enfants). */
   private cirrus: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+  /** Nuages volumétriques (option) : remplacent les deux couches basses. */
+  private volume: CloudVolume;
   private atmosphere: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   /** Profondeur de l'atmosphère pour la profondeur de champ (sinon son halo serait flou comme le fond). */
   private atmosphereDepth = depthProxy(new THREE.SphereGeometry(1, 48, 24));
@@ -39,6 +44,7 @@ export class PlanetObject extends THREE.Group {
   /** Paramètres des textures précalculées (voir `update`). */
   private bakeKey = '';
   private readonly inverseWorld = new THREE.Matrix4();
+  private readonly sunRadiance = new THREE.Color(SUN_LIGHT, SUN_LIGHT, SUN_LIGHT);
 
   constructor(private renderer: THREE.WebGLRenderer) {
     super();
@@ -66,6 +72,8 @@ export class PlanetObject extends THREE.Group {
     this.cirrus.renderOrder = 1.2;
     this.cirrus.scale.setScalar(CIRRUS_RADIUS / CLOUD_RADIUS);
     this.clouds.add(this.cirrus);
+    this.volume = new CloudVolume(this.ringUniforms);
+    this.clouds.add(this.volume);
 
     this.atmosphere = new THREE.Mesh(
       new THREE.SphereGeometry(1, 96, 48),
@@ -155,7 +163,12 @@ export class PlanetObject extends THREE.Group {
     // La couche des nuages porte les deux autres (elles tournent avec elle) : elle reste affichée, vide, pour les
     // voiles seuls (sa carte est alors transparente).
     this.clouds.visible = low || high;
-    this.cloudTops.visible = low && p.clouds.thickness > 0.05;
+    // Nuages volumétriques : la couche des nuages ne fait plus que porter les autres (matériau masqué).
+    const volumetric = low && p.clouds.volumetric;
+    this.clouds.material.visible = !volumetric;
+    this.volume.visible = volumetric;
+    this.volume.set(p.clouds.thickness, p.clouds.size, p.clouds.color, this.sunRadiance, p.atmosphere.enabled ? p.atmosphere.density : 0, 1 + p.atmosphere.thickness);
+    this.cloudTops.visible = low && !volumetric && p.clouds.thickness > 0.05;
     this.cloudTops.scale.setScalar((CLOUD_RADIUS + 0.004 * p.clouds.thickness) / CLOUD_RADIUS);
     this.cirrus.visible = high;
     const ru = this.ringUniforms;
@@ -353,6 +366,9 @@ export class PlanetObject extends THREE.Group {
     this.getWorldPosition(u.uCenter.value);
     u.uSunDir.value.copy(sunDir).normalize();
     u.uSunColor.value.copy(sunColor);
+    // Lumière reçue par les nuages volumétriques (même intensité que la lumière directionnelle).
+    this.sunRadiance.copy(sunColor).multiplyScalar(SUN_LIGHT);
+    this.volume.material.uniforms.uSunRad.value.copy(this.sunRadiance);
     u.uRadius.value = this.getWorldScale(new THREE.Vector3()).x;
     u.uAtmRadius.value = u.uRadius.value * (1 + this.params.atmosphere.thickness);
 
@@ -372,6 +388,18 @@ export class PlanetObject extends THREE.Group {
     });
   }
 
+  /**
+   * Compile d'avance le shader des nuages volumétriques (masqué par défaut : sinon compilé quand on coche la
+   * case, page figée un instant). Visibilité changée le temps de l'appel seulement.
+   */
+  warmUpVolume(compile: (o: THREE.Object3D) => Promise<void>): Promise<void> {
+    const shown = this.volume.visible;
+    this.volume.visible = true;
+    const done = compile(this.volume);
+    this.volume.visible = shown;
+    return done;
+  }
+
   /** Meshes exportables (sans l'atmosphère, qui est un effet de rendu). */
   get exportParts() {
     return { surface: this.surface, clouds: this.clouds, cirrus: this.cirrus, rings: this.rings, tilt: this.tilt.rotation };
@@ -385,6 +413,7 @@ export class PlanetObject extends THREE.Group {
     this.surface.material.dispose();
     this.clouds.geometry.dispose();
     for (const m of [this.clouds, this.cloudTops, this.cirrus]) m.material.dispose();
+    this.volume.dispose();
     this.atmosphere.geometry.dispose();
     this.atmosphere.material.dispose();
     this.atmosphereDepth.geometry.dispose();

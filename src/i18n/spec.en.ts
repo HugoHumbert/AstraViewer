@@ -78,6 +78,7 @@ export const specEn: Record<string, string> = {
   'planet.clouds.thickness': 'Thickness',
   'planet.clouds.cirrus': 'High veils',
   'planet.clouds.shadows': 'Ground shadows',
+  'planet.clouds.volumetric': 'Volumetric clouds (experimental)',
   'planet.clouds.bands': 'Latitude bands',
   'planet.storms': 'Cyclones',
   'planet.storms.count': 'Cyclone count',

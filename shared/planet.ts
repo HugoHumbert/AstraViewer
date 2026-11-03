@@ -42,6 +42,8 @@ export const planetSpec: ObjectSpec = {
   },
   constrain: (p, rand) => {
     const g = (k: string) => p[k] as Record<string, Value>;
+    // Nuages volumétriques : coûteux, jamais tirés au hasard (seulement à la demande).
+    g('clouds').volumetric = false;
     // Anneaux : un vrai anneau (extérieur bien au-delà de l'intérieur), dans un seul plan le plus souvent.
     const r = g('rings');
     if ((r.outer as number) < (r.inner as number) + 0.4) r.outer = Math.min(6, (r.inner as number) + 0.4 + rand() * 1.2);
@@ -155,12 +157,13 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'coverage', label: 'Couverture', min: 0, max: 1, step: 0.01, default: 0.45, doc: 'Cloud coverage; 0 = no clouds' },
         { type: 'number', key: 'size', label: 'Taille', min: 0.3, max: 5, step: 0.01, default: 1, doc: 'Size of cloud systems: small = scattered fine clouds, large = big cloud masses' },
         { type: 'number', key: 'swirl', label: 'Tourbillons', min: 0, max: 2, step: 0.01, default: 0.8, doc: 'Swirly, cyclone-like distortion of clouds' },
-        { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.9, doc: 'Cloud opacity' },
+        { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.7, doc: 'Cloud opacity (0.7 typical)' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ffffff', doc: 'Cloud color' },
         { type: 'number', key: 'equator', label: 'Nuages à l’équateur / aux pôles', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where clouds gather: 1 = mostly over the equator, -1 = mostly over the poles, 0 = everywhere' },
         { type: 'number', key: 'bands', label: 'Bandes de latitude', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Organizes clouds in latitude bands like Earth (equatorial belt, mid-latitude storm tracks, clear subtropics)' },
         { type: 'number', key: 'thickness', label: 'Épaisseur', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Apparent thickness of the clouds: relief, self-shadowing, raised tops of dense clouds; 0 = flat thin layer, 0.5 = Earth-like, 1 = towering storm clouds' },
         { type: 'number', key: 'cirrus', label: 'Voiles d’altitude', min: 0, max: 1, step: 0.01, default: 0.25, doc: 'Thin high-altitude veils (cirrus) stretched by the winds, above the main clouds; 0 = none, 0.25 = Earth-like, 0.8+ = hazy, veiled world' },
+        { type: 'bool', key: 'volumetric', label: 'Nuages volumétriques (expérimental)', default: false, doc: 'Experimental volumetric clouds (ray marched), much more expensive to display and not yet as good as the default clouds. Keep false unless the user explicitly asks for volumetric clouds', note: 'controls.volumetricNote' },
         { type: 'number', key: 'shadows', label: 'Ombres au sol', min: 0, max: 1, step: 0.01, default: 0.7, doc: 'Strength of the shadows clouds cast on the ground' },
       ],
     },
@@ -221,7 +224,7 @@ export interface PlanetParams {
   cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
   gasStorms: { count: number; great: number; greatLatitude: number; greatLongitude: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
-  clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number; thickness: number; cirrus: number; shadows: number };
+  clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number; thickness: number; cirrus: number; shadows: number; volumetric: boolean };
   storms: { count: number; size: number; latitude: number };
   atmosphere: { enabled: boolean; color: string; density: number; thickness: number };
   rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number; count: number; separation: number; tiltSpread: number };

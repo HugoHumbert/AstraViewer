@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { randomize } from '../shared/randomize.ts';
 import { defaults, jsonSchema, sanitize } from '../shared/spec.ts';
 import { specs } from '../shared/registry.ts';
 
@@ -108,5 +109,12 @@ describe('nuages en couches', () => {
     expect(old.clouds.thickness).toBe(0.5);
     const fresh = sanitize(specs.planet, {}) as { clouds: { cirrus: number } };
     expect(fresh.clouds.cirrus).toBeGreaterThan(0);
+  });
+});
+
+describe('nuages volumétriques', () => {
+  it('désactivés par défaut et jamais tirés par le dé (coûteux)', () => {
+    expect((sanitize(specs.planet, {}) as { clouds: { volumetric: boolean } }).clouds.volumetric).toBe(false);
+    for (let i = 0; i < 200; i++) expect((randomize(specs.planet) as { clouds: { volumetric: boolean } }).clouds.volumetric).toBe(false);
   });
 });

@@ -95,9 +95,11 @@ float craterField(vec3 p) {
     vec3 center = c + 0.2 + 0.6 * hash33(c + 17.0);
     float r = 0.15 + 0.35 * rnd.x;
     float d = length(p - center) / r;
-    if (d < 1.4) {
+    // Le bourrelet s'éteint avant la limite : coupé net à 1,4 rayon (il valait encore 8 % de sa hauteur), il
+    // laissait une marche circulaire que l'éclairage dessinait en fin cercle sombre autour des cratères.
+    if (d < 1.8) {
       float bowl = d < 1.0 ? (d * d - 1.0) : 0.0;
-      float rim = exp(-pow((d - 1.0) * 4.0, 2.0)) * 0.35;
+      float rim = exp(-pow((d - 1.0) * 4.0, 2.0)) * 0.35 * (1.0 - smoothstep(1.45, 1.8, d));
       h += (bowl + rim) * r;
     }
   }

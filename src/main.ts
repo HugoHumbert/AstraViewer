@@ -480,7 +480,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   loading.classList.add('done');
   setTimeout(() => (loading.hidden = true), 400);
   // Puis, en arrière-plan, les shaders des autres onglets (le trou noir figeait la page 1,5 s).
-  if (!demo.locked) for (const e of Object.values(editors)) if (e !== editor) e.warmUp?.().catch(() => undefined);
+  // L'onglet affiché aussi : ses options masquées (nuages volumétriques) ne sont pas encore compilées.
+  if (!demo.locked) for (const e of Object.values(editors)) e.warmUp?.().catch(() => undefined);
 }));
 
 // Accès pour le débogage et les tests depuis la console.
