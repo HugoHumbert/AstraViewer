@@ -27,9 +27,13 @@ export const galaxySpec: ObjectSpec = {
     },
     { type: 'number', key: 'diameterKly', label: 'Diamètre (milliers d’années-lumière)', min: 1, max: 500, step: 1, default: 100, doc: 'Physical diameter in thousands of light-years (Milky Way 100, Andromeda 220, Magellanic Cloud 14); used for scale in scenes', note: 'controls.scaleNote' },
   ],
+  categories: [
+    { key: 'form', label: 'Forme' },
+    { key: 'matter', label: 'Étoiles et poussière' },
+  ],
   groups: [
     {
-      key: 'arms', label: 'Bras spiraux', visibleIf: hasArms,
+      key: 'arms', label: 'Bras spiraux', visibleIf: hasArms, category: 'form',
       fields: [
         { type: 'int', key: 'count', label: 'Nombre de bras', min: 1, max: 6, default: 2, doc: 'Number of spiral arms (2 typical, 4 for a flocculent multi-arm look)' },
         { type: 'number', key: 'twist', label: 'Enroulement', min: 0, max: 1, step: 0.01, default: 0.55, doc: 'How tightly the arms wind around the center: 0 = open, almost straight; 1 = tightly wound' },
@@ -39,28 +43,28 @@ export const galaxySpec: ObjectSpec = {
       ],
     },
     {
-      key: 'bar', label: 'Barre', visibleIf: isBarred,
+      key: 'bar', label: 'Barre', visibleIf: isBarred, category: 'form',
       fields: [
         { type: 'number', key: 'length', label: 'Longueur', min: 0.1, max: 0.7, step: 0.01, default: 0.35, doc: 'Half-length of the central bar, as a fraction of the galaxy radius' },
         { type: 'number', key: 'width', label: 'Épaisseur', min: 0.03, max: 0.3, step: 0.01, default: 0.1, doc: 'Width of the bar' },
       ],
     },
     {
-      key: 'disk', label: 'Disque', visibleIf: hasDisk,
+      key: 'disk', label: 'Disque', visibleIf: hasDisk, category: 'form',
       fields: [
         { type: 'number', key: 'thickness', label: 'Épaisseur', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Thickness of the disk seen edge-on (0 = razor thin)' },
         { type: 'number', key: 'extent', label: 'Étendue', min: 0.2, max: 1, step: 0.01, default: 0.5, doc: 'How far the light spreads toward the edge: 0.2 = concentrated near the center, 1 = bright to the rim' },
       ],
     },
     {
-      key: 'elliptical', label: 'Ellipsoïde', visibleIf: isElliptical,
+      key: 'elliptical', label: 'Ellipsoïde', visibleIf: isElliptical, category: 'form',
       fields: [
         { type: 'number', key: 'flattening', label: 'Aplatissement', min: 0, max: 0.8, step: 0.01, default: 0.35, doc: 'Flattening of the ellipsoid: 0 = round (E0), 0.7 = very elongated (E7)' },
         { type: 'number', key: 'concentration', label: 'Concentration', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'How much the light is concentrated in the center' },
       ],
     },
     {
-      key: 'core', label: 'Bulbe central',
+      key: 'core', label: 'Bulbe central', category: 'form',
       fields: [
         { type: 'number', key: 'size', label: 'Taille', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Size of the bright central bulge' },
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1.2, doc: 'Brightness of the bulge' },
@@ -68,7 +72,7 @@ export const galaxySpec: ObjectSpec = {
       ],
     },
     {
-      key: 'stars', label: 'Étoiles',
+      key: 'stars', label: 'Étoiles', category: 'matter',
       fields: [
         { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Number of individual stars sparkling over the glow; 0 = glow only' },
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Overall brightness of the galaxy' },
@@ -77,21 +81,21 @@ export const galaxySpec: ObjectSpec = {
       ],
     },
     {
-      key: 'nebulae', label: 'Nébuleuses', visibleIf: hasDisk,
+      key: 'nebulae', label: 'Nébuleuses', visibleIf: hasDisk, category: 'matter',
       fields: [
         { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Pink star-forming regions dotting the arms' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ff5f9e', doc: 'Color of the star-forming regions (hydrogen: pink-red)' },
       ],
     },
     {
-      key: 'dust', label: 'Poussière', visibleIf: hasDisk,
+      key: 'dust', label: 'Poussière', visibleIf: hasDisk, category: 'matter',
       fields: [
         { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Dark dust lanes along the arms; very visible when the galaxy is seen edge-on' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#6b4630', doc: 'Tint of the light seen through the dust (brown)' },
       ],
     },
     {
-      key: 'orientation', label: 'Orientation',
+      key: 'orientation', label: 'Orientation', category: 'form',
       fields: [
         { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: 0, max: 90, step: 1, default: 55, doc: 'Initial viewing angle: 90 = seen face-on (from above), 0 = edge-on' },
         { type: 'number', key: 'speed', label: 'Rotation', min: 0, max: 2, step: 0.01, default: 0.3, doc: 'Rotation speed of the galaxy in the viewer' },

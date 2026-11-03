@@ -85,7 +85,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
     à l'IA et la validation (`sanitize` borne, complète, rejette). Le champ `doc` (en anglais) est lu par l'IA : y mettre
     des valeurs typiques.
   - `planet.ts`, `star.ts`, `blackhole.ts`, `asteroids.ts`, `skybox.ts`, `view.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
-    Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle. `ObjectSpec.extra` porte une donnée
+    Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle.
+    **Grandes catégories** du panneau de réglages (demande d'Hugo) : `ObjectSpec.categories` (clé, libellé, `extra`
+    = la section hors curseurs y va : lunes, compagnons) et `Group.category` ; affichage seulement (`details.controls-category`
+    repliables, dépliées par défaut, rubriques en retrait de 12 px dessous), libellés traduits par `type.category.clé`. Planètes :
+    Surface, Atmosphère et météo, Civilisation, Anneaux, lunes et rotation ; étoiles, galaxies, astéroïdes aussi ;
+    trous noirs et skyboxes sans (trop peu de rubriques). Un test vérifie que chaque groupe a une catégorie connue. `ObjectSpec.extra` porte une donnée
     structurée hors curseurs (la composition `scene` d'une vue), validée par `sanitize`. `registry.ts` : registre et types d'API.
 - `server/` : Express. `app.ts` (`createApp(store, { userOf, demo, queue })`, testable), `store.ts` (`LibraryStore` cloisonné par
   utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
@@ -226,7 +231,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Cratères : signal dans le canal A de la cible de
   hauteur (`gCrater`), fond assombri et rebord éclairci ; `terrain.craterSize`. Anneaux : 1 à 4 ceintures
   (`ringBelts`), un maillage par ceinture, atlas de texture à rangées de 32 px (mipmaps sans mélange), ombre
-  analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan).
+  analytique bouclant sur les ceintures ; `tiltSpread` = fantaisie (vrais anneaux dans un seul plan). **Orientation** : inclinaison `tilt` (autour de z) puis
+  direction de l'inclinaison `azimuth` (demande d'Hugo, 0-360°, autour de la verticale : 90° = pôle nord vers la
+  caméra ; défaut 0 = l'ancien axe), groupe `tilt` en Euler XYZ (`(0, azimuth, tilt)`), recopié dans le GLB.
   **Lunes** (`shared/moons.ts`, logique pure testée) : `params.moons` est une **liste** (donnée `extra` de la
   spécification, hors curseurs et hors schéma de l'IA) de `{ name, distance, orbit, spin, params }` ; `params` est
   une fiche de planète validée par la même spécification (une lune n'a pas de lunes). **Taille à l'écran = vrais
@@ -263,6 +270,21 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   l'orientation des dérivées des UV et ramène les deux axes à la longueur du plus long ; sur l'équirectangulaire,
   pente est-ouest divisée par deux à l'équateur, pente nord-sud effacée près des pôles (relief peigné). Remplacé
   par de vrais axes est / nord unitaires calculés par sommet d'après la longitude (`FRAME_VERTEX`, `ringShadow.ts`).
+  **Nuages en couches** (demande d'Hugo : volume, réalisme ; référence : Star Citizen) : étape 1 + 2 faite, le
+  volumétrique (étape 3) viendra en option à activer, jamais par défaut. Trois sphères (`cloudLayerMaterial`,
+  `CLOUD_LAYER` 0 nuages à 1,006, 1 sommets des nuages épais un peu plus haut selon `clouds.thickness`, seuls
+  les cœurs denses, 2 voiles d'altitude `cirrus` à 1,013, carte `cirrus` précalculée à demi-largeur, sortie 6
+  de `surface.frag`) ; les deux dernières sont enfants de la première (même rotation). Éclairage (`CLOUD_SHADE`) :
+  relief tiré de la pente de la densité (sur six texels : plus fin, motif craquelé) et d'un bruit « gonflé »
+  calculé au rendu (valeur absolue adoucie : un pli vif faisait des fissures ; octaves d'au moins 16 pixels :
+  plus fin, une croûte de neige), pente obtenue par les dérivées d'écran dans le plan tangent ; ombre propre
+  (densité rencontrée vers le soleil, longue au soleil rasant) ; ombre des voiles sur les couches basses ;
+  contre-jour (Henyey-Greenstein dans les parties fines) ; bord effiloché de près, seulement dans les parties
+  fines (au cœur, la mer transparaissait en grain). Ombres des nuages et des voiles sur le sol
+  (`GROUND_CLOUD_SHADOW`, `clouds.shadows`). Couchant : lumière directe rougie près de la ligne jour / nuit
+  (`sunsetTint`, `uSunset` selon la densité de l'atmosphère), sol et nuages. `gLight` (en-tête commun) porte
+  ces facteurs jusqu'à la lumière directionnelle. Planète enregistrée sans `clouds.cirrus` → 0 (`migrate`).
+  Coût en rendu logiciel, planète plein écran : 98 → 115 ms. GLB : coque `voiles_altitude` en plus.
   **Lumière du ciel** sur le sol (`uSkyFill`, couleur de l'atmosphère × 0,14 × densité, côté jour seulement) : sous
   un soleil bas, les pentes à l'ombre étaient noires (lumière ambiante 0,015) ; elles sont bleutées comme sur Terre.
   **Soleil couché** (`sunAbove`, signalé par Hugo : reliefs éclairés sur la face de nuit) : la lumière directe
@@ -483,6 +505,9 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - Un seul bouton « Valider » (« Apply » ; autrefois « Modifier », jugé peu adapté par Hugo) : on part toujours d'un objet existant (celui par défaut au besoin). Entrée valide le
   prompt, Maj+Entrée va à la ligne (sauf liste d'autocomplétion ouverte ou saisie composée).
 - Les curseurs de taille sont de vraies tailles (fréquence = constante / taille), pas des fréquences.
+- **Plan proche selon la distance** (`Viewer.fitNear`, orbite sans déplacement latéral) : 2 % de la distance de la
+  caméra, entre 0,01 et 1. Fixé à 0,01, la précision de la profondeur tombait à 1 cm à 40 m (focale de 306 mm,
+  caméra reculée), plus que les 6 mm entre sol et nuages : clignotements quand la planète tourne (signalé par Hugo).
 - `antialias` du renderer est ignoré avec l'EffectComposer : le MSAA est sur la cible du composer (`samples: 4`).
 - Export d'image : textures recalculées en 8K puis rendu suréchantillonné 2×. Les étoiles sont dimensionnées pour
   l'image finale (`updatePixelAngle(hauteur finale)`).

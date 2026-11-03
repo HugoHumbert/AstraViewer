@@ -167,12 +167,20 @@ test('la langue suit le système et peut être changée', async ({ browser }) =>
   await expect(page.locator('#save')).toHaveText('Save');
   await expect(page.locator('#name')).toHaveValue('New planet');
   await page.click('.tabs button[data-tab="manual"]');
-  await expect(page.locator('.controls summary').nth(1)).toHaveText('Terrain');
+  const sections = page.locator('.controls details:not(.controls-category) > summary');
+  await expect(page.locator('.controls-category > summary').first()).toHaveText('Surface');
+  await expect(sections.nth(1)).toHaveText('Terrain');
   await page.click('#settings-btn'); // langue et qualité sont dans le menu Paramètres
   await page.selectOption('#language', 'fr');
   await expect(page.locator('#save')).toHaveText('Enregistrer');
   await expect(page.locator('#name')).toHaveValue('Nouvelle planète');
-  await expect(page.locator('.controls summary').nth(1)).toHaveText('Relief');
+  await expect(sections.nth(1)).toHaveText('Relief');
+  // Les grandes catégories se replient.
+  const surface = page.locator('.controls-category > summary', { hasText: 'Surface' });
+  await surface.click();
+  await expect(page.locator('.controls summary', { hasText: /^Relief$/ })).toBeHidden();
+  await surface.click();
+  await expect(page.locator('.controls summary', { hasText: /^Relief$/ })).toBeVisible();
   await page.reload();
   await page.waitForFunction(() => window.astra?.state);
   await expect(page.locator('#save')).toHaveText('Enregistrer');
@@ -932,6 +940,17 @@ test('photo : profondeur de champ, point de netteté choisi d’un clic, réglag
   await expect(page.locator('[data-row="aperture"] .photo-value')).toHaveText(/^f\/1[,.]4$/);
   await expect(page.locator('.focus-mark')).toBeVisible();
 
+  // Caméra reculée (longue focale) : plan proche éloigné, sinon nuages et sol se disputent la profondeur.
+  const near = (d: number) => page.evaluate(async (d) => {
+    const v = window.astra.viewer;
+    v.camera.position.setLength(d);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return v.camera.near;
+  }, d);
+  const start = await page.evaluate(() => window.astra.viewer.camera.position.length());
+  expect(await near(40)).toBeGreaterThan(0.5);
+  expect(await near(start)).toBeCloseTo(start * 0.02, 3);
+
   // « Choisir » puis clic sur la lune : le point de netteté y va, la lune ne s'ouvre pas.
   const moon = await page.evaluate(() => {
     const v = window.astra.viewer;
@@ -1011,7 +1030,7 @@ test('photo : profondeur de champ, point de netteté choisi d’un clic, réglag
 test('lunes et anneaux : ajouter ou retirer une lune garde les anneaux cochés', async ({ page }) => {
   await open(page);
   await page.click('.tabs button[data-tab="manual"]');
-  const rings = page.locator('.controls details', { has: page.locator('summary', { hasText: /^Anneaux$/ }) });
+  const rings = page.locator('.controls details:not(.controls-category)', { has: page.locator('summary', { hasText: /^Anneaux$/ }) });
   await rings.locator('summary').click();
   await rings.locator('input[type=checkbox]').first().check();
   const moons = page.locator('details.moons');

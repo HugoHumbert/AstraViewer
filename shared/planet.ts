@@ -26,6 +26,9 @@ export const planetSpec: ObjectSpec = {
     // Planète enregistrée avant la tectonique : elle garde son relief (continents libres).
     const terrain = src.terrain as Record<string, unknown> | undefined;
     if (terrain && typeof terrain === 'object' && terrain.tectonics === undefined) src = { ...src, terrain: { ...terrain, tectonics: 0 } };
+    // Planète enregistrée avant les voiles d'altitude : aucun ne lui est ajouté.
+    const clouds = src.clouds as Record<string, unknown> | undefined;
+    if (clouds && typeof clouds === 'object' && clouds.cirrus === undefined) src = { ...src, clouds: { ...clouds, cirrus: 0 } };
     // Lunes d'abord en groupe de curseurs (nombre, taille…) : converties en liste.
     if (src.moons && typeof src.moons === 'object' && !Array.isArray(src.moons)) {
       const base = defaults(planetSpec) as unknown as PlanetParams;
@@ -46,9 +49,15 @@ export const planetSpec: ObjectSpec = {
     // Villes flottantes : une fantaisie, rare sur une géante gazeuse tirée au hasard.
     if (p.kind === 'gas' && rand() < 0.75) g('cities').amount = 0;
   },
+  categories: [
+    { key: 'surface', label: 'Surface' },
+    { key: 'weather', label: 'Atmosphère et météo' },
+    { key: 'life', label: 'Civilisation' },
+    { key: 'system', label: 'Anneaux, lunes et rotation', extra: true },
+  ],
   groups: [
     {
-      key: 'terrain', label: 'Relief', visibleIf: isRocky,
+      key: 'terrain', label: 'Relief', visibleIf: isRocky, category: 'surface',
       fields: [
         { type: 'number', key: 'size', label: 'Taille des continents', min: 0.25, max: 4, step: 0.01, default: 1, doc: 'Size of landmasses: 0.3 = many small islands, 1 = Earth-like continents, 3+ = a few huge supercontinents' },
         { type: 'int', key: 'detail', label: 'Détail', min: 2, max: 10, default: 7, doc: 'Noise octaves; more = finer coastlines and terrain' },
@@ -66,7 +75,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'ocean', label: 'Océans', visibleIf: isRocky,
+      key: 'ocean', label: 'Océans', visibleIf: isRocky, category: 'surface',
       fields: [
         { type: 'number', key: 'level', label: 'Niveau', min: 0, max: 1, step: 0.01, default: 0.55, doc: 'Ocean coverage: 0 = no ocean (dry world), 0.5 = half, 1 = water world' },
         { type: 'color', key: 'deep', label: 'Profond', default: '#06213d', doc: 'Deep ocean color, much darker than the shallow color (Earth: #06213d)' },
@@ -74,7 +83,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'land', label: 'Couleurs du sol', visibleIf: isRocky,
+      key: 'land', label: 'Couleurs du sol', visibleIf: isRocky, category: 'surface',
       fields: [
         { type: 'color', key: 'lowland', label: 'Plaines', default: '#3f5f2a', doc: 'Low altitude color (vegetation, sand, basalt...)' },
         { type: 'color', key: 'dry', label: 'Zones sèches', default: '#a68b5b', doc: 'Arid regions color, mixed with lowland by a moisture pattern' },
@@ -86,7 +95,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'ice', label: 'Glace', visibleIf: isRocky,
+      key: 'ice', label: 'Glace', visibleIf: isRocky, category: 'surface',
       fields: [
         { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.12, doc: 'Polar ice caps extent: 0.1-0.15 = Earth-like small caps, 0.3 = large caps, 1 = fully frozen world' },
         { type: 'number', key: 'balance', label: 'Calotte nord / sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Cap asymmetry: 1 = only a north cap (double size), -1 = only a south cap, 0 = equal caps' },
@@ -95,7 +104,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'lava', label: 'Lave', visibleIf: isRocky,
+      key: 'lava', label: 'Lave', visibleIf: isRocky, category: 'surface',
       fields: [
         { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0, doc: 'Volcanism: active volcanoes appear one by one on land, then their lava fields spread. 0 for most planets; 0.01-0.05 = one or two volcanoes; 0.1-0.3 = a few volcanic regions; 0.5-0.8 = lava cracks everywhere, hellish world; above 0.75 basins become lava seas' },
         { type: 'number', key: 'volcanoes', label: 'Volcans', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'How many volcanoes the lava amount brings: 0 = none (lava cracks in the lowlands from the start), 0.5 = a few at low amount and about twenty at 0.5, 1 = many' },
@@ -104,7 +113,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'cities', label: 'Villes', altLabel: { when: (p) => p.kind === 'gas', key: 'floating', label: 'Villes flottantes' },
+      key: 'cities', label: 'Villes', altLabel: { when: (p) => p.kind === 'gas', key: 'floating', label: 'Villes flottantes' }, category: 'life',
       fields: [
         { type: 'number', key: 'amount', label: 'Urbanisation', min: 0, max: 1, step: 0.01, default: 0, doc: 'City lights on the night side, cities appear one by one then spread: 0 = uninhabited, 0.01 = one or two cities, 0.3 = Earth today, 0.7+ = heavily urbanized, 1 = ecumenopolis. On a gas giant: floating cities, glowing clusters drifting in the clouds (0 for most gas giants)' },
         { type: 'number', key: 'metro', label: 'Métropoles', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'Size and brightness of the big city cores: 0 = only scattered towns, 0.35 = a few bright metropolises, 1 = huge glowing megacities' },
@@ -115,7 +124,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'gas', label: 'Bandes gazeuses', visibleIf: isGas,
+      key: 'gas', label: 'Bandes gazeuses', visibleIf: isGas, category: 'surface',
       fields: [
         { type: 'int', key: 'bands', label: 'Nombre de bandes', min: 2, max: 40, default: 14, doc: 'Number of latitude bands' },
         { type: 'number', key: 'turbulence', label: 'Turbulence', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Swirls and eddies along bands' },
@@ -126,7 +135,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'gasStorms', label: 'Tempêtes', visibleIf: isGas,
+      key: 'gasStorms', label: 'Tempêtes', visibleIf: isGas, category: 'weather',
       fields: [
         { type: 'int', key: 'count', label: 'Nombre', min: 0, max: 16, default: 3, doc: 'Number of oval storms; the first one is the great storm' },
         { type: 'number', key: 'great', label: 'Grande tempête', min: 0, max: 3, step: 0.01, default: 1.3, doc: 'Size of the great storm (like Jupiter\'s Great Red Spot); 0 = no great storm' },
@@ -141,7 +150,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'clouds', label: 'Nuages', visibleIf: isRocky,
+      key: 'clouds', label: 'Nuages', visibleIf: isRocky, category: 'weather',
       fields: [
         { type: 'number', key: 'coverage', label: 'Couverture', min: 0, max: 1, step: 0.01, default: 0.45, doc: 'Cloud coverage; 0 = no clouds' },
         { type: 'number', key: 'size', label: 'Taille', min: 0.3, max: 5, step: 0.01, default: 1, doc: 'Size of cloud systems: small = scattered fine clouds, large = big cloud masses' },
@@ -150,10 +159,13 @@ export const planetSpec: ObjectSpec = {
         { type: 'color', key: 'color', label: 'Couleur', default: '#ffffff', doc: 'Cloud color' },
         { type: 'number', key: 'equator', label: 'Nuages à l’équateur / aux pôles', min: -1, max: 1, step: 0.01, default: 0, doc: 'Where clouds gather: 1 = mostly over the equator, -1 = mostly over the poles, 0 = everywhere' },
         { type: 'number', key: 'bands', label: 'Bandes de latitude', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Organizes clouds in latitude bands like Earth (equatorial belt, mid-latitude storm tracks, clear subtropics)' },
+        { type: 'number', key: 'thickness', label: 'Épaisseur', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Apparent thickness of the clouds: relief, self-shadowing, raised tops of dense clouds; 0 = flat thin layer, 0.5 = Earth-like, 1 = towering storm clouds' },
+        { type: 'number', key: 'cirrus', label: 'Voiles d’altitude', min: 0, max: 1, step: 0.01, default: 0.25, doc: 'Thin high-altitude veils (cirrus) stretched by the winds, above the main clouds; 0 = none, 0.25 = Earth-like, 0.8+ = hazy, veiled world' },
+        { type: 'number', key: 'shadows', label: 'Ombres au sol', min: 0, max: 1, step: 0.01, default: 0.7, doc: 'Strength of the shadows clouds cast on the ground' },
       ],
     },
     {
-      key: 'storms', label: 'Cyclones', visibleIf: isRocky,
+      key: 'storms', label: 'Cyclones', visibleIf: isRocky, category: 'weather',
       fields: [
         { type: 'int', key: 'count', label: 'Nombre de cyclones', min: 0, max: 12, default: 0, doc: 'Number of visible cyclones / hurricanes (spiral cloud systems with a clear eye); 0 = none, 1-3 typical, 8+ = stormy world' },
         { type: 'number', key: 'size', label: 'Taille', min: 0.2, max: 3, step: 0.01, default: 1, doc: 'Cyclone size (1 = large hurricane)' },
@@ -161,7 +173,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'atmosphere', label: 'Atmosphère',
+      key: 'atmosphere', label: 'Atmosphère', category: 'weather',
       fields: [
         { type: 'bool', key: 'enabled', label: 'Activée', default: true, doc: 'Whether the planet has a visible atmosphere' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#5c9dff', doc: 'Scattered sky color seen from space (Earth: blue); sunsets get the complementary tint' },
@@ -170,7 +182,7 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'rings', label: 'Anneaux',
+      key: 'rings', label: 'Anneaux', category: 'system',
       fields: [
         { type: 'bool', key: 'enabled', label: 'Activés', default: false, doc: 'Whether the planet has rings' },
         { type: 'number', key: 'inner', label: 'Rayon intérieur', min: 1.05, max: 4, step: 0.01, default: 1.35, doc: 'Inner ring radius, in planet radii' },
@@ -185,9 +197,10 @@ export const planetSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'orientation', label: 'Orientation',
+      key: 'orientation', label: 'Orientation', category: 'system',
       fields: [
         { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: 0, max: 90, step: 0.5, default: 18, doc: 'Axial tilt in degrees (also tilts the rings)' },
+        { type: 'number', key: 'azimuth', label: 'Direction de l’inclinaison (°)', min: 0, max: 360, step: 1, default: 0, doc: 'Direction the tilted axis leans, turning around the vertical: 0 = leans sideways, 90 = towards the viewer, 180 = the other side, 270 = away from the viewer. Only meaningful with a tilt' },
         { type: 'number', key: 'spin', label: 'Rotation', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'Rotation speed in the viewer (visual only)' },
       ],
     },
@@ -208,13 +221,13 @@ export interface PlanetParams {
   cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
   gasStorms: { count: number; great: number; greatLatitude: number; greatLongitude: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
-  clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number };
+  clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number; thickness: number; cirrus: number; shadows: number };
   storms: { count: number; size: number; latitude: number };
   atmosphere: { enabled: boolean; color: string; density: number; thickness: number };
   rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number; count: number; separation: number; tiltSpread: number };
   /** Lunes proches (au plus 5), chacune une planète complète : donnée hors curseurs (`extra`). */
   moons: Moon[];
-  orientation: { tilt: number; spin: number };
+  orientation: { tilt: number; azimuth: number; spin: number };
 }
 
 

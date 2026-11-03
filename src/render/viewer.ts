@@ -322,6 +322,21 @@ export class Viewer {
     this.sun.color.copy(this.sunColor);
   }
 
+  /**
+   * Plan proche selon l'éloignement, autour d'un objet (orbite sans déplacement latéral) : la précision de la
+   * profondeur baisse comme le carré de la distance divisé par le plan proche. Fixé à 0,01, elle tombait à 1 cm
+   * à 40 m (longue focale, caméra reculée), plus que les 6 mm entre le sol et les nuages : ils se disputaient les
+   * pixels et clignotaient quand la planète tournait (signalé par Hugo).
+   */
+  private fitNear() {
+    const c = this.camera;
+    const near = this.mode === 'orbit' && !this.controls.enablePan ? Math.min(1, Math.max(0.01, c.position.length() * 0.02)) : 0.01;
+    if (Math.abs(near - c.near) > 1e-4) {
+      c.near = near;
+      c.updateProjectionMatrix();
+    }
+  }
+
   /** Ajuste la caméra d'ombre à la taille de l'objet affiché. */
   setShadowExtent(r: number) {
     const cam = this.sun.shadow.camera;
@@ -493,6 +508,7 @@ export class Viewer {
     }
     this.applyComposition(this.camera.aspect);
     this.controls.update();
+    this.fitNear();
     for (const t of this.tickers) t(dt);
     this.sky.position.copy(this.camera.position);
     this.updatePixelAngle(this.container.clientHeight * this.renderer.getPixelRatio());

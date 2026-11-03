@@ -30,9 +30,14 @@ export const asteroidsSpec: ObjectSpec = {
       ],
     },
   ],
+  categories: [
+    { key: 'layout', label: 'Disposition' },
+    { key: 'rocks', label: 'Rochers' },
+    { key: 'mood', label: 'Ambiance' },
+  ],
   groups: [
     {
-      key: 'space', label: 'Espacement',
+      key: 'space', label: 'Espacement', category: 'layout',
       fields: [
         { type: 'number', key: 'spacing', label: 'Espacement', min: 1, max: 60, step: 0.1, default: 8, doc: 'Average distance between neighboring rocks (scene units); 3 = very dense, 8 = typical, 25+ = sparse and lonely' },
         { type: 'number', key: 'depth', label: 'Profondeur visible', min: 6, max: 40, step: 0.5, default: 18, doc: 'How far rocks are visible, in spacings, before fading into the distance' },
@@ -40,19 +45,19 @@ export const asteroidsSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'belt', label: 'Ceinture', visibleIf: isBelt,
+      key: 'belt', label: 'Ceinture', visibleIf: isBelt, category: 'layout',
       fields: [
         { type: 'number', key: 'thickness', label: 'Épaisseur', min: 5, max: 400, step: 1, default: 60, doc: 'Thickness of the rock layer (scene units); the viewer starts in its middle' },
       ],
     },
     {
-      key: 'cluster', label: 'Amas', visibleIf: isCluster,
+      key: 'cluster', label: 'Amas', visibleIf: isCluster, category: 'layout',
       fields: [
         { type: 'number', key: 'radius', label: 'Rayon', min: 10, max: 500, step: 1, default: 80, doc: 'Radius of the swarm (scene units); the viewer starts at its center' },
       ],
     },
     {
-      key: 'rocks', label: 'Rochers',
+      key: 'rocks', label: 'Rochers', category: 'rocks',
       fields: [
         { type: 'number', key: 'sizeMin', label: 'Taille minimale', min: 0.02, max: 5, step: 0.01, default: 0.1, doc: 'Smallest rock radius (scene units)' },
         { type: 'number', key: 'sizeMax', label: 'Taille maximale', min: 0.2, max: 25, step: 0.1, default: 3, doc: 'Largest rock radius (scene units); keep it below the spacing' },
@@ -63,7 +68,7 @@ export const asteroidsSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'material', label: 'Matière',
+      key: 'material', label: 'Matière', category: 'rocks',
       fields: [
         { type: 'number', key: 'ice', label: 'Part de glace', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'Fraction of icy rocks (outer belts, comets, ring systems: high)' },
         { type: 'number', key: 'metal', label: 'Part de métal', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'Fraction of metallic rocks (shiny, nickel-iron)' },
@@ -76,7 +81,7 @@ export const asteroidsSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'dust', label: 'Poussière',
+      key: 'dust', label: 'Poussière', category: 'mood',
       fields: [
         { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'Fine dust and pebbles floating between the rocks' },
         { type: 'number', key: 'haze', label: 'Brume', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'Dusty haze that fades distant rocks (depth, atmosphere)' },
@@ -85,7 +90,7 @@ export const asteroidsSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'motion', label: 'Mouvement',
+      key: 'motion', label: 'Mouvement', category: 'mood',
       fields: [
         { type: 'number', key: 'drift', label: 'Dérive', min: 0, max: 1, step: 0.01, default: 0.1, doc: 'The whole field slowly drifts past the viewer (viewer only)' },
         { type: 'number', key: 'spin', label: 'Rotation des rochers', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Speed of each rock spinning on itself (viewer only)' },

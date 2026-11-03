@@ -12,9 +12,14 @@ export const starSpec: ObjectSpec = {
     { type: 'number', key: 'temperature', label: 'Température (K)', min: 1800, max: 40000, step: 50, default: 5800, doc: 'Surface temperature in kelvin, sets the color: red dwarf 3000, orange 4500, Sun 5800, white 9000, blue giant 20000-40000' },
     { type: 'number', key: 'radiusSolar', label: 'Rayon (soleils)', min: 0.05, max: 1500, step: 0.05, default: 1, doc: 'Physical radius in solar radii (red dwarf 0.3, Sun 1, blue giant 10, red supergiant 500-1000); used for scale in scenes', note: 'controls.scaleNote' },
   ],
+  categories: [
+    { key: 'body', label: 'Étoile' },
+    { key: 'light', label: 'Halo et lentille' },
+    { key: 'system', label: 'Système', extra: true },
+  ],
   groups: [
     {
-      key: 'look', label: 'Couleur et éclat',
+      key: 'look', label: 'Couleur et éclat', category: 'body',
       fields: [
         { type: 'color', key: 'tint', label: 'Couleur', default: '#ffffff', doc: 'Star color: white keeps the physical temperature color; any other color replaces it, the more saturated the stronger', note: 'controls.tintNote' },
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0.2, max: 5, step: 0.01, default: 1, doc: 'Overall brightness of the star; above 1.5 the disk saturates to white' },
@@ -22,7 +27,7 @@ export const starSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'surface', label: 'Surface',
+      key: 'surface', label: 'Surface', category: 'body',
       fields: [
         { type: 'number', key: 'granulation', label: 'Granulation', min: 0, max: 1, step: 0.01, default: 0.2, doc: 'Contrast of convection cells (boiling surface); 0.1-0.3 typical, 0.6+ = strongly mottled' },
         { type: 'number', key: 'cellSize', label: 'Taille des cellules', min: 0.2, max: 3, step: 0.01, default: 1, doc: 'Size of convection cells; giants have huge cells (2-3)' },
@@ -32,7 +37,7 @@ export const starSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'corona', label: 'Couronne',
+      key: 'corona', label: 'Couronne', category: 'light',
       fields: [
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Brightness of the glowing corona around the star' },
         { type: 'number', key: 'size', label: 'Étendue', min: 1.2, max: 6, step: 0.01, default: 2.5, doc: 'Corona extent in star radii' },
@@ -41,7 +46,7 @@ export const starSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'eruptions', label: 'Éruptions',
+      key: 'eruptions', label: 'Éruptions', category: 'body',
       fields: [
         { type: 'int', key: 'count', label: 'Nombre', min: 0, max: 12, default: 3, doc: 'Solar flares: arcs of glowing plasma rising from active regions and following magnetic loops; 0 = quiet star, 2-4 typical, 8+ = very active star' },
         { type: 'number', key: 'height', label: 'Hauteur', min: 0.05, max: 1.5, step: 0.01, default: 0.4, doc: 'Height of the arcs above the surface, in star radii (0.3-0.5 typical, 1+ = huge eruption)' },
@@ -53,7 +58,7 @@ export const starSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'flare', label: 'Effets de lentille',
+      key: 'flare', label: 'Effets de lentille', category: 'light',
       fields: [
         { type: 'number', key: 'glow', label: 'Halo', min: 0, max: 2, step: 0.01, default: 0.6, doc: 'Wide soft glow around the star, as seen through a camera lens' },
         { type: 'int', key: 'spikes', label: 'Aigrettes', min: 0, max: 8, default: 0, doc: 'Number of diffraction spikes (0, 4, 6 or 8); cinematic but not physical' },

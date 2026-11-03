@@ -59,7 +59,7 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
   root.name = name;
   const tilt = new THREE.Group();
   tilt.name = 'axe';
-  tilt.rotation.z = planet.exportParts.tilt;
+  tilt.rotation.copy(planet.exportParts.tilt);
   root.add(tilt);
 
   const lava = p.kind === 'terrestrial' && p.lava.amount > 0;
@@ -86,6 +86,15 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
     );
     clouds.name = 'nuages';
     tilt.add(clouds);
+  }
+  // Voiles d'altitude : coque plus haute (les sommets des nuages épais ne sont qu'un effet d'affichage).
+  if (p.kind === 'terrestrial' && p.clouds.cirrus > 0 && p.clouds.opacity > 0) {
+    const cirrus = new THREE.Mesh(
+      new THREE.SphereGeometry(1.013, 192, 96),
+      new THREE.MeshStandardMaterial({ name: `${name}_voiles`, map: tex('cirrus', true), transparent: true, roughness: 1, metalness: 0 }),
+    );
+    cirrus.name = 'voiles_altitude';
+    tilt.add(cirrus);
   }
 
   for (const ring of planet.exportParts.rings) {

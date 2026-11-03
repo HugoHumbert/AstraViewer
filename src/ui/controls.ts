@@ -44,6 +44,8 @@ export function rangeRow(
 export class ControlsPanel {
   readonly el = document.createElement('div');
   private open = new Set<string>(['__root']);
+  /** Catégories repliées (dépliées par défaut). */
+  private closedCategories = new Set<string>();
   private params!: Params;
 
   constructor(
@@ -68,12 +70,14 @@ export class ControlsPanel {
     this.el.replaceChildren();
     // Rubrique « Général » seulement s'il y a des réglages de premier niveau (les vues n'en ont pas).
     if (this.spec.root.length) this.el.append(this.section('__root', t('controls.general'), this.spec.root, null));
-    for (const g of this.spec.groups) {
-      if (g.visibleIf && !g.visibleIf(this.params)) continue;
-      const alt = g.altLabel?.when(this.params) ? g.altLabel : null;
-      const label = alt ? specLabel(`${this.spec.type}.${g.key}.${alt.key}`, alt.label) : specLabel(`${this.spec.type}.${g.key}`, g.label);
-      this.el.append(this.section(g.key, label, g.fields, g.key));
-    }
+    const groups = (category?: string) =>
+      this.spec.groups
+        .filter((g) => g.category === category && (!g.visibleIf || g.visibleIf(this.params)))
+        .map((g) => {
+          const alt = g.altLabel?.when(this.params) ? g.altLabel : null;
+          const label = alt ? specLabel(`${this.spec.type}.${g.key}.${alt.key}`, alt.label) : specLabel(`${this.spec.type}.${g.key}`, g.label);
+          return this.section(g.key, label, g.fields, g.key);
+        });
     // La section reçoit la fiche du panneau elle-même (pas une copie) : une copie faite à l'affichage restait
     // figée quand un autre réglage changeait ensuite (anneaux cochés, puis « Ajouter une lune » les décochait).
     const extra = this.extra?.(this.params, (params, kind, rerender) => {
@@ -81,7 +85,24 @@ export class ControlsPanel {
       this.onChange(structuredClone(this.params), kind);
       if (rerender) this.render();
     });
-    if (extra) this.el.append(extra);
+    const categories = this.spec.categories ?? [];
+    // Groupes sans catégorie d'abord (tous, s'il n'y a pas de catégories).
+    this.el.append(...groups());
+    for (const c of categories) {
+      const items: HTMLElement[] = groups(c.key);
+      if (c.extra && extra) items.push(extra);
+      if (!items.length) continue;
+      // Catégorie repliable : ses rubriques dessous, dans le même bloc.
+      const det = document.createElement('details');
+      det.className = 'controls-category';
+      det.open = !this.closedCategories.has(c.key);
+      det.addEventListener('toggle', () => (det.open ? this.closedCategories.delete(c.key) : this.closedCategories.add(c.key)));
+      const sum = document.createElement('summary');
+      sum.textContent = specLabel(`${this.spec.type}.category.${c.key}`, c.label);
+      det.append(sum, ...items);
+      this.el.append(det);
+    }
+    if (extra && !categories.some((c) => c.extra)) this.el.append(extra);
   }
 
   /** Sections repliées ou dépliées (mémorisées par identifiant), pour les sections supplémentaires. */

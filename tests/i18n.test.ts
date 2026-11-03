@@ -12,6 +12,7 @@ function specPaths(): string[] {
       if (f.type === 'enum') for (const o of f.options) paths.push(`${path}.${o.value}`);
     };
     for (const f of s.root) field(`${s.type}.${f.key}`, f);
+    for (const c of s.categories ?? []) paths.push(`${s.type}.category.${c.key}`);
     for (const g of s.groups) {
       paths.push(`${s.type}.${g.key}`);
       if (g.altLabel) paths.push(`${s.type}.${g.key}.${g.altLabel.key}`);

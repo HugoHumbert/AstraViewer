@@ -83,3 +83,30 @@ describe('migration des fiches anciennes', () => {
     expect(sanitize(specs.planet, JSON.parse(JSON.stringify(p)))).toEqual(p);
   });
 });
+
+describe('orientation des planètes', () => {
+  it('une planète enregistrée avant la direction de l’inclinaison garde son axe (0°), bornée à 0-360', () => {
+    const old = sanitize(specs.planet, { orientation: { tilt: 25, spin: 0.2 } }) as { orientation: { tilt: number; azimuth: number } };
+    expect(old.orientation).toMatchObject({ tilt: 25, azimuth: 0 });
+    const p = sanitize(specs.planet, { orientation: { azimuth: 500 } }) as { orientation: { azimuth: number } };
+    expect(p.orientation.azimuth).toBe(360);
+  });
+});
+
+describe.each(Object.values(specs).filter((s) => s.categories))('catégories $type', (spec) => {
+  it('chaque groupe est rangé dans une catégorie connue, chaque catégorie sert', () => {
+    const keys = spec.categories!.map((c) => c.key);
+    for (const g of spec.groups) expect(keys, g.key).toContain(g.category);
+    for (const c of spec.categories!) expect(c.extra || spec.groups.some((g) => g.category === c.key), c.key).toBe(true);
+  });
+});
+
+describe('nuages en couches', () => {
+  it('une planète enregistrée avant les voiles d’altitude n’en reçoit pas ; une nouvelle en a', () => {
+    const old = sanitize(specs.planet, { clouds: { coverage: 0.5 } }) as { clouds: { cirrus: number; thickness: number; shadows: number } };
+    expect(old.clouds.cirrus).toBe(0);
+    expect(old.clouds.thickness).toBe(0.5);
+    const fresh = sanitize(specs.planet, {}) as { clouds: { cirrus: number } };
+    expect(fresh.clouds.cirrus).toBeGreaterThan(0);
+  });
+});

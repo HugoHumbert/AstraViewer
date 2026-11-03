@@ -40,6 +40,13 @@ export function createRingShadowUniforms() {
     uFlakeMetro: { value: 0 },
     uFlakeSeed: { value: new THREE.Vector3() },
     uSunLocal: { value: new THREE.Vector3(1, 0, 0) },
+    // Nuages : cartes (nuages, voiles d'altitude) pour les ombres au sol et entre couches, force des ombres,
+    // épaisseur apparente, et rougeur du soleil près de la ligne jour / nuit (0 sans atmosphère).
+    uCloudMap: { value: null as THREE.Texture | null },
+    uCirrusMap: { value: null as THREE.Texture | null },
+    uCloudShadow: { value: 0 },
+    uCloudThick: { value: 0.5 },
+    uSunset: { value: 0 },
   };
 }
 export type RingShadowUniforms = ReturnType<typeof createRingShadowUniforms>;
@@ -85,6 +92,24 @@ ${RING_GLSL}
 uniform sampler2D uCityMap;
 uniform float uCityIntensity;
 uniform float uCloudTurn;
+uniform vec3 uSunLocal; // direction du soleil dans le repère de la surface (qui tourne)
+uniform sampler2D uCloudMap, uCirrusMap;
+uniform float uCloudShadow, uCloudThick, uSunset;
+// Lumière directe reçue (ombres des nuages, rougeur du couchant), calculée avant l'éclairage.
+vec3 gLight = vec3(1.0);
+vec2 uvOfDir(vec3 d) {
+  return vec2(fract(atan(d.z, -d.x) / 6.28318530718), 1.0 - acos(clamp(d.y, -1.0, 1.0)) / 3.14159265359);
+}
+// Repère de la surface vers celui des nuages (la couche tourne de uCloudTurn autour de l'axe).
+vec3 toClouds(vec3 d) {
+  float c = cos(uCloudTurn), s = sin(uCloudTurn);
+  return vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
+}
+// Près de la ligne jour / nuit, la lumière du soleil traverse plus d'atmosphère et rougit.
+vec3 sunsetTint() {
+  float up = dot(normalize(vCityNormal), uRingSunDir);
+  return mix(vec3(1.0), vec3(1.0, 0.55, 0.3), uSunset * (1.0 - smoothstep(0.0, 0.3, up)));
+}
 float ringShadow() {
   return ringTransmit(vRingWorld, uRingSunDir, 1e9, 0.92);
 }
@@ -118,7 +143,6 @@ const ISLANDS = /* glsl */ `
 uniform vec3 uFlakeSites[96];
 uniform float uFlakeAmount, uFlakeMetro;
 uniform vec3 uFlakeSeed;
-uniform vec3 uSunLocal; // direction du soleil dans le repère de la planète (ombres des îlots)
 ${flakeSrc}
 // Part couverte par les îlots au point dir (aa : flou en radians) ; id : tirages de l'îlot ; local : position
 // dans l'îlot (-1 à 1) ; S : pas de la grille de la ville trouvée.
@@ -265,6 +289,151 @@ if (uCityFine > 0.0) {
   }
 }
 #endif
+`;
+
+/**
+ * Nuages en couches (`CLOUD_LAYER` : 0 = nuages, 1 = sommets des nuages épais, 2 = voiles d'altitude). Une couche
+ * est une sphère texturée ; le volume est suggéré par l'éclairage :
+ * - relief tiré de la densité (les bords des masses nuageuses se bombent vers le soleil ou s'en détournent) ;
+ * - ombre propre : la lumière qui arrive en biais traverse les nuages voisins côté soleil (forte au soleil rasant) ;
+ * - ombre des voiles d'altitude sur les couches du dessous ;
+ * - liseré à contre-jour : les parties fines diffusent vers l'avant la lumière du soleil situé derrière elles ;
+ * - de près, bord effiloché et grain « chou-fleur » calculés sous la taille du texel (comme le relief fin du sol).
+ */
+const CLOUD_HEADER = /* glsl */ `
+varying vec3 vEastView;
+varying vec3 vNorthView;
+uniform float uDetailTexel;
+${noiseSrc}
+float cloudGlow = 0.0;
+// Densité de la couche lue dans une direction (repère des nuages).
+float cloudAt(sampler2D map, vec3 d, float lod) { return textureLod(map, uvOfDir(d), lod).a; }
+`;
+
+const CLOUD_SHADE = /* glsl */ `
+{
+  // Dérivées et lectures hors des conditions qui varient d'un pixel à l'autre.
+  vec3 d = normalize(vCityDir);
+  float px = max(length(dFdx(vCityDir)), length(dFdy(vCityDir))) / length(vCityDir);
+  float a = diffuseColor.a;
+#if CLOUD_LAYER == 1
+  // Sommets : seuls les cœurs denses montent jusqu'à cette couche.
+  a = smoothstep(0.5, 0.95, a) * a;
+#endif
+  vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), d) + vec3(1e-5, 0.0, 0.0));
+  vec3 north = cross(d, east);
+#if CLOUD_LAYER == 2
+  float texel = 2.0 * uDetailTexel;
+#else
+  float texel = uDetailTexel;
+#endif
+  // Bord effiloché et grain de près : octaves sous deux texels, gardées au-delà de quatre pixels.
+  float n = 0.0, amp = 0.5, w = 2.0 * texel;
+  for (int i = 0; i < 5; i++) {
+    float v = clamp(log2(w / (6.0 * px)), 0.0, 1.0);
+    if (v <= 0.0) break;
+#if CLOUD_LAYER == 2
+    n += v * amp * snoise(vec3(d.x, d.y * 4.0, d.z) / w + 5.3 * float(i));
+#else
+    n += v * amp * snoise(d / w + 5.3 * float(i));
+#endif
+    w *= 0.5; amp *= 0.6;
+  }
+  // Seulement dans les parties fines (bords) : au cœur d'une nappe, la mer transparaissait en grain.
+  a = clamp(a + n * 0.8 * smoothstep(0.0, 0.25, a) * (1.0 - smoothstep(0.35, 0.7, a)), 0.0, 1.0);
+  diffuseColor.a = a;
+
+  // Bourgeonnement : relief des masses nuageuses (turbulence du bruit), à toutes les échelles visibles ; sans
+  // lui, l'intérieur d'une nappe dense restait plat (densité précalculée saturée).
+  // Bruit « gonflé » (valeur absolue : sommets arrondis, plis entre les bourgeons), octaves d'au moins
+  // douze pixels (plus fin, on aurait une croûte de neige).
+  float turb = 0.0, bw = 0.06, bamp = 1.0, bnorm = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float v = clamp(log2(bw / (16.0 * px)), 0.0, 1.0);
+    if (v <= 0.0) break;
+    float bn = snoise(d / bw + 11.0 + 3.1 * float(i));
+    // Valeur absolue adoucie : un pli vif faisait des lignes fines, comme des fissures.
+    turb += v * bamp * sqrt(bn * bn + 0.02);
+    bnorm += bamp;
+    bw *= 0.5; bamp *= 0.55;
+  }
+  turb /= max(bnorm, 1e-3);
+#if CLOUD_LAYER == 2
+  float relief = 0.0;
+#else
+  float relief = a * turb * uCloudThick * 0.006;
+#endif
+  // Pente de ce relief dans le plan tangent, d'après les dérivées d'écran (prises hors de toute condition).
+  vec3 dpx = dFdx(vCityDir), dpy = dFdy(vCityDir);
+  vec2 ex = vec2(dot(dpx, east), dot(dpx, north)), ey = vec2(dot(dpy, east), dot(dpy, north));
+  vec2 dh = vec2(dFdx(relief), dFdy(relief));
+  float det = ex.x * ey.y - ex.y * ey.x;
+  vec2 grad = abs(det) > 1e-16 ? vec2(ey.y * dh.x - ex.y * dh.y, -ey.x * dh.x + ex.x * dh.y) / det : vec2(0.0);
+  grad = clamp(grad, -3.0, 3.0);
+  // Creux entre les bourgeons, un peu plus sombres.
+  diffuseColor.rgb *= mix(1.0, 0.72 + 0.28 * turb, a * uCloudThick);
+
+  // Soleil dans le repère des nuages.
+  vec3 sun = toClouds(uSunLocal);
+  float up = dot(sun, d);
+  vec3 tg = sun - up * d;
+  tg = dot(tg, tg) > 1e-8 ? normalize(tg) : east;
+#if CLOUD_LAYER != 2
+  // Relief : pente de la densité à l'échelle de six texels (plus fin, le petit grain de la carte faisait un
+  // motif craquelé), mais jamais sous six pixels (de loin, les masses gardent leur modelé).
+  float e = max(6.0 * texel, 6.0 * px);
+  float lod = log2(e / texel) - 1.0;
+  vec2 slope = vec2(cloudAt(map, normalize(d + east * e), lod) - cloudAt(map, normalize(d - east * e), lod),
+                    cloudAt(map, normalize(d + north * e), lod) - cloudAt(map, normalize(d - north * e), lod));
+  slope = slope * 1.2 * uCloudThick + 0.6 * grad;
+  // Un nuage est diffus : relief adouci (la lumière y pénètre), pas une surface dure.
+  normal = normalize(normal - slope.x * normalize(vEastView) - slope.y * normalize(vNorthView));
+  // Ombre propre : densité rencontrée en remontant vers le soleil, sur une distance qui croît quand il est bas.
+  float reach = texel * (2.0 + 14.0 * (1.0 - clamp(up, 0.0, 1.0)));
+  float occ = 0.0;
+  for (int i = 1; i <= 4; i++) occ += cloudAt(map, normalize(d + tg * reach * float(i) * 0.25), 1.5);
+  gLight *= exp(-occ * 0.25 * uCloudThick * 2.2 * (1.0 - 0.7 * clamp(up, 0.0, 1.0)));
+  // Ombre des voiles d'altitude, plus haut (0,007 au-dessus).
+  if (uCloudShadow > 0.0 && up > 0.0)
+    gLight *= 1.0 - 0.5 * uCloudShadow * cloudAt(uCirrusMap, normalize(d + tg * 0.007 / max(up, 0.15)), 1.0);
+#endif
+  // Contre-jour : diffusion vers l'avant, dans les parties fines (bords, voiles).
+  vec3 sunView = normalize((viewMatrix * vec4(uRingSunDir, 0.0)).xyz);
+  float cosA = dot(normalize(vViewPosition), -sunView);
+  float hg = (1.0 - 0.49) / pow(max(1.0 + 0.49 - 1.4 * cosA, 1e-3), 1.5);
+#if CLOUD_LAYER == 2
+  float thin = 1.0;
+#else
+  float thin = 4.0 * a * (1.0 - a);
+#endif
+  cloudGlow = 0.25 * hg * thin * smoothstep(-0.05, 0.15, up);
+  gLight *= sunsetTint();
+}
+`;
+
+const CLOUD_GLOW = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * gLight * ringShadow() * cloudGlow;
+#endif
+`;
+
+/**
+ * Ombre des nuages et des voiles d'altitude sur le sol : couche lue au point traversé par le rayon vers le
+ * soleil (d'autant plus loin que le soleil est bas), floutée (niveau de détail) pour une ombre douce.
+ */
+const GROUND_CLOUD_SHADOW = /* glsl */ `
+if (uCloudShadow > 0.0) {
+  vec3 gp = normalize(vCityDir);
+  float gup = dot(uSunLocal, gp);
+  if (gup > 0.0) {
+    vec3 gtg = uSunLocal - gup * gp;
+    float k = 1.0 / max(gup, 0.15);
+    float ca = textureLod(uCloudMap, uvOfDir(toClouds(normalize(gp + gtg * k * 0.006))), 1.5).a;
+    float cb = textureLod(uCirrusMap, uvOfDir(toClouds(normalize(gp + gtg * k * 0.013))), 1.0).a;
+    gLight *= 1.0 - uCloudShadow * min(0.95, 1.1 * ca + 0.5 * cb);
+  }
+}
+gLight *= sunsetTint();
 `;
 
 /**
@@ -511,10 +680,18 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
         '#include <lights_fragment_begin>',
         THREE.ShaderChunk.lights_fragment_begin.replace(
           'getDirectionalLightInfo( directionalLight, directLight );',
-          'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ringShadow() * sunAbove();',
+          'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= ringShadow() * sunAbove() * gLight;',
         ),
       );
     if (night === 'clouds') {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vEastView;\nvarying vec3 vNorthView;')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FRAME_VERTEX);
+      fragment = fragment
+        // Après l'en-tête commun (uvOfDir) et la déclaration de la carte.
+        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\n' + CLOUD_HEADER)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOUD_SHADE)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + CLOUD_GLOW);
       fragment = fragment.replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -542,7 +719,7 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + FRAME_VERTEX);
       fragment = fragment
         .replace('#include <common>', '#include <common>\nvarying vec3 vEastView;\nvarying vec3 vNorthView;\n' + DETAIL_HEADER)
-        .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT + CITY_DETAIL + CITY_FINE)
+        .replace('#include <normal_fragment_maps>', FRAME_FRAGMENT + DETAIL_FRAGMENT + CITY_DETAIL + CITY_FINE + GROUND_CLOUD_SHADOW)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKY_FILL)
         .replace('#include <roughnessmap_pars_fragment>', '#include <roughnessmap_pars_fragment>\n' + ISLANDS);
       fragment = fragment.replace(
@@ -560,4 +737,13 @@ export function addRingShadow(material: THREE.Material, uniforms: RingShadowUnif
     shader.fragmentShader = fragment;
   };
   material.customProgramCacheKey = () => `ring-shadow-${night}`;
+}
+
+/** Matériau d'une couche de nuages (`layer` : 0 nuages, 1 sommets des nuages épais, 2 voiles d'altitude). */
+export function cloudLayerMaterial(uniforms: RingShadowUniforms, layer: 0 | 1 | 2) {
+  const m = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 1, metalness: 0, fog: false });
+  m.defines = { CLOUD_LAYER: layer };
+  addRingShadow(m, uniforms, 'clouds');
+  m.customProgramCacheKey = () => `ring-shadow-clouds-${layer}`;
+  return m;
 }

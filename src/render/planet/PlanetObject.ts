@@ -3,13 +3,15 @@ import type { PlanetParams } from '../../../shared/planet.ts';
 import { citySites, PlanetBaker, seedVector } from './bake.ts';
 import { moonPlacement } from '../../../shared/moons.ts';
 import { ringAtlas, ringBelts, ringCanvas, ringGeometry } from './rings.ts';
-import { addRingShadow, createRingShadowUniforms, RING_GLSL } from './ringShadow.ts';
+import { addRingShadow, cloudLayerMaterial, createRingShadowUniforms, RING_GLSL } from './ringShadow.ts';
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
 import { depthProxy } from '../depthProxy.ts';
 
 const [atmVertex, atmFragment] = atmosphereSrc.split('//#fragment');
 
 const CLOUD_RADIUS = 1.006;
+/** Voiles d'altitude : au-dessus des nuages. */
+const CIRRUS_RADIUS = 1.013;
 const SUN_INTENSITY = 14;
 const WHITE = new THREE.Color(1, 1, 1);
 
@@ -20,6 +22,10 @@ export class PlanetObject extends THREE.Group {
   private spin = new THREE.Group();
   private surface: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private clouds: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+  /** Sommets des nuages épais, un peu plus haut que la couche des nuages (relief au bord et de près). */
+  private cloudTops: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+  /** Voiles d'altitude (cirrus), plus haut encore. Les deux tournent avec les nuages (enfants). */
+  private cirrus: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private atmosphere: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   /** Profondeur de l'atmosphère pour la profondeur de champ (sinon son halo serait flou comme le fond). */
   private atmosphereDepth = depthProxy(new THREE.SphereGeometry(1, 48, 24));
@@ -48,13 +54,18 @@ export class PlanetObject extends THREE.Group {
     addRingShadow(this.surface.material, this.ringUniforms, 'surface');
     this.spin.add(this.surface);
 
-    this.clouds = new THREE.Mesh(
-      new THREE.SphereGeometry(CLOUD_RADIUS, 192, 96),
-      new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 1, metalness: 0, fog: false }),
-    );
+    // Trois couches sur la même sphère, mises à l'échelle (dessinées de bas en haut).
+    const cloudSphere = new THREE.SphereGeometry(CLOUD_RADIUS, 192, 96);
+    this.clouds = new THREE.Mesh(cloudSphere, cloudLayerMaterial(this.ringUniforms, 0));
     this.clouds.renderOrder = 1;
-    addRingShadow(this.clouds.material, this.ringUniforms, 'clouds');
     this.spin.add(this.clouds);
+    this.cloudTops = new THREE.Mesh(cloudSphere, cloudLayerMaterial(this.ringUniforms, 1));
+    this.cloudTops.renderOrder = 1.1;
+    this.clouds.add(this.cloudTops);
+    this.cirrus = new THREE.Mesh(cloudSphere, cloudLayerMaterial(this.ringUniforms, 2));
+    this.cirrus.renderOrder = 1.2;
+    this.cirrus.scale.setScalar(CIRRUS_RADIUS / CLOUD_RADIUS);
+    this.clouds.add(this.cirrus);
 
     this.atmosphere = new THREE.Mesh(
       new THREE.SphereGeometry(1, 96, 48),
@@ -134,10 +145,26 @@ export class PlanetObject extends THREE.Group {
     }
     m.needsUpdate = true;
 
-    const c = this.clouds.material;
-    c.map = b.texture('clouds');
-    c.needsUpdate = true;
-    this.clouds.visible = p.kind === 'terrestrial' && p.clouds.coverage > 0 && p.clouds.opacity > 0;
+    const rocky = p.kind === 'terrestrial' && p.clouds.opacity > 0;
+    const low = rocky && p.clouds.coverage > 0;
+    const high = rocky && p.clouds.cirrus > 0;
+    for (const [mesh, layer] of [[this.clouds, 'clouds'], [this.cloudTops, 'clouds'], [this.cirrus, 'cirrus']] as const) {
+      mesh.material.map = b.texture(layer);
+      mesh.material.needsUpdate = true;
+    }
+    // La couche des nuages porte les deux autres (elles tournent avec elle) : elle reste affichée, vide, pour les
+    // voiles seuls (sa carte est alors transparente).
+    this.clouds.visible = low || high;
+    this.cloudTops.visible = low && p.clouds.thickness > 0.05;
+    this.cloudTops.scale.setScalar((CLOUD_RADIUS + 0.004 * p.clouds.thickness) / CLOUD_RADIUS);
+    this.cirrus.visible = high;
+    const ru = this.ringUniforms;
+    ru.uCloudMap.value = b.texture('clouds');
+    ru.uCirrusMap.value = b.texture('cirrus');
+    ru.uCloudShadow.value = low || high ? p.clouds.shadows : 0;
+    ru.uCloudThick.value = p.clouds.thickness;
+    // Couchant rougi seulement avec une atmosphère (d'autant plus qu'elle est dense).
+    ru.uSunset.value = p.atmosphere.enabled ? Math.min(1, p.atmosphere.density * 0.8) : 0;
 
     this.updateAtmosphere(p);
     this.updateRings(p);
@@ -146,7 +173,8 @@ export class PlanetObject extends THREE.Group {
     // de rendu de la carte d'ombre à chaque image (environ 10 % d'une image sur une petite machine).
     this.surface.castShadow = p.rings.enabled;
     for (const m of this.moons) m.object.surface.castShadow = p.rings.enabled;
-    this.tilt.rotation.z = THREE.MathUtils.degToRad(p.orientation.tilt);
+    // Axe incliné de `tilt` sur le côté, puis tourné de `azimuth` autour de la verticale (vers la caméra à 90°).
+    this.tilt.rotation.set(0, THREE.MathUtils.degToRad(p.orientation.azimuth), THREE.MathUtils.degToRad(p.orientation.tilt));
   }
 
   private updateMoons(p: PlanetParams, width: number) {
@@ -346,7 +374,7 @@ export class PlanetObject extends THREE.Group {
 
   /** Meshes exportables (sans l'atmosphère, qui est un effet de rendu). */
   get exportParts() {
-    return { surface: this.surface, clouds: this.clouds, rings: this.rings, tilt: this.tilt.rotation.z };
+    return { surface: this.surface, clouds: this.clouds, cirrus: this.cirrus, rings: this.rings, tilt: this.tilt.rotation };
   }
 
   dispose() {
@@ -356,7 +384,7 @@ export class PlanetObject extends THREE.Group {
     this.surface.geometry.dispose();
     this.surface.material.dispose();
     this.clouds.geometry.dispose();
-    this.clouds.material.dispose();
+    for (const m of [this.clouds, this.cloudTops, this.cirrus]) m.material.dispose();
     this.atmosphere.geometry.dispose();
     this.atmosphere.material.dispose();
     this.atmosphereDepth.geometry.dispose();

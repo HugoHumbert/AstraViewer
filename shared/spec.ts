@@ -23,6 +23,19 @@ export interface Group {
   visibleIf?: (p: Params) => boolean;
   /** Autre libellé quand la condition est vraie (traduit par le chemin `type.groupe.key`). */
   altLabel?: { when: (p: Params) => boolean; key: string; label: string };
+  /** Grande catégorie où le groupe est affiché (clé de `ObjectSpec.categories`) ; affichage seulement. */
+  category?: string;
+}
+
+/**
+ * Grande catégorie du panneau de réglages (ex. « Surface » : relief, océans, glace…), affichage seulement :
+ * la fiche n'en garde aucune trace. Libellé traduit par le chemin `type.category.key`. `extra` : la section
+ * hors curseurs (lunes, compagnons) y est rangée.
+ */
+export interface Category {
+  key: string;
+  label: string;
+  extra?: boolean;
 }
 
 export interface ObjectSpec {
@@ -32,6 +45,8 @@ export interface ObjectSpec {
   /** Paramètres de premier niveau (hors groupes). */
   root: Field[];
   groups: Group[];
+  /** Grandes catégories, dans l'ordre d'affichage (sans elles, les groupes se suivent simplement). */
+  categories?: Category[];
   /**
    * Donnée structurée hors curseurs (ex. la composition d'une vue) : rangée sous `key`,
    * validée par `sanitize`, ignorée par les contrôles et le schéma générique.

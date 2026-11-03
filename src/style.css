@@ -584,6 +584,20 @@ select {
 
 .controls details { border-bottom: 1px solid var(--line); padding: 4px 0 8px; }
 .controls summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--accent-2); }
+/* Grande catégorie (Surface, Atmosphère et météo…), repliable, ses rubriques dessous. */
+.controls details.controls-category { border-bottom: none; padding: 0; margin-top: 14px; }
+.controls details.controls-category > summary {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.controls details.controls-category > summary:hover { color: var(--text); }
+/* Rubriques d'une catégorie : légèrement en retrait sous son titre. */
+.controls details.controls-category > details { padding-left: 12px; }
 .row {
   display: grid;
   grid-template-columns: 110px 1fr 58px;

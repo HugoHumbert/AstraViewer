@@ -17,10 +17,12 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 const withNoise = (src: string) => src.replace('#include <noise>', noiseSrc).replace('#include <caps>', capsSrc).replace('#include <flake>', flakeSrc);
 
-export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds' | 'cities';
-const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4, cities: 5 };
-const SRGB_LAYERS: Layer[] = ['map', 'emissive', 'clouds', 'cities'];
-const LAYERS: Layer[] = ['map', 'normal', 'rough', 'emissive', 'clouds', 'cities'];
+export type Layer = 'map' | 'normal' | 'rough' | 'emissive' | 'clouds' | 'cities' | 'cirrus';
+const OUTPUT: Record<Layer, number> = { map: 0, normal: 1, rough: 2, emissive: 3, clouds: 4, cities: 5, cirrus: 6 };
+const SRGB_LAYERS: Layer[] = ['map', 'emissive', 'clouds', 'cities', 'cirrus'];
+const LAYERS: Layer[] = ['map', 'normal', 'rough', 'emissive', 'clouds', 'cities', 'cirrus'];
+/** Couches précalculées à demi-largeur (motifs doux : voiles d'altitude). */
+const HALF_LAYERS: Layer[] = ['cirrus'];
 
 /** Décalage de bruit déterministe à partir de la graine (petit, pour garder la précision float). */
 export function seedVector(seed: number): THREE.Vector3 {
@@ -76,7 +78,7 @@ export class PlanetBaker {
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uVolcanoes', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCapsEdge', 'uCloudEquator', 'uCloudBands', 'uCyclones',
-          'uCycloneSize', 'uCycloneLatitude', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
+          'uCycloneSize', 'uCycloneLatitude', 'uCirrus', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
           'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro', 'uVolcanoSites'].map((k) => [k, { value: null as unknown }]),
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
@@ -134,6 +136,7 @@ export class PlanetBaker {
 
   /** Cible d'une couche ; celle des villes n'est créée que pour une planète habitée. */
   private makeTarget(layer: Layer, width: number) {
+    if (HALF_LAYERS.includes(layer)) width /= 2;
     return new THREE.WebGLRenderTarget(width, width / 2, {
         type: THREE.UnsignedByteType,
         colorSpace: SRGB_LAYERS.includes(layer) ? THREE.SRGBColorSpace : THREE.NoColorSpace,
@@ -233,6 +236,7 @@ export class PlanetBaker {
     set('uCityMetro', p.cities.metro);
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
+    set('uCirrus', p.kind === 'terrestrial' ? p.clouds.cirrus : 0);
     set('uCyclones', p.storms.count);
     set('uCycloneSize', p.storms.size);
     set('uCycloneLatitude', THREE.MathUtils.degToRad(p.storms.latitude));

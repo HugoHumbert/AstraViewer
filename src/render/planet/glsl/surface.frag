@@ -44,6 +44,7 @@ uniform float uCloudCoverage, uCloudScale, uCloudSwirl, uCloudOpacity;
 uniform vec3 uCloudColor;
 uniform float uCloudEquator;  // -1 : nuages vers les pôles, 1 : à l'équateur
 uniform float uCloudBands;    // organisation en bandes de latitude
+uniform float uCirrus;        // voiles d'altitude (cirrus)
 uniform int uCyclones;
 uniform float uCycloneSize, uCycloneLatitude;
 
@@ -498,11 +499,41 @@ vec4 clouds(vec3 dir) {
   return vec4(uCloudColor, clamp(c * uCloudOpacity, 0.0, 1.0));
 }
 
+/**
+ * Voiles d'altitude (cirrus) : filaments fins étirés d'est en ouest par les vents d'altitude (bruit écrasé en
+ * latitude), ondulés, groupés en nappes ; dessinés sur une couche plus haute que les nuages.
+ */
+vec4 cirrus(vec3 dir) {
+  if (uCirrus <= 0.0) return vec4(uCloudColor, 0.0);
+  // Courants-jets : la nappe est cisaillée selon la latitude.
+  vec3 d = rotateAround(dir, vec3(0.0, 1.0, 0.0), sin(dir.y * 5.0 + uSeed.x) * 0.3);
+  // Domaine fortement déformé (les filaments s'enroulent), puis étiré d'est en ouest.
+  vec3 p0 = d * uCloudScale * 0.8 + uSeed * 0.41 + 300.0;
+  vec3 w = vec3(fbm(p0 + 2.0, 4), fbm(p0 + 5.0, 4), fbm(p0 + 9.0, 4));
+  vec3 dw = normalize(d + 0.25 * w);
+  vec3 q = vec3(dw.x, dw.y * 3.0, dw.z) * uCloudScale * 1.6 + uSeed * 0.41 + 300.0;
+  // Filaments : bruit lissé, fins traits doux (pas de crêtes vives : des rayures régulières).
+  float fibers = 0.0, amp = 0.6;
+  vec3 r = q;
+  for (int i = 0; i < 4; i++) {
+    fibers += amp * exp(-abs(snoise(r)) * 5.0);
+    r = r * vec3(2.0, 2.4, 2.0) + 7.3;
+    amp *= 0.5;
+  }
+  fibers *= 0.5 + 0.5 * (fbm(q * 0.7 + 21.0, 3) * 0.5 + 0.5);
+  // Nappes : où il y a des voiles, de plus en plus étendues avec le curseur.
+  float sheet = fbm(vec3(dir.x, dir.y * 2.0, dir.z) * uCloudScale * 0.5 + uSeed * 0.2 + 50.0, 4) * 0.5 + 0.5;
+  float where = smoothstep(0.75 - 0.55 * uCirrus, 0.95 - 0.45 * uCirrus, sheet);
+  float c = where * smoothstep(0.15, 0.75, fibers) * (0.35 + 0.4 * uCirrus);
+  return vec4(uCloudColor, clamp(c * uCloudOpacity, 0.0, 1.0));
+}
+
 // ----------------------------------------------------------------
 
 void main() {
   vec3 dir = dirFromUv(vUv);
   if (uOutput == 4) { outColor = uKind == 1 ? vec4(uCloudColor, 0.0) : clouds(dir); return; }
+  if (uOutput == 6) { outColor = uKind == 1 ? vec4(uCloudColor, 0.0) : cirrus(dir); return; }
 
   if (uKind == 1) {
     if (uOutput == 5) { outColor = floatingCities(dir); return; }
