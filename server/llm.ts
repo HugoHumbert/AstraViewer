@@ -273,13 +273,27 @@ export async function llmStatus(): Promise<LlmStatus> {
   return { providers };
 }
 
+/**
+ * Champs absents de la réponse repris de la fiche actuelle (récursivement). Sans grammaire imposée
+ * (schéma trop gros pour Claude, voir `claude.ts`), un modèle peut oublier un champ : en retouche, il
+ * doit garder sa valeur, pas revenir à celle par défaut.
+ */
+export function keepMissing(answer: unknown, current: unknown): unknown {
+  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!isObj(current)) return answer === undefined ? current : answer;
+  if (!isObj(answer)) return answer === undefined ? current : answer;
+  const out: Record<string, unknown> = { ...answer };
+  for (const [k, v] of Object.entries(current)) out[k] = k in answer ? keepMissing(answer[k], v) : v;
+  return out;
+}
+
 export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<GenerateResponse> {
   const raw = (await llmChat(req.provider, req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8)) as {
     name?: unknown;
     params?: unknown;
     moons?: unknown;
   };
-  const params = sanitize(spec, raw.params);
+  const params = sanitize(spec, req.current ? keepMissing(raw.params, sanitize(spec, req.current.params)) : raw.params);
   // La donnée hors curseurs n'est pas dans la fiche de l'IA : on garde celle de l'objet modifié.
   if (spec.extra && req.current) params[spec.extra.key] = sanitize(spec, req.current.params)[spec.extra.key];
   // Les modèles choisissent presque toujours les mêmes graines : on en tire une vraie pour un nouvel objet.

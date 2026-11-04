@@ -40,25 +40,49 @@ export function claudeStatus(): LlmStatus['providers'][number] {
   };
 }
 
+/**
+ * Schémas trop gros pour la sortie structurée (la planète, ~100 champs : « compiled grammar is too
+ * large ») : réponse par un appel d'outil non strict (même schéma, sans grammaire). On ne l'apprend
+ * qu'au premier refus, puis on s'en souvient pour ce schéma. Outil au choix du modèle (`auto`) avec une
+ * consigne : Sonnet 5.5 refuse un outil imposé (« tool_choice: type "tool" … not supported »).
+ */
+const tooLarge = new Set<string>();
+const TOOL = 'answer';
+
 export async function claudeChat(model: string, system: string, user: string, schema: object): Promise<unknown> {
   const apiKey = key();
   if (!apiKey) throw Object.assign(new Error('Clé Claude absente'), { status: 503, code: 'noKey' });
   // Client créé à chaque appel : il prend le `fetch` du moment (les tests le simulent).
   const client = new Anthropic({ apiKey, maxRetries: 1 });
-  let res: Anthropic.Beta.BetaMessage;
-  try {
-    res = await client.beta.messages.create({
+  const hosted = hostedSchema(schema) as Record<string, unknown>;
+  const id = JSON.stringify(hosted);
+  const ask = (asTool: boolean) =>
+    client.beta.messages.create({
       model,
       max_tokens: 16000,
-      system,
+      system: asTool ? `${system}
+
+Always answer by calling the "${TOOL}" tool, never in plain text.` : system,
       messages: [{ role: 'user', content: user }],
       // Effort explicite (Opus 5.5 le règle sinon à « medium », les autres à « high ») : choisir des
       // valeurs dans un schéma ne demande pas une longue réflexion.
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: hostedSchema(schema) as Record<string, unknown> } },
+      output_config: asTool ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: hosted } },
+      ...(asTool
+        ? { tools: [{ name: TOOL, description: 'Give the answer, following this schema.', input_schema: hosted as Anthropic.Beta.BetaTool.InputSchema }], tool_choice: { type: 'auto' as const } }
+        : {}),
       // Si les filtres de sécurité refusent la demande, Anthropic la confie à un autre modèle.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
     });
+  let res: Anthropic.Beta.BetaMessage;
+  try {
+    try {
+      res = await ask(tooLarge.has(id));
+    } catch (e) {
+      if (!(e instanceof Anthropic.BadRequestError) || !/grammar is too large/i.test(e.message) || tooLarge.has(id)) throw e;
+      tooLarge.add(id);
+      res = await ask(true);
+    }
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw providerError('providerAuth', 'Claude', e);
     if (e instanceof Anthropic.RateLimitError) throw providerError('providerRateLimit', 'Claude', e);
@@ -67,8 +91,16 @@ export async function claudeChat(model: string, system: string, user: string, sc
   }
   if (res.stop_reason === 'refusal') throw providerError('refused', 'Claude');
   if (res.stop_reason === 'max_tokens') throw providerError('providerFailed', 'Claude', new Error('réponse tronquée'));
+  console.log(`Claude ${res.model} : ${res.usage.input_tokens} jetons lus, ${res.usage.output_tokens} écrits`);
+  const tool = res.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use' && b.name === TOOL);
+  if (tool) return tool.input;
   const text = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text;
   if (!text) throw providerError('providerFailed', 'Claude', new Error('réponse vide'));
-  console.log(`Claude ${res.model} : ${res.usage.input_tokens} jetons lus, ${res.usage.output_tokens} écrits`);
-  return JSON.parse(text);
+  // Sans grammaire, le modèle peut entourer le JSON de texte : on garde l'objet.
+  const json = tooLarge.has(id) ? text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1) : text;
+  try {
+    return JSON.parse(json);
+  } catch (e) {
+    throw providerError('providerFailed', 'Claude', e);
+  }
 }

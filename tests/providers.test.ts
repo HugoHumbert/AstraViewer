@@ -8,6 +8,7 @@ import { FileStore } from '../server/store.ts';
 import { DemoInvites } from '../server/demo.ts';
 import { hostedSchema } from '../server/hostedSchema.ts';
 import { forgetKeys } from '../server/aiKeys.ts';
+import { keepMissing } from '../server/llm.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { jsonSchema } from '../shared/spec.ts';
 import { planetSpec } from '../shared/planet.ts';
@@ -150,6 +151,32 @@ describe('Claude et ChatGPT (réponses simulées)', () => {
     expect(req.body.system).toContain('planet');
   });
 
+  it('Claude : schéma trop gros pour la grammaire → appel d’outil imposé, retenu pour ce schéma', async () => {
+    stubFetch();
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    const star = { name: 'Véga', params: { temperature: 9000 } };
+    reply = () => {
+      const body = sent.at(-1)!.body;
+      if (body.output_config.format) return json({ type: 'error', error: { type: 'invalid_request_error', message: 'The compiled grammar is too large, which would cause performance issues.' } }, 400);
+      return claudeMessage([{ type: 'tool_use', id: 'tu_1', name: 'answer', input: star }], 'tool_use');
+    };
+    // Une étoile (pas la planète) : le schéma retenu ne doit pas changer les autres tests.
+    const ask = () => call(base, 'POST', '/api/llm/generate', { type: 'star', prompt: 'une étoile blanche', provider: 'claude', model: 'claude-haiku-5-5' });
+    const r = await ask();
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ name: 'Véga', params: { temperature: 9000 } });
+    expect(sent).toHaveLength(2);
+    expect(sent[1].body.tool_choice).toEqual({ type: 'auto' });
+    expect(sent[1].body.system).toContain('"answer" tool');
+    expect(sent[1].body.tools[0].input_schema.type).toBe('object');
+    expect(sent[1].body.output_config).toEqual({ effort: 'medium' });
+    // Ensuite, directement par l'outil : plus d'appel refusé.
+    sent = [];
+    expect((await ask()).status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.tool_choice).toBeTruthy();
+  });
+
   it('Claude : refus, clé refusée et quota traduits en causes connues', async () => {
     stubFetch();
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
@@ -240,5 +267,16 @@ describe('Claude et ChatGPT (réponses simulées)', () => {
     // Ni lecture ni modification des clés par un invité.
     expect((await call(demoBase, 'GET', '/api/settings/keys', undefined, guest)).status).toBe(403);
     expect((await call(demoBase, 'PUT', '/api/settings/keys/claude', { key: 'sk-ant-api03-abcdefghijklmnop-WXYZ' }, guest)).status).toBe(403);
+  });
+});
+
+describe('réponse incomplète du modèle', () => {
+  it('un champ oublié garde la valeur de la fiche actuelle, à toute profondeur', () => {
+    const current = { seed: 7, ocean: { level: 0.4, color: '#123456' }, rings: { enabled: true }, moons: [{ name: 'I' }] };
+    const answer = { ocean: { level: 0.8 }, rings: { enabled: false } };
+    expect(keepMissing(answer, current)).toEqual({ seed: 7, ocean: { level: 0.8, color: '#123456' }, rings: { enabled: false }, moons: [{ name: 'I' }] });
+    // Une réponse absente ou qui n'est pas un objet : la fiche actuelle, ou la réponse telle quelle.
+    expect(keepMissing(undefined, current)).toEqual(current);
+    expect(keepMissing({ seed: 9 }, { seed: 7 })).toEqual({ seed: 9 });
   });
 });
