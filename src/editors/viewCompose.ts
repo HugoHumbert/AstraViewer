@@ -42,13 +42,13 @@ export async function composeView(req: PromptRequest, progress: (text: string) =
   const create = async (type: string, description: string, label: string): Promise<Created> => {
     progress(t('view.creating', { step: ++step, total, name: label }));
     // Vraie création (pas une modification de l'objet par défaut : la « lune » serait une Terre retouchée).
-    const g = await api.generate({ type, prompt: description, provider: req.provider, model: req.model });
+    const g = await api.generate({ type, prompt: description, provider: req.provider, model: req.model, ticket: res.ticket });
     return { name: label, params: g.params as Params };
   };
   // Retouche d'un objet repris : modification par son générateur (la graine est gardée), nom inchangé.
   const edit = async (type: string, source: Created, instruction: string) => {
     progress(t('view.editing', { step: ++step, total, name: source.name }));
-    const g = await api.generate({ type, prompt: instruction, provider: req.provider, model: req.model, current: { name: source.name, params: source.params } });
+    const g = await api.generate({ type, prompt: instruction, provider: req.provider, model: req.model, current: { name: source.name, params: source.params }, ticket: res.ticket });
     return g.params as Params;
   };
 

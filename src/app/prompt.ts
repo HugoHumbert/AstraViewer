@@ -65,16 +65,28 @@ export class Prompt {
     this.render();
   }
 
-  /** Source affichée : toujours l'IA locale en démo (celle de l'hôte). */
+  /**
+   * IA imposée par le serveur, sans choix ni clé : la démo (l'IA locale de l'hôte) et le service en
+   * ligne (l'IA fournie, seule dans l'état renvoyé).
+   */
+  private managed() {
+    const s = this.opts.session();
+    return s.demo || !!s.accounts;
+  }
+
+  /** Source affichée : celle que le serveur impose, sinon celle choisie. */
   private current(): AiSourceId {
-    return this.opts.session().demo ? 'ollama' : (this.source ?? 'ollama');
+    const s = this.opts.session();
+    if (s.demo) return 'ollama';
+    if (s.accounts) return (this.status.providers[0]?.id as AiSourceId | undefined) ?? 'claude';
+    return this.source ?? 'ollama';
   }
 
   /** Onglets, puis selon la source : modèles, encart « sans IA » (locale) ou clé (hébergée). */
   render() {
     const source = this.current();
     const tabs = $('#ai-source-tabs');
-    tabs.hidden = this.opts.session().demo;
+    tabs.hidden = this.managed();
     renderSourceTabs(tabs, source, (id) => this.pickSource(id));
     const provider = this.status.providers.find((p) => p.id === source);
     this.available = !!provider?.available;
@@ -85,12 +97,16 @@ export class Prompt {
       this.modelSelect.add(new Option(m, `${source}:${m}`, false, saved ? saved === m : m === provider!.defaultModel));
     }
     $<HTMLButtonElement>('#edit').disabled = !this.available;
-    $('.tab[data-tab="prompt"]').classList.toggle('no-ai', !this.available);
-    $('#ai-note').textContent = source === 'ollama' ? t('ai.note.local') : t('ai.note.paid', { company: companyOf(source) });
+    const service = !!this.opts.session().accounts;
+    // Service en ligne : l'IA fournie, éventuellement indisponible un moment (pas d'encart d'installation).
+    $('.tab[data-tab="prompt"]').classList.toggle('no-ai', !this.available && !service);
+    $('#ai-note').textContent = service
+      ? t(this.available ? 'ai.note.service' : 'ai.note.serviceDown')
+      : source === 'ollama' ? t('ai.note.local') : t('ai.note.paid', { company: companyOf(source) });
 
     const keyBox = $('#ai-key');
-    keyBox.hidden = source === 'ollama';
-    if (source !== 'ollama') renderKeyForm(keyBox, source, this.keys?.[source], () => this.refresh());
+    keyBox.hidden = source === 'ollama' || this.managed();
+    if (source !== 'ollama' && !keyBox.hidden) renderKeyForm(keyBox, source, this.keys?.[source], () => this.refresh());
     this.renderSetup();
   }
 
@@ -125,7 +141,7 @@ export class Prompt {
     } catch {
       this.status = { providers: [] };
     }
-    if (!this.opts.session().demo) this.keys = await api.keys().catch(() => null);
+    if (!this.managed()) this.keys = await api.keys().catch(() => null);
     // Premier lancement : l'IA locale si elle marche, sinon une IA hébergée déjà configurée.
     if (!this.source) {
       const ready = this.status.providers.find((p) => p.id === 'ollama' && p.available) ?? this.status.providers.find((p) => p.available);

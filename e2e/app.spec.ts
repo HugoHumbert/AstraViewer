@@ -763,6 +763,8 @@ test('skybox enregistrée : le fond des autres onglets et les vues reprennent la
 test('sans IA : encart explicatif, installation du modèle, bascule vers les réglages', async ({ page }) => {
   let status: object = { providers: [{ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, reason: 'offline', error: 'fetch failed' }] };
   await page.route('**/api/llm/status', (r) => r.fulfill({ json: status }));
+  // Aucune clé, quelle que soit la machine (une clé dans le .env remplacerait le champ de saisie).
+  await page.route('**/api/settings/keys', (r) => r.fulfill({ json: { claude: { source: null, hint: null }, openai: { source: null, hint: null } } }));
   await page.route('**/api/llm/pull', (r) =>
     r.fulfill({ contentType: 'application/x-ndjson', body: ['{"status":"pulling","total":100,"completed":40}', '{"status":"success"}', ''].join('\n') }),
   );
@@ -1818,10 +1820,21 @@ test('vues : ajouter à la main un objet de la bibliothèque, un fond, une fiche
   expect(errors).toEqual([]);
 });
 
-test('service en ligne : connexion par code, jeton envoyé au serveur, déconnexion', async ({ page }) => {
-  // Comptes simulés : ni Supabase ni e-mail réels.
+test('service en ligne : connexion par code, jeton envoyé au serveur, IA fournie et quotas, déconnexion', async ({ page }) => {
+  // Comptes simulés : ni Supabase ni e-mail réels. Connecté, la session porte les quotas du compte.
+  const quota = { prompts: { used: 3, limit: 10 }, items: { used: 4, limit: 50 } };
   await page.route('**/api/session', (r) =>
-    r.fulfill({ json: { demo: false, accounts: { url: 'https://exemple.supabase.co', publishableKey: 'sb_publishable_test' } } }),
+    r.fulfill({
+      json: {
+        demo: false,
+        accounts: { url: 'https://exemple.supabase.co', publishableKey: 'sb_publishable_test' },
+        ...(r.request().headers().authorization ? { user: { email: 'hugo@exemple.fr' }, quota } : {}),
+      },
+    }),
+  );
+  // Le serveur ne montre que l'IA fournie.
+  await page.route('**/api/llm/status', (r) =>
+    r.fulfill({ json: { providers: [{ id: 'claude', label: 'Claude (Anthropic)', available: true, models: ['claude-haiku-5-5'], defaultModel: 'claude-haiku-5-5' }] } }),
   );
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -1876,6 +1889,15 @@ test('service en ligne : connexion par code, jeton envoyé au serveur, déconnex
   expect(new Set(auth)).toEqual(new Set([`Bearer ${token}`]));
   // Pas de dossier des créations dans le service en ligne.
   expect(calls.some((u) => u.includes('/api/settings/library'))).toBe(false);
+  // IA fournie : ni onglets de source ni clé à saisir, prompts restants dans l'en-tête.
+  await expect(page.locator('#demo-badge')).toHaveText('Prompts : 7');
+  await expect(page.locator('#demo-badge')).toHaveAttribute('title', /Créations enregistrées : 4 sur 50/);
+  await expect(page.locator('#ai-source-tabs')).toBeHidden();
+  await expect(page.locator('#ai-key')).toBeHidden();
+  await expect(page.locator('#ai-note')).toHaveText('IA fournie par AstraViewer (Claude, d’Anthropic).');
+  await expect(page.locator('#prompt')).toBeVisible();
+  await expect(page.locator('#model')).toHaveValue('claude:claude-haiku-5-5');
+  expect(calls.some((u) => u.includes('/api/settings/keys'))).toBe(false);
 
   await page.click('#settings-btn');
   await expect(page.locator('#account-setting')).toContainText('hugo@exemple.fr');

@@ -10,6 +10,7 @@ import { specs } from '../shared/registry.ts';
 import { startTunnel } from './tunnel.ts';
 import { SupabaseStore } from './supabaseStore.ts';
 import { SupabaseAccounts } from './accounts.ts';
+import { SupabaseUsage } from './usage.ts';
 
 const DEFAULT_LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
 const SETTINGS = process.env.ASTRA_SETTINGS_FILE ?? join(ROOT, '.astra', 'settings.json');
@@ -26,8 +27,22 @@ if (service) {
     console.error('Service en ligne : SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY et SUPABASE_SECRET_KEY sont nécessaires (.env).');
     process.exit(1);
   }
-  createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable) }).listen(PORT, () =>
-    console.log(`Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host})`),
+  // IA fournie (clé ANTHROPIC_API_KEY du serveur) et quotas par compte, réglables.
+  const limit = (name: string, fallback: number) => {
+    const n = Number(process.env[name] ?? fallback);
+    return Number.isInteger(n) && n >= 0 ? n : fallback;
+  };
+  const options = {
+    provider: 'claude' as const,
+    model: process.env.SERVICE_MODEL ?? 'claude-haiku-5-5',
+    usage: new SupabaseUsage(url, secret),
+    promptsPerDay: limit('SERVICE_PROMPTS_PER_DAY', 10),
+    maxItems: limit('SERVICE_MAX_ITEMS', 50),
+  };
+  createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable), service: options }).listen(PORT, () =>
+    console.log(
+      `Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host} ; IA : ${options.model}, ${options.promptsPerDay} prompts par jour, ${options.maxItems} créations)`,
+    ),
   );
 } else if (!demo) {
   // Dossier choisi dans l'interface (`.astra/settings.json`), sinon `library/`.

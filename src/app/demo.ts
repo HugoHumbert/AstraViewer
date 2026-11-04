@@ -3,7 +3,10 @@ import { api } from '../api.ts';
 import { getLocale, onLocaleChange, t } from '../i18n/index.ts';
 import { $ } from '../ui/dom.ts';
 
-/** Démo sur invitation (`npm run demo`) : session de l'invité, badge des prompts restants, écran d'accueil. */
+/**
+ * Session : démo sur invitation (`npm run demo`, invité, écran d'accueil) et badge des prompts restants
+ * (invité de la démo, ou compte du service en ligne avec ses quotas).
+ */
 export class DemoSession {
   info: SessionInfo = { demo: false };
 
@@ -25,9 +28,18 @@ export class DemoSession {
     return this.info.demo && !this.info.guest;
   }
 
-  /** Badge de l'invité : prompts restants aujourd'hui (détail et date d'expiration au survol). */
+  /** Badge de l'invité ou du compte : prompts restants aujourd'hui (détail au survol). */
   private renderBadge() {
     const badge = $('#demo-badge');
+    const q = this.info.quota;
+    if (q) {
+      const left = Math.max(0, q.prompts.limit - q.prompts.used);
+      badge.hidden = false;
+      badge.textContent = t('quota.badge', { left });
+      badge.title = t('quota.badgeTitle', { left, limit: q.prompts.limit, items: q.items.used, maxItems: q.items.limit });
+      badge.classList.toggle('empty', left === 0);
+      return;
+    }
     const g = this.info.guest;
     badge.hidden = !g;
     if (!g) return;

@@ -239,6 +239,8 @@ let catalogTimer: number | undefined;
  */
 function libraryChanged(type: string, id: string, params: Params | null) {
   if (type === 'skybox') background.libraryChanged(id, params);
+  // Service en ligne : le badge compte aussi les créations enregistrées.
+  if (demo.info.quota) demo.refresh();
   // Une seule relecture du catalogue pour une suppression multiple.
   clearTimeout(catalogTimer);
   catalogTimer = window.setTimeout(() => scene.refreshCatalog(), 50);
@@ -281,7 +283,7 @@ const prompt = new Prompt(app, {
   completing: () => scene.autocomplete.open,
   done: (type, ok) => {
     if (ok && type === 'view' && editor.type === 'view') scene.sync();
-    if (demo.info.demo) demo.refresh();
+    if (demo.info.demo || demo.info.quota) demo.refresh();
   },
 });
 
@@ -463,7 +465,11 @@ const warmedUp = Promise.race([
 await demo.refresh();
 // Service en ligne : session du compte (sans elle, écran de connexion et rien d'autre).
 const account = new Account();
-if (demo.info.accounts) await account.start(demo.info.accounts, $('#account-setting'));
+if (demo.info.accounts) {
+  await account.start(demo.info.accounts, $('#account-setting'));
+  // Relue avec le jeton du compte : ses quotas (prompts du jour, créations).
+  if (!account.locked) await demo.refresh();
+}
 const locked = demo.locked || account.locked;
 if (demo.locked) demo.showGate();
 else if (account.locked) account.showGate();

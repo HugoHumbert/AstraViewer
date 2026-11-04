@@ -61,6 +61,8 @@ export interface SessionInfo {
   accounts?: { url: string; publishableKey: string };
   /** Compte connecté (service en ligne, si la requête portait une session valide). */
   user?: { email: string | null };
+  /** Service en ligne : prompts du jour (UTC) et créations enregistrées, avec leurs limites. */
+  quota?: { prompts: { used: number; limit: number }; items: { used: number; limit: number } };
 }
 
 /** Dossier de la bibliothèque (application locale seulement). */
@@ -95,6 +97,8 @@ export interface GenerateRequest {
   nameIsPlaceholder?: boolean;
   /** Derniers prompts sur cet objet, du plus ancien au plus récent (contexte : « encore plus », « non, l'inverse »). */
   history?: string[];
+  /** Service en ligne : objet d'une vue, payé par le prompt de la vue (ticket de `ComposeResponse`). */
+  ticket?: string;
 }
 
 /** Nombre de prompts précédents envoyés à l'IA avec une demande. */
@@ -152,4 +156,6 @@ export interface ComposeResponse {
   lightFrom: number;
   camera: { fov: number };
   light: { azimuth: number; elevation: number; color: string };
+  /** Service en ligne : paie les créations et retouches qui suivent (`GenerateRequest.ticket`). */
+  ticket?: string;
 }

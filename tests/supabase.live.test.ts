@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { createApp } from '../server/app.ts';
 import { SupabaseAccounts } from '../server/accounts.ts';
 import { SupabaseStore } from '../server/supabaseStore.ts';
+import { SupabaseUsage } from '../server/usage.ts';
 
 /**
  * Essai contre le vrai projet Supabase de `.env` (projet d'essai, jamais celui en ligne) :
@@ -101,5 +102,27 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
 
     expect((await call('DELETE', '/api/library/planet/essai', alice.token)).status).toBe(200);
     expect((await call('GET', '/api/library/planet', alice.token)).body).toEqual([]);
+  });
+
+  it('compte les prompts du jour sans dépasser la limite, même en même temps', async () => {
+    const carol = await account();
+    const usage = new SupabaseUsage(url, env.SUPABASE_SECRET_KEY!);
+    const day = '2026-01-01';
+    const granted = await Promise.all(Array.from({ length: 5 }, () => usage.consume(carol.id, day, 3)));
+    expect(granted.filter(Boolean)).toHaveLength(3);
+    expect(await usage.used(carol.id, day)).toBe(3);
+    await usage.refund(carol.id, day);
+    expect(await usage.used(carol.id, day)).toBe(2);
+    expect(await usage.consume(carol.id, day, 0)).toBe(false);
+    // Ni la table ni les fonctions ne sont atteignables avec la clé publique, même connecté.
+    const client = createClient(url, env.SUPABASE_PUBLISHABLE_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { authorization: `Bearer ${carol.token}` } },
+    });
+    expect((await client.rpc('consume_prompt', { p_user: carol.id, p_day: day, p_limit: 100 })).error).not.toBeNull();
+    expect((await client.rpc('refund_prompt', { p_user: carol.id, p_day: day })).error).not.toBeNull();
+    const read = await client.from('prompt_usage').select('prompts');
+    expect(read.error !== null || read.data?.length === 0).toBe(true);
+    expect(await usage.used(carol.id, day)).toBe(2);
   });
 });

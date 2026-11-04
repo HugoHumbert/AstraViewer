@@ -132,7 +132,8 @@ tunnel, local AI only). Guide (in French): [docs/demo.md](docs/demo.md).
 ## Online service (in progress)
 
 The same code also runs as an online service with accounts (sign-in with a code received by email, creations
-stored online, available on every device). It uses [Supabase](https://supabase.com) for accounts, database and
+stored online, available on every device). The AI is provided (Claude Haiku, with the server's key), with
+per-account quotas: `SERVICE_PROMPTS_PER_DAY` (10) and `SERVICE_MAX_ITEMS` (50). It uses [Supabase](https://supabase.com) for accounts, database and
 thumbnails: `SUPABASE_*` in `.env` (see [.env.example](.env.example)), tables in
 [supabase/migrations/](supabase/migrations/). Notes (in French) in [CLAUDE.md](CLAUDE.md).
 
