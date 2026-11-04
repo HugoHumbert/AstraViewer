@@ -35,6 +35,8 @@ export function createRingShadowUniforms() {
     uCityFine: { value: 0 },
     /** Plan des rues : 0 quadrillage, 1 hexagones, 2 concentrique, 3 organique, 4 mélange (un par quartier). */
     uCityPattern: { value: 0 },
+    /** Taille du maillage des villes (quartiers, rues, parcelles), 1 = taille d'origine. */
+    uCityScale: { value: 1 },
     uCityDayColor: { value: new THREE.Color(0.5, 0.5, 0.5) },
     // Villes en flocons : sites, quantité, métropoles et graine (les mêmes que pour le précalcul).
     uFlakeSites: { value: Array.from({ length: 96 }, () => new THREE.Vector3(0, 1, 0)) },
@@ -477,8 +479,8 @@ ${noiseSrc}
 // Villes telluriques de près (CITY_FINE) : multiplicateur des lumières de nuit, appliqué à l'émission.
 float gCityNight = 1.0;
 vec2 gCityJitter = vec2(0.0);
-uniform float uCityFine, uCityPattern;
-const float CITY_DISTRICT = 0.008;  // taille d'un quartier (radians)
+uniform float uCityFine, uCityPattern, uCityScale;
+#define CITY_DISTRICT (0.008 * uCityScale)  // taille d'un quartier (radians)
 // Part visible d'un motif de période w : nulle sous six pixels, entière au-delà de douze (seulement de près).
 float cityVis(float w, float px) { return smoothstep(6.0, 12.0, w / px); }
 // Rue de demi-largeur e (en mailles) au bord de chaque maille, adoucie sur aa (pixel en mailles).
@@ -578,9 +580,12 @@ vec2 cityFine(vec3 p, float px) {
   // Avenues : toutes les quatre rues (pas au bord des quartiers : on y voyait un pavage).
   float va = cityVis(4.0 * g, px);
   vec2 w = vec2(u, v);
-  float ave = cityCell(w * 0.25, 0.03, aa * 0.25, pat, c * 0.25).x;
-  day *= mix(1.0, 1.0 - 0.3 * ave, va);
-  night *= mix(1.0, 0.85 + 1.0 * ave, va);
+  // Largeur d'au moins un pixel environ : à leur apparition (écartement de six pixels), elles n'en faisaient
+  // qu'un tiers et restaient invisibles sur un écran peu dense. Plus sombres que les rues, plus éclairées la nuit.
+  float aveE = max(0.03, 0.6 * px / (4.0 * g));
+  float ave = cityCell(w * 0.25, aveE, aa * 0.25, pat, c * 0.25).x;
+  day *= mix(1.0, 1.0 - 0.55 * ave, va);
+  night *= mix(1.0, 0.8 + 1.6 * ave, va);
   // Rues et îlots.
   float vs = cityVis(g, px);
   if (vs > 0.0) {

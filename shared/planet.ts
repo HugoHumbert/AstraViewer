@@ -134,6 +134,7 @@ export const planetSpec: ObjectSpec = {
             { value: 'mixed', label: 'Mélange' },
           ],
         },
+        { type: 'number', key: 'blockSize', label: 'Taille du maillage', min: 0.3, max: 3, step: 0.05, default: 1, visibleIf: (p) => p.kind !== 'gas', doc: 'Scale of the street layout seen up close (districts, blocks, streets): 0.3 = dense fine mesh, 1 = default, 3 = huge blocks and wide avenues' },
       ],
     },
     {
@@ -236,7 +237,7 @@ export interface PlanetParams {
   land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
   ice: { caps: number; balance: number; edge: number; color: string };
   lava: { amount: number; volcanoes: number; color: string; intensity: number };
-  cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string; pattern: CityPattern };
+  cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string; pattern: CityPattern; blockSize: number };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
   gasStorms: { count: number; great: number; greatLatitude: number; greatLongitude: number; size: number; stretch: number; swirl: number; latitude: number; color: string; strength: number };
   clouds: { coverage: number; size: number; swirl: number; opacity: number; color: string; equator: number; bands: number; thickness: number; cirrus: number; shadows: number; volumetric: boolean };

@@ -143,6 +143,7 @@ export class PlanetObject extends THREE.Group {
     this.ringUniforms.uCityDetail.value = p.kind === 'gas' && p.cities.amount > 0 ? Math.min(1, p.cities.day * 2.5) : 0;
     this.ringUniforms.uCityFine.value = p.kind === 'terrestrial' && cities ? 1 : 0;
     this.ringUniforms.uCityPattern.value = Math.max(0, CITY_PATTERNS.indexOf(p.cities.pattern));
+    this.ringUniforms.uCityScale.value = p.cities.blockSize;
     this.ringUniforms.uCityDayColor.value.set(p.cities.dayColor);
     // Villes en flocons : mêmes sites et même croissance que le précalcul (flake.glsl).
     if (p.kind === 'gas' && p.cities.amount > 0) {

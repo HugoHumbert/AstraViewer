@@ -190,6 +190,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   Voronoï, distance exacte au bord en deux passes), mélange (un plan tiré par quartier). `cityCell` (`ringShadow.ts`)
   sert aux trois échelles (avenues = même plan à 4 mailles, rues, parcelles au tiers) ; rang dans `CITY_PATTERNS`
   (`shared/planet.ts`) = uniforme `uCityPattern`. Rendu seulement, hors précalcul ; masqué sur une géante gazeuse.
+  **Taille du maillage** (`cities.blockSize`, ×1 par défaut, 0,3 à 3 ; `uCityScale` multiplie `CITY_DISTRICT`, donc
+  quartiers, rues et parcelles ensemble). Avenues d'au moins ≈ 1 pixel de large (`aveE`) et plus contrastées
+  (signalé par Hugo : presque invisibles selon l'écran) : elles apparaissent à 6 pixels d'écartement, où leur
+  largeur d'origine ne faisait qu'un tiers de pixel.
   **Villes flottantes** des géantes gazeuses (`floatingCities`) : mêmes sites sans test de terrain (pas près des
   pôles), une soixantaine au plus, chacune une « lanterne » : amas compact de points lumineux nets, contour
   irrégulier (deux quartiers satellites), cœur et halo de lumière diffusée par les nuages ; profondeur propre à

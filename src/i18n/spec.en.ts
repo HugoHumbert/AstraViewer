@@ -56,6 +56,7 @@ export const specEn: Record<string, string> = {
   'planet.cities.pattern.radial': 'Concentric',
   'planet.cities.pattern.organic': 'Organic',
   'planet.cities.pattern.mixed': 'Mixed',
+  'planet.cities.blockSize': 'Mesh size',
   'planet.gas': 'Gas bands',
   'planet.gas.bands': 'Band count',
   'planet.gas.turbulence': 'Turbulence',
