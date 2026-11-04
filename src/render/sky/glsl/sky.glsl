@@ -58,26 +58,60 @@ vec4 skyDiffuse(vec3 dir) {
   vec3 col = uBackground;
   float trans = 1.0;
 
-  if (uMwIntensity > 0.0) {
-    float lat = dot(dir, uMwNormal);
-    // Bords irréguliers : la latitude est perturbée par du bruit.
-    float latW = lat + 0.4 * uMwWidth * fbm(dir * 4.0 + uSeed, 5);
-    float band = exp(-latW * latW / (uMwWidth * uMwWidth));
-    float coreD = max(dot(dir, uMwCoreDir), 0.0);
-    float bulge = pow(coreD, 10.0) * exp(-lat * lat / (uMwWidth * uMwWidth * 4.0));
-    // Nuages d'étoiles à moyenne échelle, et grain des étoiles non résolues.
-    float clouds = smoothstep(0.25, 0.8, fbm(dir * 7.0 + uSeed * 1.3, 6) * 0.5 + 0.5);
-    float grain = fbm(dir * 90.0 + uSeed * 2.1, 3) * 0.5 + 0.5;
-    float lum = band * (0.2 + 0.8 * clouds) * (0.5 + grain * grain);
-    vec3 light = uMwColor * lum * (0.3 + 0.7 * coreD) + uMwCoreColor * bulge * uMwCore * (0.6 + 0.8 * grain) * 1.5;
+  float mwLat = dot(dir, uMwNormal);
+  // Rien à calculer loin de la bande (au-delà de son halo).
+  if (uMwIntensity > 0.0 && abs(mwLat) < uMwWidth * 5.0) {
+    // Repère galactique : latitude (sinus) et longitude, 0 vers le cœur. Références : photo d'Hugo et
+    // panorama du ciel entier de l'ESO (eso0932a).
+    vec3 east = normalize(cross(uMwNormal, uMwCoreDir));
+    float lat = mwLat;
+    float lon = atan(dot(dir, east), dot(dir, uMwCoreDir));
+    float w = uMwWidth;
+    // Disque : plus lumineux, plus épais et plus chaud vers le cœur ; bords irréguliers.
+    float inner = exp(-abs(lon) / 1.2);
+    float thick = w * (0.5 + 0.5 * inner);
+    float latW = lat + 0.3 * thick * fbm(dir * 3.0 + uSeed, 4);
+    float disc = exp(-latW * latW / (thick * thick)) * (0.45 + 0.55 * inner);
+    float glow = exp(-lat * lat / (thick * thick * 6.0)) * (0.3 + 0.7 * inner);
+    // Bulbe : grand ovale lisse (deux fois plus long que haut), aux bords doux.
+    vec2 bq = vec2(lon / (2.1 * w), lat / (1.0 * w));
+    float bulge = exp(-2.2 * pow(dot(bq, bq), 0.75));
 
-    // Rifts de poussière : filaments sombres à bords nets au centre de la bande.
-    float w = uMwWidth * 0.55;
-    float laneMask = exp(-lat * lat / (w * w));
-    float lanes = smoothstep(0.5, 0.8, ridged(dir * 3.5 + uSeed * 0.7, 7, 0.5));
-    float dust = clamp(uMwDust * laneMask * lanes * 1.4, 0.0, 1.0);
-    col += light * uMwIntensity * 0.12 * (1.0 - 0.95 * dust);
-    trans *= 1.0 - 0.9 * dust;
+    // Nuages d'étoiles marbrés : une rivière continue modulée à trois échelles (jamais éteinte :
+    // sinon des touffes isolées), puis un grain fin d'étoiles non résolues.
+    float c1 = fbm(dir * 5.0 + uSeed * 1.3, 5) * 0.5 + 0.5;
+    float c2 = fbm(dir * 16.0 + uSeed * 1.7, 5) * 0.5 + 0.5;
+    float c3 = fbm(dir * 48.0 + uSeed * 2.3, 4) * 0.5 + 0.5;
+    float grain = fbm(dir * 160.0 + uSeed * 2.9, 2) * 0.5 + 0.5;
+    float fine = fbm(dir * 420.0 + uSeed * 3.7, 2) * 0.5 + 0.5;
+    float clouds = (0.4 + 0.6 * smoothstep(0.3, 0.7, c1)) * (0.45 + 1.1 * smoothstep(0.35, 0.8, c2)) * (0.6 + 0.8 * c3 * c3)
+      * (0.7 + 0.6 * grain * grain) * (0.65 + 0.8 * fine * fine);
+
+    // Poussière : épaisseur optique en volutes de dentelle (bruit déformé, deux natures), serrée dans
+    // le plan, avec des traînées qui débordent ; bien plus dense vers le cœur. Elle rougit ce qu'elle
+    // voile (brun rouille), ne noircit que là où elle est épaisse.
+    float dLat = lat - 0.2 * w * fbm(dir * 2.0 + uSeed * 0.7 + 9.0, 3);
+    float plane = exp(-dLat * dLat / (w * w * 0.3));
+    float streamers = exp(-lat * lat / (w * w * 3.0));
+    vec3 q = dir * 4.5 + uSeed * 0.4 + 0.22 * vec3(fbm(dir * 3.0 + 1.7, 3), fbm(dir * 3.0 + 8.3, 3), fbm(dir * 3.0 + 4.1, 3));
+    float smoke = fbm(q, 6) * 0.5 + 0.5;
+    float lace = ridged(q * 2.3, 5, 0.3);
+    float tau = plane * (2.6 * smoothstep(0.48, 0.68, smoke) + 1.2 * smoothstep(0.55, 0.8, lace))
+      + streamers * 1.4 * smoothstep(0.62, 0.85, smoke);
+    // Bords déchiquetés à petite échelle (sinon des éclats lisses de près).
+    tau *= 0.45 + 1.1 * (fbm(dir * 40.0 + uSeed * 4.3, 4) * 0.5 + 0.5);
+    tau *= uMwDust * 1.5 * (0.3 + 0.7 * inner);
+    vec3 ext = exp(-tau * vec3(0.7, 1.0, 1.5));
+
+    // Régions HII : petits nœuds roses dans le plan.
+    float hii = smoothstep(0.8, 0.93, fbm(dir * 28.0 + uSeed * 5.1, 3) * 0.5 + 0.5) * plane * (0.4 + 0.6 * inner);
+
+    vec3 discColor = mix(uMwColor, uMwCoreColor, 0.6 * inner * inner);
+    vec3 light = discColor * (disc * clouds + glow * 0.1)
+      + uMwCoreColor * bulge * uMwCore * (0.8 + 0.4 * c2) * 3.5
+      + vec3(1.0, 0.3, 0.55) * hii * clouds * 0.6;
+    col += light * ext * uMwIntensity * 0.22;
+    trans *= mix(1.0, ext.g, 0.92);
   }
 
   if (uNebAmount > 0.0) {
@@ -163,7 +197,7 @@ vec3 starLayer(vec3 dir, float cells, float prob, float sigma, float seed) {
 vec3 stars(vec3 dir, float pixelAngle) {
   if (uStarDensity <= 0.0) return vec3(0.0);
   float sigma = pixelAngle * 0.6 * uStarSize;
-  float boost = 1.0 + 2.5 * milkyWayBand(dir) * min(uMwIntensity, 1.0);
+  float boost = 1.0 + 4.0 * milkyWayBand(dir) * min(uMwIntensity * 1.5, 1.0);
   vec3 col = vec3(0.0);
 
   // Couche des étoiles brillantes, peu nombreuses, avec halo : voisinage 3x3x3.

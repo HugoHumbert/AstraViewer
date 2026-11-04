@@ -28,8 +28,8 @@ export const skyboxSpec: ObjectSpec = {
         { type: 'number', key: 'rotation', label: 'Rotation (°)', min: 0, max: 360, step: 1, default: 40, doc: 'Where the bright galactic core sits around the horizon, degrees' },
         { type: 'number', key: 'core', label: 'Bulbe central', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Brightness of the galactic core bulge' },
         { type: 'number', key: 'dust', label: 'Bandes de poussière', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Dark dust lanes along the band' },
-        { type: 'color', key: 'color', label: 'Couleur', default: '#cfc4b0', doc: 'Band color (Milky Way: warm white)' },
-        { type: 'color', key: 'coreColor', label: 'Couleur du bulbe', default: '#ffd9a0', doc: 'Core bulge color' },
+        { type: 'color', key: 'color', label: 'Couleur', default: '#c8cde4', doc: 'Disc color (Milky Way: bluish grey white)' },
+        { type: 'color', key: 'coreColor', label: 'Couleur du bulbe', default: '#f4d8b2', doc: 'Core bulge color, also warms the disc near the core (Milky Way: cream)' },
       ],
     },
     {
