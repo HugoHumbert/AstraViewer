@@ -38,6 +38,7 @@ import { Importer } from './app/importer.ts';
 import { Prompt } from './app/prompt.ts';
 import { Exports } from './app/exports.ts';
 import { DemoSession } from './app/demo.ts';
+import { Account } from './app/account.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const mobile = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
@@ -460,16 +461,22 @@ const warmedUp = Promise.race([
   new Promise((resolve) => setTimeout(resolve, 20000)),
 ]);
 await demo.refresh();
+// Service en ligne : session du compte (sans elle, écran de connexion et rien d'autre).
+const account = new Account();
+if (demo.info.accounts) await account.start(demo.info.accounts, $('#account-setting'));
+const locked = demo.locked || account.locked;
 if (demo.locked) demo.showGate();
+else if (account.locked) account.showGate();
 // Le motif du refus d'une invitation (`?invite=expired`) ne sert qu'une fois.
 if (location.search.includes('invite=')) history.replaceState(null, '', location.pathname);
-if (!demo.locked) {
+if (!locked) {
   await warmedUp;
   showEditorUi();
   editor.activate();
   setObject(null, state().name, state().params, false);
   library.refresh();
-  if (!demo.info.demo) folderPanel.refresh();
+  // Dossier des créations : application locale seulement.
+  if (!demo.info.demo && !demo.info.accounts) folderPanel.refresh();
   prompt.refresh();
   background.refresh().then(() => background.apply());
 }
@@ -481,7 +488,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   setTimeout(() => (loading.hidden = true), 400);
   // Puis, en arrière-plan, les shaders des autres onglets (le trou noir figeait la page 1,5 s).
   // L'onglet affiché aussi : ses options masquées (nuages volumétriques) ne sont pas encore compilées.
-  if (!demo.locked) for (const e of Object.values(editors)) e.warmUp?.().catch(() => undefined);
+  if (!locked) for (const e of Object.values(editors)) e.warmUp?.().catch(() => undefined);
 }));
 
 // Accès pour le débogage et les tests depuis la console.

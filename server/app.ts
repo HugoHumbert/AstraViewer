@@ -14,6 +14,7 @@ import { claudeCheckKey } from './claude.ts';
 import { openaiCheckKey } from './openai.ts';
 import type { DemoInvites, Invite } from './demo.ts';
 import type { LibraryFolder } from './libraryFolder.ts';
+import type { Accounts, AccountUser } from './accounts.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -60,10 +61,18 @@ export interface AppOptions {
   queue?: AiQueue;
   /** Dossier de la bibliothèque modifiable depuis l'interface (application locale seulement). */
   libraryFolder?: LibraryFolder;
+  /**
+   * Service en ligne : chaque requête porte le jeton de session d'un compte (`Authorization: Bearer`),
+   * sinon l'API répond 401 (`signIn`). Rien de ce qui touche à la machine du serveur (clés,
+   * installation de modèles, dossier) n'est permis.
+   */
+  accounts?: Accounts;
 }
 
 export function createApp(store: LibraryStore, options: AppOptions = {}) {
-  const { demo } = options;
+  const { demo, accounts } = options;
+  /** Application sur la machine de son utilisateur (ni démo, ni service en ligne). */
+  const local = !demo && !accounts;
   const queue = options.queue ?? new AiQueue();
   const app = express();
   // En démo, une fiche et sa vignette suffisent : pas de quoi remplir le disque de l'hôte.
@@ -72,7 +81,23 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   // ---------------------------------------------------------------- mode démo
   const guests = new WeakMap<express.Request, Invite>();
   const guestOf = (req: express.Request) => guests.get(req);
-  const userOf = demo ? (req: express.Request) => guestOf(req)!.id : (options.userOf ?? (() => LOCAL_USER));
+  const members = new WeakMap<express.Request, AccountUser>();
+  const userOf = demo
+    ? (req: express.Request) => guestOf(req)!.id
+    : accounts
+      ? (req: express.Request) => members.get(req)!.id
+      : (options.userOf ?? (() => LOCAL_USER));
+
+  // ---------------------------------------------------------------- service en ligne
+  if (accounts) {
+    app.use('/api', async (req, _res, next) => {
+      const auth = req.headers.authorization ?? '';
+      const user = auth.startsWith('Bearer ') ? await accounts.verify(auth.slice(7).trim()) : null;
+      if (user) members.set(req, user);
+      else if (req.path !== '/session') throw fail(401, 'signIn', 'Connexion requise');
+      next();
+    });
+  }
 
   if (demo) {
     // Derrière le tunnel (cloudflared, en local), `req.secure` suit l'en-tête X-Forwarded-Proto.
@@ -104,6 +129,11 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     const invite = guestOf(req);
     const info: SessionInfo = { demo: !!demo };
     if (demo && invite) info.guest = { name: invite.name, expiresAt: invite.expiresAt, prompts: demo.quota(invite) };
+    if (accounts) {
+      info.accounts = accounts.client;
+      const member = members.get(req);
+      if (member) info.user = { email: member.email };
+    }
     res.json(info);
   });
 
@@ -154,14 +184,14 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   // les invités n'ont pas à toucher aux clés de l'hôte.
   const checkKey: Record<HostedProvider, (key: string) => Promise<void>> = { claude: claudeCheckKey, openai: openaiCheckKey };
   function hostedProvider(req: express.Request): HostedProvider {
-    if (demo) throw fail(403, 'forbidden', 'Clés non modifiables en démo');
+    if (!local) throw fail(403, 'forbidden', 'Clés non modifiables ici');
     const p = req.params.provider as HostedProvider;
     if (!HOSTED_PROVIDERS.includes(p)) throw Object.assign(new Error(`Fournisseur inconnu : ${p}`), { status: 404 });
     if (keyInfo(p).source === 'env') throw fail(409, 'keyFromEnv', 'Clé fixée dans .env');
     return p;
   }
   app.get('/api/settings/keys', (_req, res) => {
-    if (demo) throw fail(403, 'forbidden', 'Clés non visibles en démo');
+    if (!local) throw fail(403, 'forbidden', 'Clés non visibles ici');
     res.json(Object.fromEntries(HOSTED_PROVIDERS.map((p) => [p, keyInfo(p)])));
   });
   app.put('/api/settings/keys/:provider', async (req, res) => {
@@ -180,7 +210,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
 
   // Dossier de la bibliothèque (application locale : ni en démo, ni sur un service en ligne).
   const folder = () => {
-    if (demo || !options.libraryFolder) throw fail(403, 'forbidden', 'Dossier non modifiable ici');
+    if (!local || !options.libraryFolder) throw fail(403, 'forbidden', 'Dossier non modifiable ici');
     return options.libraryFolder;
   };
   app.get('/api/settings/library', async (_req, res) => {
@@ -203,7 +233,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   // Installation du modèle recommandé (et de lui seul : pas de téléchargement arbitraire).
   // Réponse en NDJSON : une ligne de progression par étape, une ligne `error` en cas d'échec.
   app.post('/api/llm/pull', async (_req, res) => {
-    if (demo) throw fail(403, 'forbidden', 'Installation impossible en démo');
+    if (!local) throw fail(403, 'forbidden', 'Installation impossible ici');
     res.setHeader('content-type', 'application/x-ndjson');
     try {
       for await (const p of ollamaPull(RECOMMENDED_MODEL.model)) {
@@ -246,12 +276,12 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   app.get('/api/library/:type', async (req, res) => {
     const { type } = req.params;
     checkType(type);
-    const entries: LibraryEntry[] = (await store.list(userOf(req), type)).map(({ item, hasThumbnail }) => ({
+    const entries: LibraryEntry[] = (await store.list(userOf(req), type)).map(({ item, hasThumbnail, thumbUrl }) => ({
       id: item.id,
       type,
       name: item.name,
       updatedAt: item.updatedAt,
-      thumb: hasThumbnail ? `/api/library/${type}/${item.id}/thumb.png?v=${encodeURIComponent(item.updatedAt)}` : null,
+      thumb: thumbUrl ?? (hasThumbnail ? `/api/library/${type}/${item.id}/thumb.png?v=${encodeURIComponent(item.updatedAt)}` : null),
     }));
     entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     res.json(entries);
@@ -285,9 +315,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     const { name, params, thumbnail } = req.body as { name: string; params: unknown; thumbnail?: string };
     const prev = await store.get(user, type, id);
     if (demo && !prev) {
-      let count = 0;
-      for (const t of Object.keys(specs)) count += (await store.list(user, t)).length;
-      if (count >= DEMO_MAX_OBJECTS) throw fail(403, 'libraryFull', `Bibliothèque pleine (${DEMO_MAX_OBJECTS} objets)`);
+      if ((await store.count(user, Object.keys(specs))) >= DEMO_MAX_OBJECTS) throw fail(403, 'libraryFull', `Bibliothèque pleine (${DEMO_MAX_OBJECTS} objets)`);
     }
     const now = new Date().toISOString();
     const item: LibraryItem = {

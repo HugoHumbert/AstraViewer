@@ -2,15 +2,31 @@ import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse
 import { t, type MessageKey } from './i18n/index.ts';
 
 /** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
-const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable'];
+const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable', 'signIn'];
+
+/** Service en ligne : jeton de la session, et ce qu'on fait quand le serveur ne la reconnaît plus. */
+let sessionToken: (() => Promise<string | null>) | null = null;
+let onSignedOut: (() => void) | null = null;
+export function useAccount(token: () => Promise<string | null>, signedOut: () => void) {
+  sessionToken = token;
+  onSignedOut = signedOut;
+}
+
+async function headers(json: boolean): Promise<Record<string, string>> {
+  const h: Record<string, string> = json ? { 'content-type': 'application/json' } : {};
+  const token = await sessionToken?.();
+  if (token) h.authorization = `Bearer ${token}`;
+  return h;
+}
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
-    headers: body ? { 'content-type': 'application/json' } : undefined,
+    headers: await headers(!!body),
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (res.status === 401 && data.code === 'signIn') onSignedOut?.();
   if (!res.ok) {
     const message = data.code && ERROR_CODES.includes(data.code) ? t(`error.${data.code}` as MessageKey, { detail: data.error ?? '' }) : (data.error ?? `Erreur ${res.status}`);
     throw Object.assign(new Error(message), { status: res.status, code: data.code });
@@ -27,7 +43,7 @@ export interface KeyInfo {
 
 /** Installation du modèle recommandé ; la progression arrive en NDJSON (une ligne par étape). */
 async function pull(onProgress: (p: PullProgress) => void): Promise<void> {
-  const res = await fetch('/api/llm/pull', { method: 'POST' });
+  const res = await fetch('/api/llm/pull', { method: 'POST', headers: await headers(false) });
   if (!res.ok || !res.body) throw new Error(`Erreur ${res.status}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';

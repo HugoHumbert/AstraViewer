@@ -1,0 +1,105 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import type { Server } from 'node:http';
+import { createClient } from '@supabase/supabase-js';
+import { createApp } from '../server/app.ts';
+import { SupabaseAccounts } from '../server/accounts.ts';
+import { SupabaseStore } from '../server/supabaseStore.ts';
+
+/**
+ * Essai contre le vrai projet Supabase de `.env` (projet d'essai, jamais celui en ligne) :
+ * `npm run test:supabase`. Deux comptes jetables sont créés puis supprimés avec leurs créations.
+ */
+if (existsSync('.env')) process.loadEnvFile('.env');
+const env = process.env;
+// Seulement par `npm run test:supabase` : `npm test` ne touche jamais au réseau.
+const live = env.npm_lifecycle_event === 'test:supabase' && !!env.SUPABASE_URL && !!env.SUPABASE_PUBLISHABLE_KEY && !!env.SUPABASE_SECRET_KEY;
+
+// PNG d'un pixel.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+describe.runIf(live)('Supabase (projet d’essai)', () => {
+  const url = env.SUPABASE_URL!;
+  const admin = createClient(url, env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const users: { id: string; token: string }[] = [];
+  let server: Server;
+  let base: string;
+
+  async function account() {
+    const email = `astra-test-${randomBytes(6).toString('hex')}@example.com`;
+    const password = randomBytes(18).toString('base64url');
+    const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (created.error) throw created.error;
+    const client = createClient(url, env.SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+    const signed = await client.auth.signInWithPassword({ email, password });
+    if (signed.error) throw signed.error;
+    const user = { id: created.data.user.id, token: signed.data.session!.access_token };
+    users.push(user);
+    return user;
+  }
+
+  async function call(method: string, path: string, token?: string, body?: unknown) {
+    const headers: Record<string, string> = {};
+    if (body) headers['content-type'] = 'application/json';
+    if (token) headers.authorization = `Bearer ${token}`;
+    const res = await fetch(base + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  }
+
+  beforeAll(async () => {
+    const store = new SupabaseStore(url, env.SUPABASE_SECRET_KEY!);
+    server = createApp(store, { accounts: new SupabaseAccounts(url, env.SUPABASE_PUBLISHABLE_KEY!) }).listen(0);
+    await new Promise((r) => server.once('listening', r));
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  });
+
+  afterAll(async () => {
+    server?.close();
+    // Les créations partent avec le compte (`on delete cascade`) ; les vignettes, à la main.
+    for (const u of users) {
+      const files = await admin.storage.from('thumbnails').list(`${u.id}/planet`);
+      if (files.data?.length) await admin.storage.from('thumbnails').remove(files.data.map((f) => `${u.id}/planet/${f.name}`));
+      await admin.auth.admin.deleteUser(u.id);
+    }
+  });
+
+  it('vérifie les vrais jetons', async () => {
+    const alice = await account();
+    const accounts = new SupabaseAccounts(url, env.SUPABASE_PUBLISHABLE_KEY!);
+    expect((await accounts.verify(alice.token))?.id).toBe(alice.id);
+    expect(await accounts.verify(alice.token.slice(0, -4) + 'AAAA')).toBeNull();
+    // La clé publique n'est pas une session.
+    expect(await accounts.verify(env.SUPABASE_PUBLISHABLE_KEY!)).toBeNull();
+  });
+
+  it('enregistre, liste avec vignette, relit, cloisonne et supprime', async () => {
+    const alice = users[0] ?? (await account());
+    const bob = await account();
+    const thumbnail = `data:image/png;base64,${PNG.toString('base64')}`;
+    const saved = await call('PUT', '/api/library/planet/essai', alice.token, { name: 'Essai', params: { seed: 7 }, thumbnail });
+    expect(saved.status).toBe(200);
+
+    const list = await call('GET', '/api/library/planet', alice.token);
+    expect(list.body.map((e: { id: string }) => e.id)).toEqual(['essai']);
+    // Lien signé vers le stockage : la vignette se lit sans session.
+    const thumb = await fetch(list.body[0].thumb);
+    expect(thumb.status).toBe(200);
+    expect(Buffer.from(await thumb.arrayBuffer()).equals(PNG)).toBe(true);
+
+    const item = await call('GET', '/api/library/planet/essai', alice.token);
+    expect(item.body.params.seed).toBe(7);
+    expect(item.body.createdAt).toBe(saved.body.createdAt);
+
+    // Réenregistrer sans vignette garde la vignette et la date de création.
+    const again = await call('PUT', '/api/library/planet/essai', alice.token, { name: 'Essai 2', params: { seed: 8 } });
+    expect(again.body.createdAt).toBe(saved.body.createdAt);
+    expect((await call('GET', '/api/library/planet', alice.token)).body[0].thumb).toBeTruthy();
+
+    expect((await call('GET', '/api/library/planet', bob.token)).body).toEqual([]);
+    expect((await call('GET', '/api/library/planet/essai', bob.token)).status).toBe(404);
+
+    expect((await call('DELETE', '/api/library/planet/essai', alice.token)).status).toBe(200);
+    expect((await call('GET', '/api/library/planet', alice.token)).body).toEqual([]);
+  });
+});

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n web,api -c cyan,magenta \"vite\" \"tsx watch server/index.ts\"",
+    "dev:service": "concurrently -k -n web,api -c cyan,magenta \"vite\" \"tsx watch server/index.ts --service\"",
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
     "demo": "vite build && tsx server/index.ts --demo",
@@ -14,8 +15,11 @@
     "demo:revoke": "tsx scripts/demo.ts revoke",
     "typecheck": "tsc --noEmit",
     "bench:llm": "tsx scripts/bench-llm.ts",
+    "db:migrate": "tsx scripts/db-migrate.ts",
+    "dev:code": "tsx scripts/dev-code.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:supabase": "vitest run tests/supabase.live.test.ts",
     "test:e2e": "playwright test",
     "check": "tsc --noEmit && vitest run && playwright test",
     "app": "tsx scripts/build-app.ts run",
@@ -25,6 +29,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",
+    "@supabase/supabase-js": "2.117.3",
     "electron-updater": "^6.8.10",
     "express": "^5.3.0",
     "fflate": "^0.8.3",

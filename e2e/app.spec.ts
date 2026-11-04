@@ -1817,3 +1817,68 @@ test('vues : ajouter à la main un objet de la bibliothèque, un fond, une fiche
   await expect.poll(() => page.evaluate(() => window.astra.state.params.scene.elements.map((e: any) => e.name))).toEqual(['Lune']);
   expect(errors).toEqual([]);
 });
+
+test('service en ligne : connexion par code, jeton envoyé au serveur, déconnexion', async ({ page }) => {
+  // Comptes simulés : ni Supabase ni e-mail réels.
+  await page.route('**/api/session', (r) =>
+    r.fulfill({ json: { demo: false, accounts: { url: 'https://exemple.supabase.co', publishableKey: 'sb_publishable_test' } } }),
+  );
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const user = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'hugo@exemple.fr', user_metadata: { locale: 'fr' }, app_metadata: {} };
+  const token = `${b64({ alg: 'ES256', typ: 'JWT' })}.${b64({ sub: user.id, role: 'authenticated', exp })}.signature`;
+  let otp: { email?: string; data?: { locale?: string } } = {};
+  await page.route('https://exemple.supabase.co/auth/v1/otp**', async (r) => {
+    otp = r.request().postDataJSON();
+    await r.fulfill({ json: {} });
+  });
+  await page.route('https://exemple.supabase.co/auth/v1/verify**', (r) => {
+    const { token: code } = r.request().postDataJSON();
+    if (code !== '654043') return r.fulfill({ status: 403, json: { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' } });
+    return r.fulfill({ json: { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'rafraichir', user } });
+  });
+  await page.route('https://exemple.supabase.co/auth/v1/user**', (r) => r.fulfill({ json: user }));
+  await page.route('https://exemple.supabase.co/auth/v1/logout**', (r) => r.fulfill({ status: 204, body: '' }));
+  const auth: (string | null)[] = [];
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    if (!req.url().includes('/api/') || req.url().endsWith('/api/session')) return;
+    calls.push(req.url());
+    auth.push(req.headers().authorization ?? null);
+  });
+  // Bibliothèque simulée : rien n'est lu ni écrit chez Hugo.
+  await page.route('**/api/library/**', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [] }) : r.abort()));
+
+  await page.goto('/');
+  const gate = page.locator('#sign-in');
+  await expect(gate).toBeVisible();
+  await page.waitForTimeout(300);
+  // Avant la connexion, rien d'autre n'est chargé.
+  expect(calls).toEqual([]);
+
+  await page.fill('#sign-in-address', 'hugo@exemple.fr');
+  await page.click('#sign-in-email button');
+  await expect(page.locator('#sign-in-sent')).toContainText('hugo@exemple.fr');
+  // La langue de l'interface part avec la demande (langue de l'e-mail d'un nouveau compte).
+  expect(otp).toMatchObject({ email: 'hugo@exemple.fr', data: { locale: 'fr' } });
+  await expect(page.locator('#sign-in-resend')).toBeDisabled();
+
+  await page.fill('#sign-in-token', '111111');
+  await page.click('#sign-in-code button.primary');
+  await expect(page.locator('#sign-in-error')).toHaveText('Code incorrect ou expiré.');
+
+  await page.fill('#sign-in-token', '654 043');
+  await page.click('#sign-in-code button.primary');
+  await expect(gate).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#library-list')).toBeVisible();
+  // Chaque appel à l'API porte le jeton de la session.
+  await expect.poll(() => auth.length).toBeGreaterThan(0);
+  expect(new Set(auth)).toEqual(new Set([`Bearer ${token}`]));
+  // Pas de dossier des créations dans le service en ligne.
+  expect(calls.some((u) => u.includes('/api/settings/library'))).toBe(false);
+
+  await page.click('#settings-btn');
+  await expect(page.locator('#account-setting')).toContainText('hugo@exemple.fr');
+  await page.click('#sign-out');
+  await expect(gate).toBeVisible({ timeout: 30000 });
+});

@@ -52,6 +52,7 @@
             <label class="setting"><span class="setting-label" data-icon="language"><span data-i18n="settings.language"></span></span><select id="language"></select></label>
             <label class="setting"><span class="setting-label" data-icon="quality"><span data-i18n="settings.quality"></span></span><select id="quality"></select></label>
             <div class="setting"><span class="setting-label" data-icon="theme"><span data-i18n="settings.theme"></span></span><div id="theme" class="segmented" role="group"></div></div>
+            <div class="setting" id="account-setting" hidden></div>
             <div class="setting" id="updates" hidden></div>
           </div>
         </div>
@@ -109,6 +110,27 @@
           <div class="brand">Astra<span>Viewer</span></div>
           <h2 data-i18n="demo.gateTitle"></h2>
           <p id="demo-gate-text"></p>
+        </div>
+        <!-- Service en ligne : connexion par un code reçu par e-mail (src/app/account.ts). -->
+        <div id="sign-in" class="gate" hidden>
+          <div class="brand">Astra<span>Viewer</span></div>
+          <h2 data-i18n="account.title"></h2>
+          <form id="sign-in-email" class="gate-form">
+            <p data-i18n="account.intro"></p>
+            <input id="sign-in-address" type="email" autocomplete="email" required data-i18n-placeholder="account.email" data-i18n-aria="account.email" />
+            <button class="primary" data-i18n="account.sendCode"></button>
+          </form>
+          <form id="sign-in-code" class="gate-form" hidden>
+            <p id="sign-in-sent"></p>
+            <input id="sign-in-token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" required data-i18n-aria="account.code" />
+            <button class="primary" data-i18n="account.signIn"></button>
+            <div class="gate-links">
+              <button type="button" id="sign-in-resend" class="small"></button>
+              <button type="button" id="sign-in-change" class="small" data-i18n="account.changeEmail"></button>
+            </div>
+          </form>
+          <p id="sign-in-error" class="gate-error" role="alert" hidden></p>
+          <p class="gate-note"><span data-i18n="account.local"></span> <a href="https://github.com/HugoHumbert/AstraViewer-releases/releases/latest" target="_blank" rel="noopener" data-i18n="account.localLink"></a></p>
         </div>
         <div id="gpu-lost" hidden>
           <p data-i18n="gpu.lost"></p>

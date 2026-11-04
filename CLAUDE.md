@@ -45,6 +45,10 @@ npm run app        # application de bureau (Electron) pour essayer ; npm run tes
 npm run build:app  # installeur Windows release/AstraViewer-Setup-<version>.exe (voir plus bas)
 npm run demo       # démo pour invités : compile, serveur http://localhost:5175, tunnel cloudflared (docs/demo.md)
 npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, demo:link -- <id>, demo:revoke -- <id>
+npm run dev:service   # comme dev, en mode service en ligne (comptes et bibliothèque Supabase)
+npm run db:migrate    # applique supabase/migrations/ (SUPABASE_DB_URL) ; -- --dry-run pour voir
+npm run test:supabase # essai contre le vrai projet Supabase d'essai (jamais dans npm test)
+npm run dev:code -- adresse@exemple.fr   # code de connexion sans e-mail (projet d'essai)
 ```
 
 IA : Ollama local (`OLLAMA_URL`, défaut http://localhost:11434 ; `OLLAMA_MODEL`, défaut `qwen3:14b` ; `qwen3.6` existe
@@ -653,16 +657,53 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `-x ** 2` est une erreur de syntaxe JavaScript que TypeScript 7 ne signale pas : écrire `-(x ** 2)`.
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 
-## Préparer le service multi-utilisateur
+## Service en ligne (en cours, demande d'Hugo du 2026-11-04)
 
-Pas encore de comptes, mais le stockage est déjà derrière `LibraryStore` avec un identifiant d'utilisateur
-(`userOf(req)` renvoie `local` en attendant l'authentification ; le cloisonnement est testé). Ne pas s'en éloigner :
+Produit principal à venir : service hébergé avec comptes, utilisable sur PC et mobile. L'application de bureau
+(winget) et l'auto-hébergement restent, avec leur bibliothèque locale séparée (plus tard : connecter le téléphone au
+serveur local par QR code, et « Envoyer vers mon compte » depuis l'application de bureau). Ordre : service en ligne
+(étape 1 comptes, faite ; étape 2 IA fournie et quotas ; mise en ligne ; bêta sur invitation), puis interface mobile,
+puis application installable. Modèle économique envisagé : quelques prompts gratuits, un nombre de créations
+stockables, tous les réglages et tous les types gratuits.
+- **Compte obligatoire avant tout** (choix d'Hugo : ne jamais faire créer quelque chose pour réclamer un compte
+  ensuite, « ça fait malhonnête » ; donner envie par des images). L'écran de connexion renvoie vers l'installeur
+  pour qui ne veut pas de compte.
+- **Supabase** (organisation AstraViewer, projet `astraviewer-dev`, Irlande `eu-west-1`, offre gratuite ; un
+  projet distinct viendra pour la production). Choisi pour comptes + Postgres standard + stockage en un, code ouvert,
+  Europe. Le navigateur ne parle **jamais** à la base : table `items` (RLS sans règle, droits retirés à `anon` et
+  `authenticated`) et stockage privé `thumbnails` (`<utilisateur>/<type>/<id>.png`), atteints par le serveur avec la
+  clé secrète. Scripts dans `supabase/migrations/`, appliqués par `npm run db:migrate` (outil `supabase@3.0.0` figé,
+  `SUPABASE_DB_URL` = chaîne « Session pooler », IPv4 ; mot de passe avec `&` : ne pas sourcer `.env` dans bash,
+  `process.loadEnvFile`). Le MCP de Supabase n'est pas branché (accès à tout le compte).
+- Serveur : `createApp(store, { accounts })` (`server/accounts.ts`, `SupabaseAccounts.verify` : `getClaims`, jeton
+  `authenticated` non anonyme) ; `Authorization: Bearer` exigé sur toute l'API sauf `/api/session` (401 `signIn`),
+  qui renvoie `accounts` (adresse et clé publique). Hors application locale (`local` = ni démo ni comptes) : clés,
+  installation de modèles et dossier interdits (403). `SupabaseStore` (`server/supabaseStore.ts`) : listes sans
+  paramètres (`LibrarySummary`), vignettes par **liens signés** d'une heure (`thumbUrl` ; une balise image ne peut
+  pas porter le jeton), `count` pour les limites. `index.ts --service`.
+- Client : `src/app/account.ts` (bibliothèque de Supabase chargée à part, seulement en mode service, 212 Ko).
+  **Connexion par code à 6 chiffres** (choix d'Hugo ; un lien s'ouvre souvent dans un autre navigateur sur
+  Android), sans mot de passe ; compte créé à la première connexion. Écran `#sign-in` (classe `gate`, comme la
+  démo ; rien d'autre n'est chargé), « Renvoyer » après 60 s. Session gardée (`astra.auth`), jeton joint par
+  `useAccount` (`src/api.ts`), 401 `signIn` → rechargement. Rubrique Compte (adresse, Se déconnecter) dans le menu
+  Paramètres. Langue de l'interface gardée dans `user_metadata.locale` (à la création, puis à chaque connexion et
+  changement de langue) : e-mails en français si `fr`, sinon en anglais.
+- **E-mails** : domaine `astraviewer.com` (Cloudflare), envoi par Resend (Irlande, SMTP `smtp.resend.com:465`,
+  `noreply@astraviewer.com`), SPF / DKIM / DMARC (`p=none`) vérifiés (`pass` chez Outlook). Modèle des e-mails
+  `supabase/templates/code.html`, à recopier dans « Magic link or OTP » et « Confirm signup » (l'aperçu de
+  Supabase n'interprète pas les variables ; `eq` sur un champ absent échoue, d'où deux `if`). Longueur du code
+  réglée à 6. Le premier e-mail est arrivé en indésirables chez Hotmail : réputation d'un domaine neuf.
+  Limite de Supabase : 30 e-mails par heure (Authentication → Rate Limits).
+- Tests : `tests/accounts.test.ts` (comptes simulés), `tests/supabase.live.test.ts` (vrai projet, comptes
+  jetables supprimés), e2e « service en ligne » (Supabase simulé par `page.route`).
+
+Le stockage passe par `LibraryStore` avec un identifiant d'utilisateur (`userOf(req)` : `local`, un invité de la
+démo ou un compte ; le cloisonnement est testé). Ne pas s'en éloigner :
 - **Le rendu reste dans le navigateur** (GPU du visiteur) : le serveur ne fait que stocker et appeler l'IA, ce qui
   garde l'hébergement peu coûteux. Éviter tout rendu côté serveur.
 - **Un objet = une petite fiche JSON** (+ vignette) : facile à stocker en base. Le serveur valide toujours avec
   `sanitize` (ne jamais faire confiance au client).
-- Le stockage passera de `FileStore` à une implémentation base de données + stockage d'objets pour les vignettes,
-  et `userOf` lira la session (401 sans session). Ne jamais accéder aux fichiers de la bibliothèque hors de `store.ts`.
+- Ne jamais accéder à la bibliothèque hors de `store.ts` / `supabaseStore.ts`.
 - L'IA locale (Ollama) ne convient pas à un service public : il faudra un fournisseur hébergé (Claude), avec la clé
   côté serveur uniquement, et des quotas par compte.
 - Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter
@@ -776,5 +817,6 @@ Demandé par Hugo pour montrer l'application avec son IA, à titre de démo (gui
    · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)
 4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (à essayer avec une vraie clé) ; ~~application de bureau~~ (installeur Windows, publié par GitHub Actions) ; script d'import
    Blender fidèle (matériaux, atmosphère)
-5. Comptes utilisateurs et hébergement (service en ligne)
+5. Comptes utilisateurs et hébergement (service en ligne) : ~~comptes~~ (connexion par code, bibliothèque Supabase) ;
+   IA fournie et quotas ; mise en ligne ; bêta sur invitation ; puis interface mobile
 6. ~~Vaisseaux / stations spatiales~~ : ébauche de stations abandonnée (2026-10-30), pas au programme

@@ -5,18 +5,24 @@ import type { LibraryItem } from '../shared/registry.ts';
 
 /**
  * Stockage des objets enregistrés, cloisonné par utilisateur.
- * Aujourd'hui : fichiers locaux. Pour le service en ligne : une implémentation base de
- * données + stockage d'objets (vignettes) avec la même interface.
+ * Application locale et démo : fichiers (`FileStore`). Service en ligne : base de données et
+ * stockage d'objets de Supabase (`SupabaseStore`).
  */
 export interface LibraryStore {
-  list(user: string, type: string): Promise<{ item: LibraryItem; hasThumbnail: boolean }[]>;
+  /** `thumbUrl` : adresse directe de la vignette (stockage en ligne) ; sinon, l'API la sert. */
+  list(user: string, type: string): Promise<{ item: LibrarySummary; hasThumbnail: boolean; thumbUrl?: string }[]>;
+  /** Nombre de créations de l'utilisateur, tous types confondus. */
+  count(user: string, types: string[]): Promise<number>;
   get(user: string, type: string, id: string): Promise<LibraryItem | null>;
   put(user: string, item: LibraryItem, thumbnail?: Buffer): Promise<void>;
   remove(user: string, type: string, id: string): Promise<void>;
   thumbnail(user: string, type: string, id: string): Promise<Buffer | null>;
 }
 
-/** Utilisateur unique tant qu'il n'y a pas de comptes. */
+/** Objet d'une liste : sans ses paramètres (seule la fiche ouverte les lit). */
+export type LibrarySummary = Omit<LibraryItem, 'params'>;
+
+/** Utilisateur de l'application locale (sans comptes). */
 export const LOCAL_USER = 'local';
 
 const SAFE = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -45,6 +51,12 @@ export class FileStore implements LibraryStore {
       out.push({ item, hasThumbnail: existsSync(join(dir, `${item.id}.png`)) });
     }
     return out;
+  }
+
+  async count(user: string, types: string[]) {
+    let n = 0;
+    for (const type of types) n += (await this.list(user, type)).length;
+    return n;
   }
 
   async get(user: string, type: string, id: string) {

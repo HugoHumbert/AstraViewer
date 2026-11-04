@@ -8,15 +8,28 @@ import { FileStore } from './store.ts';
 import { LibraryFolder, libraryRoot } from './libraryFolder.ts';
 import { specs } from '../shared/registry.ts';
 import { startTunnel } from './tunnel.ts';
+import { SupabaseStore } from './supabaseStore.ts';
+import { SupabaseAccounts } from './accounts.ts';
 
 const DEFAULT_LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
 const SETTINGS = process.env.ASTRA_SETTINGS_FILE ?? join(ROOT, '.astra', 'settings.json');
 const DEMO_DIR = process.env.ASTRA_DEMO_DIR ?? join(ROOT, 'demo');
 const demo = process.argv.includes('--demo');
+// Service en ligne : comptes et bibliothèque chez Supabase (SUPABASE_* dans .env).
+const service = process.argv.includes('--service');
 // La démo a son propre port : l'application locale (npm run dev) reste utilisable à côté.
 const PORT = Number(process.env.PORT ?? (demo ? 5175 : 5174));
 
-if (!demo) {
+if (service) {
+  const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: publishable, SUPABASE_SECRET_KEY: secret } = process.env;
+  if (!url || !publishable || !secret) {
+    console.error('Service en ligne : SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY et SUPABASE_SECRET_KEY sont nécessaires (.env).');
+    process.exit(1);
+  }
+  createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable) }).listen(PORT, () =>
+    console.log(`Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host})`),
+  );
+} else if (!demo) {
   // Dossier choisi dans l'interface (`.astra/settings.json`), sinon `library/`.
   const store = new FileStore(libraryRoot(SETTINGS, DEFAULT_LIBRARY));
   const libraryFolder = new LibraryFolder(store, SETTINGS, DEFAULT_LIBRARY, Object.keys(specs));

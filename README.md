@@ -129,6 +129,20 @@ language, see [src/i18n/index.ts](src/i18n/index.ts).
 `npm run demo` opens the app to invited guests from your computer (personal links, daily prompt quota, Cloudflare
 tunnel, local AI only). Guide (in French): [docs/demo.md](docs/demo.md).
 
+## Online service (in progress)
+
+The same code also runs as an online service with accounts (sign-in with a code received by email, creations
+stored online, available on every device). It uses [Supabase](https://supabase.com) for accounts, database and
+thumbnails: `SUPABASE_*` in `.env` (see [.env.example](.env.example)), tables in
+[supabase/migrations/](supabase/migrations/). Notes (in French) in [CLAUDE.md](CLAUDE.md).
+
+```sh
+npm run db:migrate     # apply supabase/migrations/ to the database (SUPABASE_DB_URL)
+npm run dev:service    # like npm run dev, with accounts and the online library
+npm run test:supabase  # tests against the real (test) Supabase project
+npm run dev:code -- you@example.com   # sign-in code without email, for testing
+```
+
 ## Development
 
 ```sh

@@ -1,0 +1,26 @@
+<!--
+  E-mail du code de connexion (service en ligne). À recopier dans Supabase : Authentication → Emails,
+  modèles « Magic link or OTP » et « Confirm signup » (le second sert à la première connexion).
+  Sujet : Your AstraViewer code
+  Langue : celle de l'interface gardée dans le compte (`locale`, envoyé par src/app/account.ts),
+  anglais par défaut. Deux `if` imbriqués : `eq` échoue sur un champ absent.
+-->
+<div style="font-family: system-ui, sans-serif; max-width: 480px; margin: auto; color: #1b2233; text-align: center">
+  <h2 style="font-weight: 600">Astra<span style="color: #4f7fd9">Viewer</span></h2>
+  {{ if .Data.locale }}{{ if eq .Data.locale "fr" }}
+  <p>Votre code de connexion :</p>
+  <p style="font-size: 30px; font-weight: 700; letter-spacing: 8px; padding-left: 8px; margin: 16px 0">{{ .Token }}</p>
+  <p>Recopiez-le dans AstraViewer. Il est valable une heure.</p>
+  <p style="font-size: 13px; color: #6b7487">Si vous n’avez rien demandé, ignorez cet e-mail.</p>
+  {{ else }}
+  <p>Your sign-in code:</p>
+  <p style="font-size: 30px; font-weight: 700; letter-spacing: 8px; padding-left: 8px; margin: 16px 0">{{ .Token }}</p>
+  <p>Enter it in AstraViewer. It is valid for one hour.</p>
+  <p style="font-size: 13px; color: #6b7487">If you did not ask for it, ignore this email.</p>
+  {{ end }}{{ else }}
+  <p>Your sign-in code:</p>
+  <p style="font-size: 30px; font-weight: 700; letter-spacing: 8px; padding-left: 8px; margin: 16px 0">{{ .Token }}</p>
+  <p>Enter it in AstraViewer. It is valid for one hour.</p>
+  <p style="font-size: 13px; color: #6b7487">If you did not ask for it, ignore this email.</p>
+  {{ end }}
+</div>

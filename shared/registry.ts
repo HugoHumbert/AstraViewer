@@ -57,6 +57,10 @@ export interface SessionInfo {
   demo: boolean;
   /** Invité connecté (mode démo seulement). */
   guest?: { name: string; expiresAt: string; prompts: { used: number; limit: number } };
+  /** Service en ligne : de quoi se connecter (adresse et clé publique du fournisseur de comptes). */
+  accounts?: { url: string; publishableKey: string };
+  /** Compte connecté (service en ligne, si la requête portait une session valide). */
+  user?: { email: string | null };
 }
 
 /** Dossier de la bibliothèque (application locale seulement). */

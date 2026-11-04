@@ -13,3 +13,5 @@ demo/
 release/
 build/*
 !build/icon.ico
+# Cache de l'outil de Supabase (npm run db:migrate)
+supabase/.temp/
