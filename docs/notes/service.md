@@ -22,7 +22,10 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   **Connexion par code à 6 chiffres** (choix d'Hugo ; un lien s'ouvre souvent dans un autre navigateur sur
   Android), sans mot de passe ; compte créé à la première connexion. Écran `#sign-in` (classe `gate`, comme la
   démo ; rien d'autre n'est chargé), « Renvoyer » après 60 s. Session gardée (`astra.auth`), jeton joint par
-  `useAccount` (`src/api.ts`), 401 `signIn` → rechargement. Rubrique Compte (adresse, Se déconnecter) dans le menu
+  `useAccount` (`src/api.ts`), 401 `signIn` → session oubliée sur cet appareil (`signOut({ scope: 'local' })`)
+  puis rechargement (sans l'oubli, un jeton refusé faisait recharger la page sans fin). Quota illisible (base
+  indisponible) : `/api/session` répond quand même, sans `quota` (sinon l'interface se croyait en application
+  locale). Enregistrement de plusieurs objets d'une vue interrompu (quota) : ceux déjà enregistrés restent rattachés. Rubrique Compte (adresse, Se déconnecter) dans le menu
   Paramètres. Langue de l'interface gardée dans `user_metadata.locale` (à la création, puis à chaque connexion et
   changement de langue) : e-mails en français si `fr`, sinon en anglais.
 - **E-mails** : domaine `astraviewer.com` (Cloudflare), envoi par Resend (Irlande, SMTP `smtp.resend.com:465`,

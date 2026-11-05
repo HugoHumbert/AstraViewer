@@ -146,7 +146,9 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       info.accounts = accounts.client;
       const member = members.get(req);
       if (member) info.user = { email: member.email };
-      const quota = await policy.quota?.(req);
+      // Quota illisible (base indisponible) : la session reste lisible, sinon l'interface se croyait
+      // en application locale (ni comptes, ni connexion).
+      const quota = await policy.quota?.(req).catch(() => undefined);
       if (quota) info.quota = quota;
     }
     res.json(info);
@@ -243,7 +245,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   });
 
   app.post('/api/llm/generate', async (req, res) => {
-    const body = req.body as GenerateRequest;
+    const body = (req.body ?? {}) as GenerateRequest;
     checkType(body.type);
     checkPrompt(body.prompt);
     await policy.force(body);
@@ -260,7 +262,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   });
 
   app.post('/api/llm/compose', async (req, res) => {
-    const body = req.body as ComposeRequest;
+    const body = (req.body ?? {}) as ComposeRequest;
     checkPrompt(body.prompt);
     await policy.force(body);
     const user = userOf(req);
@@ -323,7 +325,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     checkType(type);
     checkId(id);
     const user = userOf(req);
-    const { name, params, thumbnail } = req.body as { name: string; params: unknown; thumbnail?: string };
+    const { name, params, thumbnail } = (req.body ?? {}) as { name: string; params: unknown; thumbnail?: string };
     const prev = await store.get(user, type, id);
     const { maxItems } = policy;
     if (maxItems !== undefined && !prev) {

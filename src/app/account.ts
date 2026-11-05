@@ -32,7 +32,17 @@ export class Account {
     this.email = data.session?.user.email ?? null;
     this.locale = data.session?.user.user_metadata?.locale;
     // Session perdue (déconnexion, ailleurs aussi, ou jeton refusé par le serveur) : retour à l'écran de connexion.
-    useAccount(async () => (await this.client!.auth.getSession()).data.session?.access_token ?? null, () => location.reload());
+    // Jeton refusé : on l'oublie avant de recharger, sinon la page le renvoyait et se rechargeait sans fin.
+    let leaving = false;
+    useAccount(
+      async () => (await this.client!.auth.getSession()).data.session?.access_token ?? null,
+      async () => {
+        if (leaving) return;
+        leaving = true;
+        await this.client!.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        location.reload();
+      },
+    );
     this.client.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT' && this.signedIn) location.reload();
     });

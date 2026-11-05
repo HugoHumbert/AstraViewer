@@ -170,6 +170,7 @@ export class Scene {
   /** Enregistre des objets de la vue dans la bibliothèque (met à jour l'original, ou crée l'objet). */
   private async saveItems(indices: number[]) {
     const next = this.copy();
+    let done = 0;
     try {
       for (const i of indices) {
         const item = sceneTarget(next, i);
@@ -178,10 +179,14 @@ export class Scene {
         Object.assign(item, linkTo(saved.id, saved.updatedAt, saved.params));
         this.originals.set(`${type}/${saved.id}`, { params: saved.params, updatedAt: saved.updatedAt });
         this.app.libraryChanged(type, saved.id, saved.params as Params);
+        done++;
       }
       this.apply(next);
       toast(t('scene.saved', { n: indices.length }));
     } catch (e) {
+      // Arrêt en route (quota, bibliothèque pleine) : les objets déjà enregistrés restent rattachés, sinon
+      // un nouvel essai les créait en double.
+      if (done) this.apply(next);
       toast(t('library.saveFailed', { error: (e as Error).message }), true);
     }
   }

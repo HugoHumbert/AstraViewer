@@ -144,12 +144,17 @@ let pendingDraft = true;
 function scheduleBake(draft: boolean) {
   pendingDraft &&= draft;
   if (bakeQueued !== null) return;
-  bakeQueued = requestAnimationFrame(() => {
-    bakeQueued = null;
-    const d = pendingDraft;
-    pendingDraft = true;
-    editor.update(state().params, d);
-  });
+  bakeQueued = requestAnimationFrame(flushBake);
+}
+
+/** Calcul en attente fait tout de suite (avant une capture qui doit montrer l'objet affiché). */
+function flushBake() {
+  if (bakeQueued === null) return;
+  cancelAnimationFrame(bakeQueued);
+  bakeQueued = null;
+  const d = pendingDraft;
+  pendingDraft = true;
+  editor.update(state().params, d);
 }
 
 const nameInput = $<HTMLInputElement>('#name');
@@ -253,6 +258,7 @@ const app: App = {
   get editor() { return editor; },
   state,
   setObject,
+  flushBake,
   markDirty,
   confirmDiscard,
   switchEditor,

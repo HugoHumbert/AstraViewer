@@ -144,6 +144,8 @@ export class Children {
     if (app.editor.type !== parentType) app.switchEditor(parentType);
     app.state().history = parent.history;
     app.setObject(parent.id, parent.name, params, parent.dirty || changed);
+    // Rendu du parent tout de suite : « Enregistrer » capture sa vignette juste après (elle montrait l'enfant).
+    app.flushBake();
     app.viewer.camera.position.set(...camera);
     app.viewer.controls.update();
     app.renderHistory();

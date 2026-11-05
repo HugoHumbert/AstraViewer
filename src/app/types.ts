@@ -32,6 +32,8 @@ export interface App {
   state(): State;
   /** Affiche un objet dans l'onglet courant (fiche validée, réglages, rendu, bibliothèque). */
   setObject(id: string | null, name: string, params: Params, dirty: boolean): void;
+  /** Fait tout de suite le calcul du rendu en attente de l'image suivante (avant une capture). */
+  flushBake(): void;
   markDirty(on?: boolean): void;
   /** Vrai si l'on peut quitter l'objet affiché (rien à perdre, ou l'utilisateur accepte). */
   confirmDiscard(type?: string): boolean;

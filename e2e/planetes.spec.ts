@@ -129,9 +129,19 @@ test('lunes : ajout une à une, ouverture par clic, retour à la planète, enreg
   await expect(page.locator('#moon-banner')).toBeVisible();
   expect(saved).toEqual(['Nouvelle planète']);
   // Enregistrer pendant l'édition de la lune : retour à la planète, qui est enregistrée avec sa lune.
+  // La vignette montre la planète, pas la lune encore affichée (le calcul attendait l'image suivante).
+  await page.evaluate(() => {
+    const v = window.astra.viewer;
+    const capture = v.capture.bind(v);
+    v.capture = (...args: unknown[]) => {
+      (window as any).capturedMoons = window.astra.editors.planet.params.moons.length;
+      return capture(...args);
+    };
+  });
   await page.click('#save');
   await expect(page.locator('#moon-banner')).toBeHidden();
   await expect.poll(() => saved.length).toBe(2);
+  expect(await page.evaluate(() => (window as any).capturedMoons)).toBe(2);
 
   await page.click('#export-btn');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="glb-4k"]')]);

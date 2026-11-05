@@ -163,6 +163,23 @@ describe('service en ligne : prompt de vue', () => {
   });
 });
 
+describe('service en ligne : pannes et requêtes mal formées', () => {
+  it('la session reste lisible si le quota ne l’est pas (base indisponible)', async () => {
+    const used = vi.spyOn(usage, 'used').mockRejectedValueOnce(new Error('panne'));
+    const res = await call('GET', '/api/session');
+    used.mockRestore();
+    expect(res.status).toBe(200);
+    expect(res.body.accounts).toBeTruthy();
+    expect(res.body.user).toEqual({ email: 'alice@exemple.fr' });
+    expect(res.body.quota).toBeUndefined();
+  });
+
+  it('une requête sans corps JSON est refusée proprement (400 ou 404, pas 500)', async () => {
+    for (const path of ['/api/llm/generate', '/api/llm/compose']) expect([400, 404]).toContain((await call('POST', path)).status);
+    expect((await call('PUT', '/api/library/star/sans-corps')).status).toBeLessThan(500);
+  });
+});
+
 describe('quota en mémoire', () => {
   it('ne dépasse jamais la limite et repart chaque jour', async () => {
     const u = new MemoryUsage();
