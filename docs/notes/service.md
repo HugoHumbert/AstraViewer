@@ -1,0 +1,62 @@
+# Service en ligne : notes détaillées
+
+Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de travailler sur ce sujet.
+
+- **Compte obligatoire avant tout** (choix d'Hugo : ne jamais faire créer quelque chose pour réclamer un compte
+  ensuite, « ça fait malhonnête » ; donner envie par des images). L'écran de connexion renvoie vers l'installeur
+  pour qui ne veut pas de compte.
+- **Supabase** (organisation AstraViewer, projet `astraviewer-dev`, Irlande `eu-west-1`, offre gratuite ; un
+  projet distinct viendra pour la production). Choisi pour comptes + Postgres standard + stockage en un, code ouvert,
+  Europe. Le navigateur ne parle **jamais** à la base : table `items` (RLS sans règle, droits retirés à `anon` et
+  `authenticated`) et stockage privé `thumbnails` (`<utilisateur>/<type>/<id>.png`), atteints par le serveur avec la
+  clé secrète. Scripts dans `supabase/migrations/`, appliqués par `npm run db:migrate` (outil `supabase@3.0.0` figé,
+  `SUPABASE_DB_URL` = chaîne « Session pooler », IPv4 ; mot de passe avec `&` : ne pas sourcer `.env` dans bash,
+  `process.loadEnvFile`). Le MCP de Supabase n'est pas branché (accès à tout le compte).
+- Serveur : `createApp(store, { accounts })` (`server/accounts.ts`, `SupabaseAccounts.verify` : `getClaims`, jeton
+  `authenticated` non anonyme) ; `Authorization: Bearer` exigé sur toute l'API sauf `/api/session` (401 `signIn`),
+  qui renvoie `accounts` (adresse et clé publique). Hors application locale (`local` = ni démo ni comptes) : clés,
+  installation de modèles et dossier interdits (403). `SupabaseStore` (`server/supabaseStore.ts`) : listes sans
+  paramètres (`LibrarySummary`), vignettes par **liens signés** d'une heure (`thumbUrl` ; une balise image ne peut
+  pas porter le jeton), `count` pour les limites. `index.ts --service`.
+- Client : `src/app/account.ts` (bibliothèque de Supabase chargée à part, seulement en mode service, 212 Ko).
+  **Connexion par code à 6 chiffres** (choix d'Hugo ; un lien s'ouvre souvent dans un autre navigateur sur
+  Android), sans mot de passe ; compte créé à la première connexion. Écran `#sign-in` (classe `gate`, comme la
+  démo ; rien d'autre n'est chargé), « Renvoyer » après 60 s. Session gardée (`astra.auth`), jeton joint par
+  `useAccount` (`src/api.ts`), 401 `signIn` → rechargement. Rubrique Compte (adresse, Se déconnecter) dans le menu
+  Paramètres. Langue de l'interface gardée dans `user_metadata.locale` (à la création, puis à chaque connexion et
+  changement de langue) : e-mails en français si `fr`, sinon en anglais.
+- **E-mails** : domaine `astraviewer.com` (Cloudflare), envoi par Resend (Irlande, SMTP `smtp.resend.com:465`,
+  `noreply@astraviewer.com`), SPF / DKIM / DMARC (`p=none`) vérifiés (`pass` chez Outlook). Modèle des e-mails
+  `supabase/templates/code.html`, à recopier dans « Magic link or OTP » et « Confirm signup » (l'aperçu de
+  Supabase n'interprète pas les variables ; `eq` sur un champ absent échoue, d'où deux `if`). Longueur du code
+  réglée à 6. Le premier e-mail est arrivé en indésirables chez Hotmail : réputation d'un domaine neuf.
+  Limite de Supabase : 30 e-mails par heure (Authentication → Rate Limits). Adresse du projet
+  `admin@astraviewer.com` (Email Routing de Cloudflare vers la boîte d'Hugo) : comptes Anthropic, Resend, etc.
+- **IA fournie et quotas** (étape 2) : `createApp(store, { accounts, service })` (`ServiceOptions` : fournisseur,
+  modèle, `usage`, limites). Fournisseur et modèle imposés par le serveur (`forceAi`, comme la démo pour Ollama) :
+  Claude `SERVICE_MODEL` (défaut `claude-haiku-5-5`, choisi au banc d'essai : 38/38, ≈ 0,0012 $ par prompt) avec
+  la clé `ANTHROPIC_API_KEY` du serveur ; le statut ne montre que lui (ni `reason`, ni installation). Quotas
+  réglables : `SERVICE_PROMPTS_PER_DAY` (10) prompts par jour UTC, `SERVICE_MAX_ITEMS` (50) créations
+  (réenregistrer et supprimer restent permis). **Prompt de vue = un prompt**, objets créés compris (demande d'Hugo :
+  l'utilisateur n'y gagne rien tant qu'ils restent dans la vue), mais **enregistrer dans la bibliothèque un objet
+  créé ou retouché par une vue coûte un prompt**, une fois (`saveQuota` s'il n'en reste plus : l'objet reste dans la
+  vue). `ViewCredits` (`server/viewCredits.ts`, en mémoire) : la composition renvoie un `ticket` pour ses appels
+  suivants (créations, retouches ; 15 min, lié au compte), le client le joint à `/api/llm/generate` ; chaque fiche
+  obtenue est retenue par son empreinte (fiche validée, 7 jours), réclamée à l'enregistrement. Une fiche retouchée à
+  la main avant l'enregistrement n'est plus reconnue (gratuite) ; un redémarrage du serveur oublie tout (idem). La
+  démo, elle, compte toujours chaque appel (charge de la carte graphique de l'hôte). Abus borné : au plus 10 appels
+  par prompt de vue (8 éléments + fond + composition), soit ≈ 3,6 $ par mois pour un compte qui ne ferait que ça ;
+  plafond d'appels par jour proposé, **laissé de côté par Hugo pour l'instant** (2026-11-04). Au lancement, relever
+  la limite d'envoi de Supabase (30 e-mails par heure, il décide d'envoyer) et vérifier l'offre de Resend (il
+  achemine ; offre gratuite ≈ 100 par jour, à vérifier) : les deux s'appliquent.
+  Compteur dans la table `prompt_usage` (migration `20261104120000`), pris par la fonction `consume_prompt` en une
+  instruction (`on conflict … where prompts < limite` : des demandes simultanées ne dépassent pas, vérifié en vrai),
+  rendu par `refund_prompt` si l'appel échoue ; fonctions réservées à `service_role` (`server/usage.ts` :
+  `SupabaseUsage`, `MemoryUsage` pour les tests). La session d'un compte porte `quota` (prompts et créations) :
+  badge « Prompts : N » de l'en-tête (`#demo-badge`, détail au survol), relu après chaque prompt et chaque
+  enregistrement ; la session est relue après la connexion (lue avant, elle n'avait pas le jeton). Client :
+  `Prompt.managed` (démo ou service) masque onglets de source et clé ; mention « IA fournie par AstraViewer ».
+  Coût de l'offre gratuite : 10 prompts par jour ≈ 0,36 $ par mois pour un compte qui les utilise tous.
+- Tests : `tests/accounts.test.ts` (comptes simulés), `tests/service.test.ts` (IA fournie, quotas et prompt de vue, Claude
+  simulé), `tests/supabase.live.test.ts` (vrai projet, comptes
+  jetables supprimés), e2e « service en ligne » (Supabase simulé par `page.route`).

@@ -135,7 +135,7 @@ The same code also runs as an online service with accounts (sign-in with a code 
 stored online, available on every device). The AI is provided (Claude Haiku, with the server's key), with
 per-account quotas: `SERVICE_PROMPTS_PER_DAY` (10) and `SERVICE_MAX_ITEMS` (50). It uses [Supabase](https://supabase.com) for accounts, database and
 thumbnails: `SUPABASE_*` in `.env` (see [.env.example](.env.example)), tables in
-[supabase/migrations/](supabase/migrations/). Notes (in French) in [CLAUDE.md](CLAUDE.md).
+[supabase/migrations/](supabase/migrations/). Notes (in French) in [docs/notes/service.md](docs/notes/service.md).
 
 ```sh
 npm run db:migrate     # apply supabase/migrations/ to the database (SUPABASE_DB_URL)
@@ -166,4 +166,4 @@ used for the manual sliders, for the format imposed on the AI, and to validate s
 chooses values. Rendering is computed from the sheet by procedural shaders, baked into equirectangular textures
 ([src/render/planet/](src/render/planet/)): what the viewer shows is what gets exported.
 
-Project notes and technical decisions (in French): [CLAUDE.md](CLAUDE.md).
+Project notes and technical decisions (in French): [CLAUDE.md](CLAUDE.md), with details per topic in [docs/notes/](docs/notes/).

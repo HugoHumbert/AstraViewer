@@ -1,0 +1,59 @@
+# Application de bureau : notes détaillées
+
+Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de travailler sur ce sujet.
+
+Demandée par Hugo : « un seul installeur en un clic », sans Node ni terminal, et une vraie fenêtre plutôt que le
+navigateur. Remplace l'ancien exécutable Node SEA + icône de notification PowerShell (retirés : avec une fenêtre, la
+barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte).
+- `desktop/main.ts` (processus principal) : fenêtre `BrowserWindow` sans menu, maximisée, qui charge
+  `http://127.0.0.1:<port>/` servi **dans l'application** par `createApp` (même serveur que `npm run dev`). Port
+  5180 si libre, sinon jusqu'à 5189 : garder le même port, car les préférences de l'interface (`localStorage`)
+  dépendent de l'adresse. `force_high_performance_gpu` (portables à deux cartes). Une seule instance
+  (`requestSingleInstanceLock`, la seconde ramène la fenêtre). Liens vers d'autres sites → navigateur
+  (`setWindowOpenHandler`, `will-navigate`). Données dans `Documents/AstraViewer` (`ASTRA_HOME` ; fixe
+  `ASTRA_LIBRARY`, `ASTRA_KEYS_FILE`, `ASTRA_ENV_FILE`, `ASTRA_DIST` avant d'importer le serveur), journal dans
+  `%APPDATA%/AstraViewer/logs/astraviewer.log`. Choix du dossier : `dialog.showOpenDialog` passé à `LibraryFolder`
+  (`FolderPicker` ; la boîte PowerShell ne sert plus qu'à `npm run dev`). Mises à jour : `electron-updater` depuis
+  les versions GitHub, téléchargées en arrière-plan, installées à la fermeture (notification `app.updateReady`) ;
+  `ASTRA_NO_UPDATE` pour les essais ; une erreur 404 (aucune version publiée) compte comme « à jour ». Dans un
+  navigateur Electron, le nom de la carte graphique n'est jamais masqué. `ASTRA_USER_DATA` : données d'Electron à part
+  (les tests ; sinon le verrou d'instance de l'application installée les arrêtait). Fermer avec des modifications
+  non enregistrées : Electron annulait la fermeture **en silence** (`beforeunload`) ; `will-prevent-unload` pose la
+  question (langue de l'interface) puis `destroy`.
+- Pont page ↔ application : `desktop/preload.ts` (bac à sable, `contextBridge`) expose `window.astraDesktop`
+  (`shared/desktop.ts` : version, thème → `nativeTheme.themeSource`, état des mises à jour, rechercher, installer).
+- `scripts/build-app.ts` : vite build → esbuild regroupe `desktop/main.ts` et le serveur dans `build/app/main.cjs`
+  (`electron` externe) + `dist/` + icône + `package.json` minimal → electron-builder avec `projectDir: build/app`
+  (sinon tout `node_modules` du dépôt partait dans l'application : 55 Mo au lieu de 5). Modes : `prepare`, `run`
+  (`npm run app`), `dir`, `installer` (`npm run build:app` → `release/AstraViewer-Setup-<version>.exe`, ≈ 105 Mo,
+  dont Electron), `publish` (`npm run release`, utilisé par GitHub Actions). Langues de Chromium limitées à fr/en.
+- Installeur NSIS assisté, par utilisateur, sans droits administrateur, raccourcis Démarrer + bureau, lancement à la
+  fin, désinstallable ; `desktop/installer.nsh` ajoute la page « Installer aussi l'IA locale gratuite (Ollama) »
+  (cochée ; sautée si `%LOCALAPPDATA%/Programs/Ollama/ollama.exe` existe ; textes selon `$LANGUAGE`, 1036 = fr) :
+  après l'installation, une fenêtre PowerShell télécharge `OllamaSetup.exe` avec `curl.exe` puis lance l'installeur
+  d'Ollama (en cas d'échec, la page de téléchargement). Le fichier `.nsh` est lu **avant** MUI2 : fonctions de la page
+  dans la macro `customPageAfterChangeDir`. Mise à jour silencieuse : page non montrée, Ollama non réinstallé.
+- Dépôt du code **privé** : les versions vont dans le dépôt **public** `HugoHumbert/AstraViewer-releases` (installeurs,
+  `latest.yml` lu par les mises à jour ; aucun jeton dans l'application). Secret `RELEASES_TOKEN` du dépôt privé : jeton
+  « fine-grained » limité à ce dépôt public, Contents en lecture et écriture.
+- Publication : `.github/workflows/release.yml` sur un tag `v*` (machine Windows de GitHub : `npm ci`, tag = version
+  de `package.json`, TypeScript, unitaires, `npm run release` avec `RELEASES_TOKEN` ; ce dépôt-ci n'est que lu). La version est
+  créée en **brouillon** avant electron-builder et publiée après : ses envois simultanés tentaient chacun de la créer
+  (422 « Published releases must have a valid tag », v0.1.0 restée sans installeur ni `latest.yml`). Version : `npm version minor`
+  puis `git push --follow-tags`.
+- **winget** (`winget install HugoHumbert.AstraViewer`, pour éviter l'avertissement SmartScreen d'un installeur
+  téléchargé non signé ; diffusion sur Reddit visée par Hugo) : première fiche dans `packaging/winget/0.1.1/`
+  (format 1.12.0, `nullsoft`, `Scope: user`, `ProductCode` = clé de désinstallation
+  `e464f30b-c6ca-54b8-8884-e981ce214886`, fixe car dérivée de l'appId), validée par `winget validate` ; installation
+  silencieuse `/S` vérifiée (ni lancement ni Ollama). Soumise une fois à la main par Hugo (`wingetcreate submit`) ;
+  ensuite l'étape « winget » du workflow propose chaque version (`wingetcreate update --submit`, secret
+  `WINGET_TOKEN`, jeton classique `public_repo` ; sautée sans lui). Smart App Control bloque quand même les
+  programmes non signés (seule la signature règle ce cas).
+- **Piège** : le terminal de VS Code (lui-même Electron) définit `ELECTRON_RUN_AS_NODE=1` ; Electron démarre alors
+  comme Node. `build-app.ts run` et le test le retirent.
+- Test : `npm run test:app` (Playwright `_electron`, `e2e-app/`, données temporaires, port 5195) : fenêtre, adresse,
+  nom de la carte graphique, bibliothèque, liens externes, une seule instance. `ASTRA_APP_EXE` =
+  `release/win-unpacked/AstraViewer.exe` pour tester l'application empaquetée.
+- Versions retenues (au moins deux semaines d'âge) : Electron 43.7.10 (Node 24.21, Chromium 150), electron-builder
+  26.17.0, electron-updater 6.8.10. Non signé : avertissement SmartScreen à l'installation. Pas encore Mac ni Linux.
+- Icône : `scripts/make-icon.ts` → `build/icon.ico` (versionné), dessin lu dans `public/icon.svg`, aussi favicon.

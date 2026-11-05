@@ -1,0 +1,51 @@
+# Interface : notes détaillées
+
+Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de travailler sur ce sujet.
+
+- **Sans IA** : l'encart `src/ui/aiSetup.ts` remplace le prompt (classe `no-ai` sur l'onglet) et en donne la cause
+  d'après `LlmStatus.reason` : `offline` (lien ollama.com/download, Réessayer), `noModel` (bouton « Installer
+  <modèle> » : `POST /api/llm/pull`, progression en NDJSON, **seul `RECOMMENDED_MODEL` peut être installé**, réglable
+  par `OLLAMA_RECOMMENDED`), serveur injoignable. Toujours : « Ouvrir les réglages » (curseurs et dé marchent sans IA).
+  Le statut est revérifié quand la fenêtre reprend le focus.
+- **Enregistrer une copie** (demande d'Hugo : partir d'un objet existant, le retoucher, l'enregistrer sous un autre
+  nom) : flèche « ▾ » soudée au bouton Enregistrer (`#save-more`, menu `#save-menu`) ou Ctrl+Maj+S → `Library.saveCopy`
+  (`src/app/library.ts`) : nom demandé par `askText` (`src/ui/dialog.ts` ; `window.prompt` n'existe pas dans Electron), « <nom>
+  (copie) » proposé, puis id remis à nul et `save()` : nouvel identifiant, la copie devient l'objet affiché, l'original
+  n'est jamais réécrit (test e2e). Retouches non enregistrées, lunes et compagnons partent dans la copie ; pendant
+  l'édition d'un enfant, c'est le parent qui est copié.
+- **Recherche et sélection multiple** dans la bibliothèque (demande d'Hugo) : champ « Rechercher… » (nom contenant
+  tous les mots, accents ignorés, `filterByName` dans `src/ui/librarySearch.ts`, logique pure testée ; Échap vide) et
+  bouton « Sélectionner » : cases à cocher, Maj+clic = plage (`toggleSelection`), « Tout » / « Aucun » sur les
+  objets **affichés** par la recherche, « Supprimer » après confirmation (`Library.remove`, qui passe par
+  `libraryChanged` comme une suppression simple). Recherche et sélection repartent de zéro en changeant d'onglet ;
+  la liste lue est gardée (`Library.entries`) : taper ne relit pas le serveur.
+- Le nom par défaut d'un objet dépend de la langue : le client envoie `nameIsPlaceholder` à l'IA pour qu'elle le
+  remplace par un vrai nom.
+- Prompt des vues : autocomplétion des noms de la bibliothèque (`src/ui/autocomplete.ts`, logique pure testée) :
+  **seulement après « @ »** (choix d'Hugo), filtre par début de nom ou de mot (accents ignorés, noms en
+  plusieurs mots) ; insertion entre guillemets. Les tests e2e simulent la bibliothèque (`page.route`).
+- Bouton « Aléatoire » (dé, en haut à droite de la vue, sauf Vues) : `shared/randomize.ts`, tirage plausible (écart
+  modéré autour des valeurs par défaut, options absentes par défaut présentes 4 fois sur 10, une rotation de teinte
+  par groupe pour des palettes harmonieuses).
+
+## Menu « Paramètres » et thème
+
+Roue dentée de l'en-tête (`#settings-btn`, `src/ui/settings.ts`, demande d'Hugo) : langue et qualité d'affichage
+(déplacées de l'en-tête, qui débordait), thème Sombre / Clair / Système (`astra.theme`, sombre par défaut,
+`data-theme` sur `<html>`, appliqué avant tout affichage), et dans l'application de bureau la version et les mises à
+jour (Rechercher, progression, « Redémarrer et installer »). Sombre par défaut, aussi pour le cadre de la fenêtre au premier lancement (Electron suivait sinon Windows). Thème clair : variables CSS seulement (`:root[data-theme='light']`) ;
+la vue 3D reste l'espace, les panneaux posés dessus deviennent du verre clair (`--overlay`). Aucune couleur en dur
+hors le cadre des vues (posé sur la scène). Les tests e2e ouvrent le menu avant de choisir langue ou qualité.
+
+## Dossier des créations (demande d'Hugo)
+
+En bas de la colonne Bibliothèque : dossier actuel (raccourci, chemin complet en infobulle), « Changer… »,
+« Dossier par défaut » (`src/ui/libraryFolder.ts`). Application locale seulement (`npm run dev` et application de bureau) :
+routes `/api/settings/library` refusées en démo ou sans l'option `libraryFolder` de `createApp` (futur service en
+ligne). `server/libraryFolder.ts` : choix gardé dans `.astra/settings.json` (`ASTRA_SETTINGS_FILE` ; application de bureau :
+`Documents/AstraViewer/.astra/`), lu au démarrage par `libraryRoot` ; `FileStore.root` change à chaud. « Changer… »
+ouvre la boîte « Choisir un dossier » de Windows (PowerShell, `FolderBrowserDialog`, fenêtre propriétaire au premier
+plan) ; ailleurs, saisie du chemin. S'il y a des créations : les déplacer, les laisser, annuler. Le déplacement ne
+touche **que** les fiches et vignettes rangées par type (`<type>/`, `users/<id>/<type>/`) : le dossier choisi peut
+être « Documents ». Jamais d'écrasement (une création déjà présente à l'arrivée reste dans l'ancien dossier,
+comptée dans `kept`). Nouveau dossier dans l'ancien : refusé (`folderNested`). La démo garde `library/`.
