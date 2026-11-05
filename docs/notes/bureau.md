@@ -54,6 +54,6 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
 - Test : `npm run test:app` (Playwright `_electron`, `e2e-app/`, données temporaires, port 5195) : fenêtre, adresse,
   nom de la carte graphique, bibliothèque, liens externes, une seule instance. `ASTRA_APP_EXE` =
   `release/win-unpacked/AstraViewer.exe` pour tester l'application empaquetée.
-- Versions retenues (au moins deux semaines d'âge) : Electron 43.7.10 (Node 24.21, Chromium 150), electron-builder
-  26.17.0, electron-updater 6.8.10. Non signé : avertissement SmartScreen à l'installation. Pas encore Mac ni Linux.
+- Versions retenues (au moins deux semaines d'âge) : Electron 43.8.3 (télécharge son binaire au premier lancement, plus à
+  l'installation), electron-builder 26.18.0, electron-updater 6.8.11 (2026-11-05). Non signé : avertissement SmartScreen à l'installation. Pas encore Mac ni Linux.
 - Icône : `scripts/make-icon.ts` → `build/icon.ico` (versionné), dessin lu dans `public/icon.svg`, aussi favicon.
