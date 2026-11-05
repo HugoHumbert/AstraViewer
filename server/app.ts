@@ -102,12 +102,16 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       : localPolicy;
 
   // ---------------------------------------------------------------- service en ligne
+  /** Bêta sur invitation : le compte a-t-il accès (adresse sur la liste) ? Toujours vrai sans liste. */
+  const invited = async (user: AccountUser) => !service?.invites || (!!user.email && (await service.invites.has(user.email)));
   if (accounts) {
     app.use('/api', async (req, _res, next) => {
       const auth = req.headers.authorization ?? '';
       const user = auth.startsWith('Bearer ') ? await accounts.verify(auth.slice(7).trim()) : null;
       if (user) members.set(req, user);
       else if (req.path !== '/session') throw fail(401, 'signIn', 'Connexion requise');
+      // Compte créé avant la liste, ou retiré de la liste : plus d'accès (la session dit pourquoi).
+      if (user && req.path !== '/session' && !(await invited(user))) throw fail(403, 'notInvited', 'Adresse non invitée à la bêta');
       next();
     });
   }
@@ -146,9 +150,10 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       info.accounts = accounts.client;
       const member = members.get(req);
       if (member) info.user = { email: member.email };
+      if (member && !(await invited(member))) info.notInvited = true;
       // Quota illisible (base indisponible) : la session reste lisible, sinon l'interface se croyait
       // en application locale (ni comptes, ni connexion).
-      const quota = await policy.quota?.(req).catch(() => undefined);
+      const quota = info.notInvited ? undefined : await policy.quota?.(req).catch(() => undefined);
       if (quota) info.quota = quota;
     }
     res.json(info);

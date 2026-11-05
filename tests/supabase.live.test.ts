@@ -9,6 +9,7 @@ import { SupabaseStore } from '../server/supabaseStore.ts';
 import { SupabaseUsage } from '../server/usage.ts';
 import { SupabaseViewCredits } from '../server/viewCredits.ts';
 import { checkViewCredits } from './viewCredits.contract.ts';
+import { SupabaseBetaInvites } from '../server/beta.ts';
 
 /**
  * Essai contre le vrai projet Supabase de `.env` (projet d'essai, jamais celui en ligne) :
@@ -26,11 +27,17 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
   const url = env.SUPABASE_URL!;
   const admin = createClient(url, env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
   const users: { id: string; token: string }[] = [];
+  const invites = new SupabaseBetaInvites(url, env.SUPABASE_SECRET_KEY!);
+  /** Adresses jetables mises sur la liste de la bêta (comme un vrai invité), retirées à la fin. */
+  const invited: string[] = [];
+  const testEmail = () => `astra-test-${randomBytes(6).toString('hex')}@example.com`;
   let server: Server;
   let base: string;
 
   async function account() {
-    const email = `astra-test-${randomBytes(6).toString('hex')}@example.com`;
+    const email = testEmail();
+    await invites.add(email, 'test:supabase');
+    invited.push(email);
     const password = randomBytes(18).toString('base64url');
     const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     if (created.error) throw created.error;
@@ -65,6 +72,7 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
       if (files.data?.length) await admin.storage.from('thumbnails').remove(files.data.map((f) => `${u.id}/planet/${f.name}`));
       await admin.auth.admin.deleteUser(u.id);
     }
+    for (const e of invited) await invites.remove(e);
   });
 
   it('vérifie les vrais jetons', async () => {
@@ -146,5 +154,21 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
     // Le ticket n'a pas bougé.
     const left = await Promise.all(Array.from({ length: 6 }, () => credits.take(dora.id, ticket)));
     expect(left.filter(Boolean)).toHaveLength(5);
+  });
+  it('bêta : liste fermée à la clé publique ; le crochet refuse une adresse non invitée, sans e-mail', async () => {
+    const outsider = testEmail();
+    const client = createClient(url, env.SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+    const read = await client.from('beta_invites').select('*');
+    expect(read.error !== null || read.data?.length === 0).toBe(true);
+    expect((await client.from('beta_invites').insert({ email: outsider })).error).not.toBeNull();
+    expect(await invites.has(outsider)).toBe(false);
+    // Lien de connexion créé par l'administration (aucun e-mail) : même chemin que la connexion par code,
+    // refusé par le crochet s'il est activé (Authentication > Hooks). `admin.createUser`, lui, passe outre.
+    const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: outsider });
+    if (link.data?.user) await admin.auth.admin.deleteUser(link.data.user.id);
+    expect(link.error?.message ?? 'accepté', 'crochet « Before User Created » non activé (hook_beta_invite)').toContain('notInvited');
+    // Connexion par code : refusée de même, avant tout envoi (sinon un e-mail partirait vers example.com).
+    const otp = await client.auth.signInWithOtp({ email: outsider, options: { shouldCreateUser: true } });
+    expect(otp.error?.message).toContain('notInvited');
   });
 });

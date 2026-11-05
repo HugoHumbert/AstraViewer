@@ -250,3 +250,53 @@ test('service en ligne : connexion par code, jeton envoyé au serveur, IA fourni
   await page.click('#sign-out');
   await expect(gate).toBeVisible({ timeout: 30000 });
 });
+
+test('service en ligne, bêta sur invitation : adresse refusée avant l’envoi du code, compte retiré de la liste', async ({ page }) => {
+  // Comptes simulés. Connecté, la session dit que l'adresse n'est pas (ou plus) sur la liste.
+  await page.route('**/api/session', (r) =>
+    r.fulfill({
+      json: {
+        demo: false,
+        accounts: { url: 'https://exemple.supabase.co', publishableKey: 'sb_publishable_test' },
+        ...(r.request().headers().authorization ? { user: { email: 'ancien@exemple.fr' }, notInvited: true } : {}),
+      },
+    }),
+  );
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const user = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'ancien@exemple.fr', user_metadata: { locale: 'fr' }, app_metadata: {} };
+  const token = `${b64({ alg: 'ES256', typ: 'JWT' })}.${b64({ sub: user.id, role: 'authenticated', exp })}.signature`;
+  // Le crochet de Supabase refuse la création d'un compte hors de la liste (aucun e-mail envoyé).
+  await page.route('https://exemple.supabase.co/auth/v1/otp**', (r) =>
+    r.request().postDataJSON().email === 'inconnu@exemple.fr'
+      ? r.fulfill({ status: 403, json: { code: 403, error_code: 'unexpected_failure', msg: 'notInvited' } })
+      : r.fulfill({ json: {} }),
+  );
+  await page.route('https://exemple.supabase.co/auth/v1/verify**', (r) =>
+    r.fulfill({ json: { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'rafraichir', user } }),
+  );
+  await page.route('https://exemple.supabase.co/auth/v1/user**', (r) => r.fulfill({ json: user }));
+  await page.route('https://exemple.supabase.co/auth/v1/logout**', (r) => r.fulfill({ status: 204, body: '' }));
+  await page.route('**/api/library/**', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [] }) : r.abort()));
+
+  await page.goto('/');
+  const gate = page.locator('#sign-in');
+  await expect(gate).toBeVisible();
+  await page.fill('#sign-in-address', 'inconnu@exemple.fr');
+  await page.click('#sign-in-email button');
+  await expect(page.locator('#sign-in-error')).toHaveText('AstraViewer est en bêta sur invitation, et cette adresse n’est pas encore invitée.');
+  await expect(page.locator('#sign-in-code')).toBeHidden();
+
+  // Compte créé avant la liste (ou retiré) : connecté, il revient à l'écran de connexion, avec le message.
+  await page.fill('#sign-in-address', 'ancien@exemple.fr');
+  await page.click('#sign-in-email button');
+  await page.fill('#sign-in-token', '654043');
+  await page.click('#sign-in-code button.primary');
+  await page.waitForLoadState('load');
+  await expect(gate).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#sign-in-error')).toHaveText('AstraViewer est en bêta sur invitation, et cette adresse n’est pas encore invitée.');
+  await expect(page.locator('#library-list')).toBeHidden();
+  // La session refusée est oubliée : pas de rechargement sans fin.
+  expect(await page.evaluate(() => localStorage.getItem('astra.auth'))).toBeNull();
+  await page.screenshot({ path: 'test-results/beta-not-invited.png' });
+});

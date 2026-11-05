@@ -12,6 +12,7 @@ import { SupabaseStore } from './supabaseStore.ts';
 import { SupabaseAccounts } from './accounts.ts';
 import { SupabaseUsage } from './usage.ts';
 import { SupabaseViewCredits } from './viewCredits.ts';
+import { SupabaseBetaInvites } from './beta.ts';
 
 const DEFAULT_LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
 const SETTINGS = process.env.ASTRA_SETTINGS_FILE ?? join(ROOT, '.astra', 'settings.json');
@@ -40,10 +41,12 @@ if (service) {
     promptsPerDay: limit('SERVICE_PROMPTS_PER_DAY', 10),
     maxItems: limit('SERVICE_MAX_ITEMS', 50),
     credits: new SupabaseViewCredits(url, secret),
+    // Bêta sur invitation (liste gérée par `npm run beta:invite`).
+    invites: process.env.SERVICE_INVITE_ONLY === '1' ? new SupabaseBetaInvites(url, secret) : undefined,
   };
   createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable), service: options }).listen(PORT, () =>
     console.log(
-      `Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host} ; IA : ${options.model}, ${options.promptsPerDay} prompts par jour, ${options.maxItems} créations)`,
+      `Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host} ; IA : ${options.model}, ${options.promptsPerDay} prompts par jour, ${options.maxItems} créations${options.invites ? ' ; bêta sur invitation' : ''})`,
     ),
   );
 } else if (!demo) {

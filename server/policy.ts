@@ -8,6 +8,7 @@ import type { AccountUser } from './accounts.ts';
 import { usageDay, type PromptUsage } from './usage.ts';
 import { fail } from './http.ts';
 import type { ViewCredits } from './viewCredits.ts';
+import type { BetaInvites } from './beta.ts';
 
 /** Objets enregistrés par un invité de la démo, tous types confondus. */
 const DEMO_MAX_OBJECTS = 200;
@@ -80,6 +81,8 @@ export interface ServiceOptions {
   maxItems: number;
   /** Tickets des prompts de vue, partagés par toutes les machines (en mémoire par défaut : tests). */
   credits?: ViewCredits;
+  /** Bêta sur invitation : seuls les comptes dont l'adresse est sur la liste se servent du service. */
+  invites?: BetaInvites;
 }
 
 export function servicePolicy(service: ServiceOptions, memberOf: (req: express.Request) => AccountUser | undefined, store: LibraryStore): Policy {

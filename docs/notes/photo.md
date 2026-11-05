@@ -37,6 +37,7 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   Rangées à boutons en `div` (un clic sur le texte d'un `<label>` activerait son premier bouton).
 - Le panneau en bas à gauche de la vue s'appelle « Lumière » pour les planètes et les astéroïdes (direction, hauteur,
   couleur, exposition) et « Exposition » ailleurs (il ne contient alors que l'exposition).
+  Bouton « Réinitialiser » (demande d'Hugo, comme celui du panneau Photo) : `DEFAULT_LIGHT` de `main.ts`.
   **Couleur de la lumière** (demande d'Hugo, de préférence à un lien vers une étoile de la bibliothèque, essayé puis
   abandonné) : `LightSettings.color`, mémorisée avec le panneau ; `Viewer.sunColor` / `setSunColor` teinte la lumière
   directionnelle (surface, nuages, anneaux) et l'atmosphère (`uSunColor` dans `atmosphere.glsl`, passée par

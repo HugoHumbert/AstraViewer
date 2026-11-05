@@ -61,6 +61,8 @@ export interface SessionInfo {
   accounts?: { url: string; publishableKey: string };
   /** Compte connecté (service en ligne, si la requête portait une session valide). */
   user?: { email: string | null };
+  /** Service en ligne, bêta sur invitation : compte connecté dont l'adresse n'est pas sur la liste. */
+  notInvited?: boolean;
   /** Service en ligne : prompts du jour (UTC) et créations enregistrées, avec leurs limites. */
   quota?: { prompts: { used: number; limit: number }; items: { used: number; limit: number } };
 }

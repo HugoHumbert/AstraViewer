@@ -2,12 +2,12 @@ import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse
 import { t, type MessageKey } from './i18n/index.ts';
 
 /** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
-const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable', 'signIn', 'saveQuota'];
+const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable', 'signIn', 'saveQuota', 'notInvited'];
 
 /** Service en ligne : jeton de la session, et ce qu'on fait quand le serveur ne la reconnaît plus. */
 let sessionToken: (() => Promise<string | null>) | null = null;
-let onSignedOut: (() => void) | null = null;
-export function useAccount(token: () => Promise<string | null>, signedOut: () => void) {
+let onSignedOut: ((reason: 'signIn' | 'notInvited') => void) | null = null;
+export function useAccount(token: () => Promise<string | null>, signedOut: (reason: 'signIn' | 'notInvited') => void) {
   sessionToken = token;
   onSignedOut = signedOut;
 }
@@ -26,7 +26,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-  if (res.status === 401 && data.code === 'signIn') onSignedOut?.();
+  if (res.status === 401 && data.code === 'signIn') onSignedOut?.('signIn');
+  if (res.status === 403 && data.code === 'notInvited') onSignedOut?.('notInvited');
   if (!res.ok) {
     const message = data.code && ERROR_CODES.includes(data.code) ? t(`error.${data.code}` as MessageKey, { detail: data.error ?? '' }) : (data.error ?? `Erreur ${res.status}`);
     throw Object.assign(new Error(message), { status: res.status, code: data.code });

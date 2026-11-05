@@ -22,6 +22,9 @@ export class Account {
   private resendTimer = 0;
 
   /** Rien à faire hors du service en ligne : la bibliothèque de Supabase n'est même pas chargée. */
+  /** Message affiché sur l'écran de connexion à son ouverture (adresse retirée de la bêta). */
+  private notice = '';
+
   async start(config: NonNullable<SessionInfo['accounts']>, setting: HTMLElement) {
     const { createClient } = await import('@supabase/supabase-js');
     this.client = createClient(config.url, config.publishableKey, {
@@ -36,8 +39,10 @@ export class Account {
     let leaving = false;
     useAccount(
       async () => (await this.client!.auth.getSession()).data.session?.access_token ?? null,
-      async () => {
+      async (reason) => {
         if (leaving) return;
+        // Retiré de la liste de la bêta en cours de session : la session, relue, dira pourquoi.
+        if (reason === 'notInvited') return location.reload();
         leaving = true;
         await this.client!.auth.signOut({ scope: 'local' }).catch(() => undefined);
         location.reload();
@@ -55,6 +60,19 @@ export class Account {
   }
 
   private locale: unknown;
+
+  /**
+   * Bêta sur invitation : le compte connecté n'a pas (ou plus) accès. Session oubliée sur cet appareil,
+   * écran de connexion avec le motif.
+   */
+  async refuse() {
+    if (!this.signedIn) return;
+    // Avant l'oubli de la session : sinon `SIGNED_OUT` rechargeait la page, et le motif était perdu.
+    this.signedIn = false;
+    this.email = null;
+    await this.client!.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    this.notice = t('account.error.notInvited');
+  }
 
   /**
    * Langue de l'interface gardée dans le compte (`user_metadata.locale`) : les e-mails du code sont
@@ -114,7 +132,11 @@ export class Account {
       // (`.Data.locale` dans les modèles de Supabase, `supabase/templates/code.html`), sinon en anglais.
       const { error: e } = await this.client!.auth.signInWithOtp({ email: this.pending, options: { shouldCreateUser: true, data: { locale: getLocale() } } });
       button.disabled = false;
-      if (e) return fail(e.status === 429 ? t('account.error.tooMany') : t('account.error.send', { detail: e.message })), false;
+      if (e) {
+        // Adresse hors de la liste de la bêta : refusée par Supabase avant tout envoi (`hook_beta_invite`).
+        const text = e.message.includes('notInvited') ? t('account.error.notInvited') : e.status === 429 ? t('account.error.tooMany') : t('account.error.send', { detail: e.message });
+        return fail(text), false;
+      }
       $('#sign-in-sent').textContent = t('account.sent', { email: this.pending });
       this.cooldown(resend);
       return true;
@@ -147,6 +169,7 @@ export class Account {
     });
     gate.hidden = false;
     step('email');
+    fail(this.notice);
   }
 
   /** « Renvoyer le code » attend le délai de Supabase, compte à rebours affiché. */

@@ -47,6 +47,22 @@ test('la direction de la lumière n’est proposée que pour les planètes', asy
   }
 });
 
+test('lumière : « Réinitialiser » rend la direction, la couleur et l’exposition par défaut, mémorisées', async ({ page }) => {
+  await open(page);
+  await page.click('.light summary');
+  await page.locator('#light-az').fill('-120');
+  await page.locator('#light-exp').fill('2.5');
+  await page.locator('#light-color').fill('#ff8800');
+  await page.screenshot({ path: 'test-results/light-before-reset.png' });
+  await page.getByRole('button', { name: 'Réinitialiser' }).first().click();
+  await expect(page.locator('#light-az')).toHaveValue('80');
+  await expect(page.locator('#light-el')).toHaveValue('10');
+  await expect(page.locator('#light-exp')).toHaveValue('1');
+  await expect(page.locator('#light-color')).toHaveValue('#ffffff');
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('astra.light')))!)).toEqual({ azimuth: 80, elevation: 10, exposure: 1, color: '#ffffff' });
+  await page.locator('.light').screenshot({ path: 'test-results/light-reset.png' });
+});
+
 test('lunes et anneaux : ajouter ou retirer une lune garde les anneaux cochés', async ({ page }) => {
   await open(page);
   await page.click('.tabs button[data-tab="manual"]');

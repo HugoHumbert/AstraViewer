@@ -68,12 +68,14 @@ viewer.sky.setLiveDiffuse(display.skyLive);
 
 // Panneau « Lumière » (en bas à gauche de la vue), mémorisé.
 const LIGHT_KEY = 'astra.light';
-const light: LightSettings = { azimuth: 80, elevation: 10, exposure: 1, color: '#ffffff' };
+const DEFAULT_LIGHT: LightSettings = { azimuth: 80, elevation: 10, exposure: 1, color: '#ffffff' };
+const light: LightSettings = { ...DEFAULT_LIGHT };
 try {
   Object.assign(light, JSON.parse(storage.get(LIGHT_KEY) ?? '{}'));
 } catch { /* réglages par défaut */ }
+const lightInputs = { azimuth: '#light-az', elevation: '#light-el', exposure: '#light-exp' } as const;
 for (const k of ['azimuth', 'elevation', 'exposure'] as const) {
-  const input = $<HTMLInputElement>({ azimuth: '#light-az', elevation: '#light-el', exposure: '#light-exp' }[k]);
+  const input = $<HTMLInputElement>(lightInputs[k]);
   input.value = String(light[k]);
   input.addEventListener('input', () => {
     light[k] = Number(input.value);
@@ -91,6 +93,14 @@ lightColor.addEventListener('input', () => {
   storage.set(LIGHT_KEY, JSON.stringify(light));
 });
 viewer.setLight(light);
+// « Réinitialiser » : direction, couleur et exposition par défaut.
+$('#light-reset').addEventListener('click', () => {
+  Object.assign(light, DEFAULT_LIGHT);
+  for (const k of ['azimuth', 'elevation', 'exposure'] as const) $<HTMLInputElement>(lightInputs[k]).value = String(light[k]);
+  lightColor.value = light.color!;
+  viewer.setLight(light);
+  storage.set(LIGHT_KEY, JSON.stringify(light));
+});
 
 // Panneau « Photo » (à côté de « Lumière ») : objectif et rendu de l'image, mémorisés.
 const photo = new PhotoPanel($<HTMLDetailsElement>('#photo-panel'), viewer, $('#viewport'));
@@ -473,8 +483,9 @@ await demo.refresh();
 const account = new Account();
 if (demo.info.accounts) {
   await account.start(demo.info.accounts, $('#account-setting'));
-  // Relue avec le jeton du compte : ses quotas (prompts du jour, créations).
+  // Relue avec le jeton du compte : ses quotas (prompts du jour, créations), ou son refus (bêta).
   if (!account.locked) await demo.refresh();
+  if (demo.info.notInvited) await account.refuse();
 }
 const locked = demo.locked || account.locked;
 if (demo.locked) demo.showGate();

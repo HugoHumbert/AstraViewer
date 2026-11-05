@@ -238,7 +238,7 @@ button.icon { padding: 2px 8px; }
 .photo-modes button:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: none; }
 .photo-modes button.active, .photo-pick.active { border-color: var(--accent); color: var(--accent); }
 .photo-pick { display: inline-flex; align-items: center; gap: 4px; justify-self: start; }
-.photo-reset { margin-top: 8px; }
+.photo-reset, .panel-reset { margin-top: 8px; }
 /* Repère du point de netteté (jamais dans les images exportées). */
 .focus-mark {
   position: absolute;

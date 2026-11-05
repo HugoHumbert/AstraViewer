@@ -68,3 +68,19 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
 - Tests : `tests/accounts.test.ts` (comptes simulés), `tests/service.test.ts` (IA fournie, quotas et prompt de vue, Claude
   simulé), `tests/supabase.live.test.ts` (vrai projet, comptes
   jetables supprimés), e2e « service en ligne » (Supabase simulé par `page.route`).
+- **Bêta sur invitation** (choix d'Hugo du 2026-11-05 : liste d'adresses plutôt que codes d'invitation, qui
+  circulent). Table `beta_invites` (migration `20261105130000`, adresses en minuscules, note facultative), gérée
+  par `npm run beta:invite -- adresse [--note "…"]`, `beta:list`, `beta:revoke -- adresse` (`scripts/beta.ts`,
+  clé secrète). Deux barrières :
+  1. crochet « Before User Created » de Supabase Auth, fonction `hook_beta_invite` (offre gratuite ; **à activer
+     à la main** dans Authentication → Hooks, type Postgres, `public.hook_beta_invite`) : une adresse hors liste est
+     refusée avant la création du compte, donc **avant tout envoi d'e-mail** ; message `notInvited`, traduit sur
+     l'écran de connexion. Vérifié en vrai : connexion par code et `admin.generateLink` refusés,
+     **`admin.createUser` passe outre** (création par l'administration). `test:supabase` invite quand même ses
+     comptes jetables (le serveur, lui, vérifie la liste) puis les retire.
+  2. serveur, si `SERVICE_INVITE_ONLY=1` (`SupabaseBetaInvites`, réponse gardée 60 s) : un compte dont l'adresse
+     n'est pas (ou plus) sur la liste reçoit 403 `notInvited` ; `/api/session` répond `notInvited: true` et
+     l'interface oublie la session (`Account.refuse`, `signedIn` remis à faux **avant** `signOut`, sinon
+     `SIGNED_OUT` rechargeait la page et le motif se perdait) puis montre l'écran de connexion avec le motif.
+     Retirer quelqu'un de la liste lui coupe l'accès en une minute au plus. Fin de la bêta : variable retirée et
+     crochet désactivé.

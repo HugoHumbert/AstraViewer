@@ -142,6 +142,7 @@ npm run db:migrate     # apply supabase/migrations/ to the database (SUPABASE_DB
 npm run dev:service    # like npm run dev, with accounts and the online library
 npm run test:supabase  # tests against the real (test) Supabase project
 npm run dev:code -- you@example.com   # sign-in code without email, for testing
+npm run beta:invite -- you@example.com   # invite-only beta (SERVICE_INVITE_ONLY=1); also beta:list, beta:revoke
 ```
 
 ## Development
