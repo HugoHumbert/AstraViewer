@@ -8,6 +8,7 @@
     "dev:service": "concurrently -k -n web,api -c cyan,magenta \"vite\" \"tsx watch server/index.ts --service\"",
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
+    "build:server": "tsx scripts/build-server.ts",
     "demo": "vite build && tsx server/index.ts --demo",
     "demo:invite": "tsx scripts/demo.ts invite",
     "demo:list": "tsx scripts/demo.ts list",

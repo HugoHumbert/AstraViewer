@@ -1,0 +1,42 @@
+# Vérifications à chaque envoi sur main (et pour chaque demande de fusion) : types, tests unitaires,
+# puis construction et essai de l'image Docker du service en ligne. Les tests de bout en bout (rendu
+# WebGL avec une vraie carte graphique) restent sur le poste, par `npm run check` avant chaque push.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Un nouvel envoi annule la vérification encore en cours du précédent.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  docker:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image du service
+        run: docker build --build-arg ASTRA_BUILD=${GITHUB_SHA::12} -t astraviewer-service:ci .
+      - name: Essai de l'image
+        run: bash scripts/docker-smoke.sh astraviewer-service:ci ${GITHUB_SHA::12}

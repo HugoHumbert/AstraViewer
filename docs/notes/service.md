@@ -105,3 +105,13 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   tout le reste (`index.html`, `version.json`) en `no-cache`. Pendant un déploiement, deux versions servent un temps
   la même base : une migration doit marcher avec l'ancienne et la nouvelle (ajouter d'abord, retirer au
   déploiement suivant), l'API rester compatible le temps que les onglets ouverts se rechargent.
+- **Image Docker** (`Dockerfile`, construite par GitHub Actions : Docker n'est pas installé chez Hugo, choix du
+  2026-11-05). Deux temps : compilation (`npm ci --ignore-scripts`, rien d'Electron ni de Playwright téléchargé ;
+  `npm run build:server` : `vite build` + esbuild de `server/index.ts` en un seul `index.mjs` ESM, bannière
+  `createRequire` pour les dépendances qui appellent `require`), puis image finale `node:24-slim` avec seulement
+  `/app/server/index.mjs` et `/app/dist` (`ROOT` = `/app`), utilisateur `node`, `PORT=8080`, `CMD` en forme exec
+  (Node reçoit SIGTERM). `ASTRA_BUILD` = commit (bandeau « nouvelle version »). `.dockerignore` : `.env*`,
+  `.astra/`, `library/`, `demo/`, `node_modules/`… `scripts/docker-smoke.sh` (dans la CI) : base factice →
+  `/healthz` 503, API 401, en-têtes de cache, `version.json` = commit, pas de root, `/app` = `dist server`, aucun
+  `.env` ni `keys.json`, `docker stop` → « SIGTERM reçu », sortie 0 en moins de 15 s. Pas encore publiée dans un
+  registre : à faire au choix de l'hébergeur.

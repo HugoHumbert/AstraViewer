@@ -1,0 +1,17 @@
+# Rien de personnel ni de secret dans l'image (ni dans ce qui sert à la construire).
+.env
+.env.*
+!.env.example
+.astra/
+library/
+demo/
+release/
+build/
+dist/
+node_modules/
+test-results/
+playwright-report/
+supabase/.temp/
+.git/
+.github/
+*.log

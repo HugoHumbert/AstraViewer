@@ -31,7 +31,9 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 - **Tester souvent et ajouter des tests régulièrement** : tests unitaires pour la logique, tests de bout en bout pour
   l'application. Vérifier aussi le rendu visuellement (captures avec Playwright) avant d'annoncer qu'un rendu est bon.
 - Dépôt : https://github.com/HugoHumbert/AstraViewer (branche `main`). Avant chaque push : vérifier qu'aucun secret ne
-  fuit (clés, tokens, `.env`, chemins ou adresses personnels), que `npm run check` passe.
+  fuit (clés, tokens, `.env`, chemins ou adresses personnels), que `npm run check` passe. Après le push, GitHub
+  Actions (`.github/workflows/ci.yml`) refait types et tests unitaires, construit et essaie l'image Docker
+  (`scripts/docker-smoke.sh`) ; les tests de bout en bout (vrai GPU) restent locaux.
 - Le contenu de `library/` (objets enregistrés) n'est pas versionné.
 - **Notes détaillées par sujet dans [docs/notes/](docs/notes/)** (planètes, vues, ciel, service…) : ce fichier ne garde
   que l'essentiel et un renvoi. Avant de travailler sur un sujet, lire sa note (choix d'Hugo, essais refusés, pièges) ;
@@ -53,6 +55,7 @@ npm run db:migrate    # applique supabase/migrations/ (SUPABASE_DB_URL) ; -- --d
 npm run test:supabase # essai contre le vrai projet Supabase d'essai (jamais dans npm test)
 npm run dev:code -- adresse@exemple.fr   # code de connexion sans e-mail (projet d'essai)
 npm run beta:invite -- adresse@exemple.fr [--note "…"]   # bêta sur invitation ; aussi beta:list, beta:revoke -- adresse
+npm run build:server  # serveur du service en un fichier (build/server/index.mjs) + build/dist/, pour l'image Docker
 ```
 
 IA : Ollama local (`OLLAMA_URL`, `OLLAMA_MODEL` ; **qwen3:8b recommandé**, `RECOMMENDED_MODEL`) ou IA hébergées payantes,
