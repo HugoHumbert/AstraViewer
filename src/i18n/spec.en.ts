@@ -280,6 +280,7 @@ export const specEn: Record<string, string> = {
   'skybox.milkyWay.rotation': 'Rotation (°)',
   'skybox.milkyWay.core': 'Central bulge',
   'skybox.milkyWay.dust': 'Dust lanes',
+  'skybox.milkyWay.dustPattern': 'Dust pattern',
   'skybox.milkyWay.color': 'Color',
   'skybox.milkyWay.coreColor': 'Bulge color',
   'skybox.nebula': 'Nebulae',

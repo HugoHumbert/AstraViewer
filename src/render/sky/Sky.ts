@@ -94,7 +94,7 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
   constructor(private renderer: THREE.WebGLRenderer) {
     const uniforms: Record<string, THREE.IUniform> = Object.fromEntries(
       ['uSeed', 'uBackground', 'uStarDensity', 'uStarBrightness', 'uStarSize', 'uStarColors', 'uStarGlow', 'uMwIntensity',
-        'uMwWidth', 'uMwCore', 'uMwDust', 'uMwNormal', 'uMwCoreDir', 'uMwColor', 'uMwCoreColor', 'uNebAmount',
+        'uMwWidth', 'uMwCore', 'uMwDust', 'uMwDustSeed', 'uMwNormal', 'uMwCoreDir', 'uMwColor', 'uMwCoreColor', 'uNebAmount',
         'uNebBrightness', 'uNebScale', 'uNebWisps', 'uNebTurbulence', 'uNebDust', 'uNeb1', 'uNeb2', 'uNeb3',
         'uGalaxies', 'uGalaxySize'].map((k) => [k, { value: null as unknown }]),
     );
@@ -147,6 +147,8 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
     set('uMwWidth', m.width);
     set('uMwCore', m.core);
     set('uMwDust', m.dust);
+    // Motif des poussières : décalage du bruit, propre à chaque valeur (0 = le motif d'origine).
+    set('uMwDustSeed', new THREE.Vector3(7.13, 3.71, 5.29).multiplyScalar(m.dustPattern));
     set('uMwColor', color(m.color));
     set('uMwCoreColor', color(m.coreColor));
     const n = p.nebula;

@@ -339,7 +339,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   entre les nuages, elle faisait des touffes isolées) et grain fin ; **poussière en épaisseur optique** qui rougit
   (extinction plus forte en bleu : brun rouille, noire seulement là où elle est épaisse), volutes serrées dans le plan
   et traînées qui débordent, bords rongés à petite échelle (bruit peu déformé : déformé, il faisait des flammes) ;
-  petits nœuds roses (régions HII) ; couleurs par défaut `#c8cde4` (disque gris bleuté) et `#f4d8b2` (bulbe crème) ;
+  petits nœuds roses (régions HII) ; curseur **Motif des poussières** (`milkyWay.dustPattern`, 0 à 99, demande d'Hugo :
+  décalage `uMwDustSeed` du bruit de la poussière seulement, 0 = le motif d'origine) ; couleurs par défaut `#c8cde4` (disque gris bleuté) et `#f4d8b2` (bulbe crème) ;
   plus d'étoiles dans la bande ; rien calculé au-delà de 5 largeurs. Juger à l'écran (onglet Planètes, planète
   cachée, regard vers le cœur) **et** sur le panorama exporté comparé à celui de l'ESO : l'exposition diffère ; halo des étoiles
   brillantes : profil d'éblouissement dont rayon et intensité croissent avec `stars.glow`, éteint avant une cellule

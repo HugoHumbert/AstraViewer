@@ -9,7 +9,7 @@ uniform vec3 uBackground;
 uniform float uStarDensity, uStarBrightness, uStarSize, uStarColors, uStarGlow;
 
 uniform float uMwIntensity, uMwWidth, uMwCore, uMwDust;
-uniform vec3 uMwNormal, uMwCoreDir, uMwColor, uMwCoreColor;
+uniform vec3 uMwNormal, uMwCoreDir, uMwColor, uMwCoreColor, uMwDustSeed;
 
 uniform float uNebAmount, uNebBrightness, uNebScale, uNebWisps, uNebTurbulence, uNebDust;
 uniform vec3 uNeb1, uNeb2, uNeb3;
@@ -90,16 +90,17 @@ vec4 skyDiffuse(vec3 dir) {
     // Poussière : épaisseur optique en volutes de dentelle (bruit déformé, deux natures), serrée dans
     // le plan, avec des traînées qui débordent ; bien plus dense vers le cœur. Elle rougit ce qu'elle
     // voile (brun rouille), ne noircit que là où elle est épaisse.
-    float dLat = lat - 0.2 * w * fbm(dir * 2.0 + uSeed * 0.7 + 9.0, 3);
+    float dLat = lat - 0.2 * w * fbm(dir * 2.0 + uSeed * 0.7 + uMwDustSeed + 9.0, 3);
     float plane = exp(-dLat * dLat / (w * w * 0.3));
     float streamers = exp(-lat * lat / (w * w * 3.0));
-    vec3 q = dir * 4.5 + uSeed * 0.4 + 0.22 * vec3(fbm(dir * 3.0 + 1.7, 3), fbm(dir * 3.0 + 8.3, 3), fbm(dir * 3.0 + 4.1, 3));
+    vec3 dq = dir + uMwDustSeed;
+    vec3 q = dir * 4.5 + uSeed * 0.4 + uMwDustSeed + 0.22 * vec3(fbm(dq * 3.0 + 1.7, 3), fbm(dq * 3.0 + 8.3, 3), fbm(dq * 3.0 + 4.1, 3));
     float smoke = fbm(q, 6) * 0.5 + 0.5;
     float lace = ridged(q * 2.3, 5, 0.3);
     float tau = plane * (2.6 * smoothstep(0.48, 0.68, smoke) + 1.2 * smoothstep(0.55, 0.8, lace))
       + streamers * 1.4 * smoothstep(0.62, 0.85, smoke);
     // Bords déchiquetés à petite échelle (sinon des éclats lisses de près).
-    tau *= 0.45 + 1.1 * (fbm(dir * 40.0 + uSeed * 4.3, 4) * 0.5 + 0.5);
+    tau *= 0.45 + 1.1 * (fbm(dir * 40.0 + uSeed * 4.3 + uMwDustSeed, 4) * 0.5 + 0.5);
     tau *= uMwDust * 1.5 * (0.3 + 0.7 * inner);
     vec3 ext = exp(-tau * vec3(0.7, 1.0, 1.5));
 
