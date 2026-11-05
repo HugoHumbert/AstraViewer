@@ -15,7 +15,7 @@ import { openaiCheckKey } from './openai.ts';
 import type { DemoInvites, Invite } from './demo.ts';
 import type { LibraryFolder } from './libraryFolder.ts';
 import type { Accounts, AccountUser } from './accounts.ts';
-import { ViewCredits } from './viewCredits.ts';
+import { MemoryViewCredits } from './viewCredits.ts';
 import { fail, httpError } from './http.ts';
 import { demoPolicy, localPolicy, servicePolicy, type Policy, type ServiceOptions } from './policy.ts';
 
@@ -170,7 +170,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   }
 
   /** Service en ligne : un prompt de vue paie les objets qu'il crée (voir `ViewCredits`). */
-  const credits = new ViewCredits();
+  const credits = service?.credits ?? new MemoryViewCredits();
 
   // Les erreurs des routes async remontent au gestionnaire d'erreurs (Express 5).
   app.get('/api/llm/status', async (_req, res) => {
@@ -250,15 +250,17 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     checkPrompt(body.prompt);
     await policy.force(body);
     // Objet d'une vue : payé par le prompt de la vue ; l'enregistrer coûtera un prompt.
-    const ticket = service && credits.take(userOf(req), body.ticket) ? (body.ticket as string) : null;
+    const ticket = service && (await credits.take(userOf(req), body.ticket)) ? (body.ticket as string) : null;
+    let out;
     try {
-      const out = await withAi(req, body.provider, () => generate(specs[body.type], body), !!ticket);
-      if (ticket) credits.remember(userOf(req), body.type, out.params);
-      res.json(out);
+      out = await withAi(req, body.provider, () => generate(specs[body.type], body), !!ticket);
     } catch (e) {
-      if (ticket) credits.giveBack(ticket);
+      if (ticket) await credits.giveBack(ticket).catch(() => {});
       throw e;
     }
+    // Fiche non retenue (base indisponible) : son enregistrement sera gratuit, mieux que perdre la réponse.
+    if (ticket) await credits.remember(userOf(req), body.type, out.params).catch(() => {});
+    res.json(out);
   });
 
   app.post('/api/llm/compose', async (req, res) => {
@@ -277,12 +279,16 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       const item = await store.get(user, type, id);
       return item ? { name: item.name, params: sanitize(specs[type], item.params), updatedAt: item.updatedAt } : null;
     };
-    const out: ComposeResponse = await withAi(req, body.provider, () => composeView(body, catalog, load));
-    if (service) {
-      // Appels que le navigateur fera ensuite (créations et retouches), payés par ce prompt.
-      const calls = out.elements.filter((e) => e.description || e.edit).length + (out.skybox.description || out.skybox.edit ? 1 : 0);
-      out.ticket = credits.grant(user, calls);
-    }
+    const out: ComposeResponse = await withAi(req, body.provider, async () => {
+      const out = await composeView(body, catalog, load);
+      if (service) {
+        // Appels que le navigateur fera ensuite (créations et retouches), payés par ce prompt ; sans
+        // ticket (base indisponible), le prompt est rendu comme pour un échec de l'IA.
+        const calls = out.elements.filter((e) => e.description || e.edit).length + (out.skybox.description || out.skybox.edit ? 1 : 0);
+        out.ticket = await credits.grant(user, calls);
+      }
+      return out;
+    });
     res.json(out);
   });
 
@@ -343,14 +349,14 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     };
     const png = thumbnail?.startsWith('data:image/png;base64,') ? Buffer.from(thumbnail.split(',')[1], 'base64') : undefined;
     // Objet créé par un prompt de vue, enregistré tel quel : il coûte maintenant son prompt.
-    const owed = !!service && credits.claim(user, type, item.params);
+    const owed = !!service && (await credits.claim(user, type, item.params));
     let refund: (() => Promise<void>) | undefined;
     try {
       if (owed) refund = await policy.take(req, 'saveQuota');
       await store.put(user, item, png);
     } catch (e) {
       // Refusé ou échoué : l'objet reste à payer.
-      if (owed) credits.unclaim(user, type, item.params);
+      if (owed) await credits.unclaim(user, type, item.params).catch(() => {});
       await refund?.();
       throw e;
     }

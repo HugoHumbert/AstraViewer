@@ -43,10 +43,15 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   (réenregistrer et supprimer restent permis). **Prompt de vue = un prompt**, objets créés compris (demande d'Hugo :
   l'utilisateur n'y gagne rien tant qu'ils restent dans la vue), mais **enregistrer dans la bibliothèque un objet
   créé ou retouché par une vue coûte un prompt**, une fois (`saveQuota` s'il n'en reste plus : l'objet reste dans la
-  vue). `ViewCredits` (`server/viewCredits.ts`, en mémoire) : la composition renvoie un `ticket` pour ses appels
+  vue). `ViewCredits` (`server/viewCredits.ts` ; en base, tables `view_tickets` et `view_creations`, migration
+  `20261105120000`, pour que toutes les machines les voient et qu'un redéploiement ne les efface pas ; en mémoire
+  pour les tests et sans `credits`) : la composition renvoie un `ticket` pour ses appels
   suivants (créations, retouches ; 15 min, lié au compte), le client le joint à `/api/llm/generate` ; chaque fiche
   obtenue est retenue par son empreinte (fiche validée, 7 jours), réclamée à l'enregistrement. Une fiche retouchée à
-  la main avant l'enregistrement n'est plus reconnue (gratuite) ; un redémarrage du serveur oublie tout (idem). La
+  la main avant l'enregistrement n'est plus reconnue (gratuite) ; fonctions `take_view_ticket` et `claim_view_creation` en une instruction (prises simultanées vérifiées en vrai),
+  expirés effacés à chaque nouveau ticket ; si la base ne répond pas, le prompt de vue est rendu, et une fiche non
+  retenue s'enregistre gratuitement (plutôt que perdre la réponse). Mêmes vérifications pour les deux versions
+  (`tests/viewCredits.contract.ts`). La
   démo, elle, compte toujours chaque appel (charge de la carte graphique de l'hôte). Abus borné : au plus 10 appels
   par prompt de vue (8 éléments + fond + composition), soit ≈ 3,6 $ par mois pour un compte qui ne ferait que ça ;
   plafond d'appels par jour proposé, **laissé de côté par Hugo pour l'instant** (2026-11-04). Au lancement, relever

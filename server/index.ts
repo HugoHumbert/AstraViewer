@@ -11,6 +11,7 @@ import { startTunnel } from './tunnel.ts';
 import { SupabaseStore } from './supabaseStore.ts';
 import { SupabaseAccounts } from './accounts.ts';
 import { SupabaseUsage } from './usage.ts';
+import { SupabaseViewCredits } from './viewCredits.ts';
 
 const DEFAULT_LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
 const SETTINGS = process.env.ASTRA_SETTINGS_FILE ?? join(ROOT, '.astra', 'settings.json');
@@ -38,6 +39,7 @@ if (service) {
     usage: new SupabaseUsage(url, secret),
     promptsPerDay: limit('SERVICE_PROMPTS_PER_DAY', 10),
     maxItems: limit('SERVICE_MAX_ITEMS', 50),
+    credits: new SupabaseViewCredits(url, secret),
   };
   createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable), service: options }).listen(PORT, () =>
     console.log(

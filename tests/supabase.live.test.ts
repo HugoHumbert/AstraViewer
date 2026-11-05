@@ -7,6 +7,8 @@ import { createApp } from '../server/app.ts';
 import { SupabaseAccounts } from '../server/accounts.ts';
 import { SupabaseStore } from '../server/supabaseStore.ts';
 import { SupabaseUsage } from '../server/usage.ts';
+import { SupabaseViewCredits } from '../server/viewCredits.ts';
+import { checkViewCredits } from './viewCredits.contract.ts';
 
 /**
  * Essai contre le vrai projet Supabase de `.env` (projet d'essai, jamais celui en ligne) :
@@ -124,5 +126,25 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
     const read = await client.from('prompt_usage').select('prompts');
     expect(read.error !== null || read.data?.length === 0).toBe(true);
     expect(await usage.used(carol.id, day)).toBe(2);
+  });
+  it('tickets des prompts de vue : même comportement qu’en mémoire, fermés à la clé publique', async () => {
+    const [dora, eve] = [await account(), await account()];
+    const credits = new SupabaseViewCredits(url, env.SUPABASE_SECRET_KEY!);
+    await checkViewCredits(credits, dora.id, eve.id);
+    const ticket = (await credits.grant(dora.id, 5))!;
+    const client = createClient(url, env.SUPABASE_PUBLISHABLE_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { authorization: `Bearer ${dora.token}` } },
+    });
+    expect((await client.rpc('grant_view_ticket', { p_ticket: 'a'.repeat(32), p_user: dora.id, p_calls: 100, p_seconds: 900 })).error).not.toBeNull();
+    expect((await client.rpc('take_view_ticket', { p_ticket: ticket, p_user: dora.id })).error).not.toBeNull();
+    expect((await client.rpc('claim_view_creation', { p_user: dora.id, p_fingerprint: 'x' })).error).not.toBeNull();
+    for (const table of ['view_tickets', 'view_creations']) {
+      const read = await client.from(table).select('*');
+      expect(read.error !== null || read.data?.length === 0).toBe(true);
+    }
+    // Le ticket n'a pas bougé.
+    const left = await Promise.all(Array.from({ length: 6 }, () => credits.take(dora.id, ticket)));
+    expect(left.filter(Boolean)).toHaveLength(5);
   });
 });
