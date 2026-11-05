@@ -1,0 +1,10 @@
+# Fins de ligne Unix partout (comme le dépôt, voir .gitattributes) : sous Windows, certains outils
+# écrivaient des CRLF, d'où les avertissements de git.
+root = true
+
+[*]
+end_of_line = lf
+charset = utf-8
+insert_final_newline = true
+indent_style = space
+indent_size = 2

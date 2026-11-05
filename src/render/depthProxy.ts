@@ -7,7 +7,7 @@ import * as THREE from 'three';
  * Jamais exportée (les exports GLB sont construits pièce par pièce), ni dans l'image des objets placés
  * derrière un trou noir (calque à part, voir `setLayer`).
  */
-export const DEPTH_PROXY_ORDER = 50;
+const DEPTH_PROXY_ORDER = 50;
 
 export const isDepthProxy = (o: THREE.Object3D) => o.userData.depthProxy === true;
 

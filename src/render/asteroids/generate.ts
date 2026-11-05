@@ -22,7 +22,7 @@ export interface Variant {
 }
 
 /** Rugosité et métallicité de la roche nue et des dépôts. */
-export const SURFACE: Record<RockKind, { roughness: number; metalness: number }> = {
+const SURFACE: Record<RockKind, { roughness: number; metalness: number }> = {
   rock: { roughness: 0.95, metalness: 0 },
   ice: { roughness: 0.5, metalness: 0 },
   metal: { roughness: 0.35, metalness: 0.85 },

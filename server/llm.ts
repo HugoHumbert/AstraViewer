@@ -308,7 +308,7 @@ export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<
  * Lunes après une demande : celles de la fiche, sauf si la demande parle des lunes et que le modèle
  * donne une nouvelle liste (les petits modèles répondent parfois « set » sans raison).
  */
-export function requestedMoons(planet: PlanetParams, answer: unknown, prompt: string, planetName: string): Moon[] {
+function requestedMoons(planet: PlanetParams, answer: unknown, prompt: string, planetName: string): Moon[] {
   if (NO_MOON_WORDS.test(prompt)) return [];
   const a = (answer && typeof answer === 'object' ? answer : {}) as { action?: unknown; list?: unknown };
   if (a.action !== 'set' || !Array.isArray(a.list) || !MOON_WORDS.test(prompt)) return planet.moons;

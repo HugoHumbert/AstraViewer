@@ -9,7 +9,7 @@ import { usageDay, type PromptUsage } from './usage.ts';
 import { fail } from './http.ts';
 
 /** Objets enregistrés par un invité de la démo, tous types confondus. */
-export const DEMO_MAX_OBJECTS = 200;
+const DEMO_MAX_OBJECTS = 200;
 
 /**
  * Ce qui change d'un mode à l'autre (application locale, démo sur invitation, service en ligne) pour
