@@ -32,8 +32,8 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   réglée à 6. Le premier e-mail est arrivé en indésirables chez Hotmail : réputation d'un domaine neuf.
   Limite de Supabase : 30 e-mails par heure (Authentication → Rate Limits). Adresse du projet
   `admin@astraviewer.com` (Email Routing de Cloudflare vers la boîte d'Hugo) : comptes Anthropic, Resend, etc.
-- **IA fournie et quotas** (étape 2) : `createApp(store, { accounts, service })` (`ServiceOptions` : fournisseur,
-  modèle, `usage`, limites). Fournisseur et modèle imposés par le serveur (`forceAi`, comme la démo pour Ollama) :
+- **IA fournie et quotas** (étape 2) : `createApp(store, { accounts, service })` (`ServiceOptions` et `servicePolicy` dans `server/policy.ts` : fournisseur,
+  modèle, `usage`, limites). Fournisseur et modèle imposés par le serveur (`Policy.force`, comme la démo pour Ollama) :
   Claude `SERVICE_MODEL` (défaut `claude-haiku-5-5`, choisi au banc d'essai : 38/38, ≈ 0,0012 $ par prompt) avec
   la clé `ANTHROPIC_API_KEY` du serveur ; le statut ne montre que lui (ni `reason`, ni installation). Quotas
   réglables : `SERVICE_PROMPTS_PER_DAY` (10) prompts par jour UTC, `SERVICE_MAX_ITEMS` (50) créations

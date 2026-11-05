@@ -15,30 +15,30 @@ import { openaiCheckKey } from './openai.ts';
 import type { DemoInvites, Invite } from './demo.ts';
 import type { LibraryFolder } from './libraryFolder.ts';
 import type { Accounts, AccountUser } from './accounts.ts';
-import { usageDay, type PromptUsage } from './usage.ts';
 import { ViewCredits } from './viewCredits.ts';
+import { fail, httpError } from './http.ts';
+import { demoPolicy, localPolicy, servicePolicy, type Policy, type ServiceOptions } from './policy.ts';
+
+export type { ServiceOptions } from './policy.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 function checkType(type: string) {
-  if (!specs[type]) throw Object.assign(new Error(`Type inconnu : ${type}`), { status: 404 });
+  if (!specs[type]) throw httpError(404, `Type inconnu : ${type}`);
 }
 function checkId(id: string) {
-  if (!ID.test(id)) throw Object.assign(new Error(`Identifiant invalide : ${id}`), { status: 400 });
+  if (!ID.test(id)) throw httpError(400, `Identifiant invalide : ${id}`);
 }
-const fail = (status: number, code: string, message: string) => Object.assign(new Error(message), { status, code });
 
 /** Longueur maximale d'un prompt (au-delà, ce n'est plus une demande mais un document). */
 export const MAX_PROMPT = 2000;
 function checkPrompt(prompt: unknown) {
-  if (typeof prompt !== 'string' || !prompt.trim()) throw Object.assign(new Error('Prompt vide'), { status: 400 });
+  if (typeof prompt !== 'string' || !prompt.trim()) throw httpError(400, 'Prompt vide');
   if (prompt.length > MAX_PROMPT) throw fail(400, 'promptTooLong', `Prompt trop long (${MAX_PROMPT} caractères au plus)`);
 }
 
 export const DEMO_COOKIE = 'astra_demo';
-/** Objets enregistrés par un invité, tous types confondus. */
-const DEMO_MAX_OBJECTS = 200;
 
 function cookie(req: express.Request, name: string): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {
@@ -76,14 +76,6 @@ export interface AppOptions {
   service?: ServiceOptions;
 }
 
-export interface ServiceOptions {
-  provider: HostedProvider;
-  model: string;
-  usage: PromptUsage;
-  promptsPerDay: number;
-  maxItems: number;
-}
-
 export function createApp(store: LibraryStore, options: AppOptions = {}) {
   const { demo, accounts, service } = options;
   /** Application sur la machine de son utilisateur (ni démo, ni service en ligne). */
@@ -102,6 +94,12 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     : accounts
       ? (req: express.Request) => members.get(req)!.id
       : (options.userOf ?? (() => LOCAL_USER));
+  /** IA imposée et limites du mode (voir `policy.ts`). */
+  const policy: Policy = demo
+    ? demoPolicy(demo, guestOf)
+    : service
+      ? servicePolicy(service, (req) => members.get(req), store)
+      : localPolicy;
 
   // ---------------------------------------------------------------- service en ligne
   if (accounts) {
@@ -148,83 +146,33 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       info.accounts = accounts.client;
       const member = members.get(req);
       if (member) info.user = { email: member.email };
-      if (member && service) {
-        info.quota = {
-          prompts: { used: await service.usage.used(member.id, usageDay()), limit: service.promptsPerDay },
-          items: { used: await store.count(member.id, Object.keys(specs)), limit: service.maxItems },
-        };
-      }
+      const quota = await policy.quota?.(req);
+      if (quota) info.quota = quota;
     }
     res.json(info);
   });
 
   /**
-   * Appel à l'IA : quota de l'invité ou du compte (rendu si l'appel échoue), puis file d'attente pour l'IA locale
-   * (une seule carte graphique) ; Claude et ChatGPT tournent chez leur fournisseur, sans file.
+   * Appel à l'IA : prompt pris sur le quota du mode (rendu si l'appel échoue), puis file d'attente pour
+   * l'IA locale (une seule carte graphique) ; Claude et ChatGPT tournent chez leur fournisseur, sans file.
+   * `paid` : objet d'un prompt de vue, déjà payé.
    */
   async function withAi<T>(req: express.Request, provider: string, fn: () => Promise<T>, paid = false): Promise<T> {
-    const invite = guestOf(req);
-    if (demo && invite && !demo.consume(invite)) {
-      throw fail(429, 'quota', "Quota d'appels à l'IA atteint pour aujourd'hui");
-    }
-    // Jour pris au début : un appel à cheval sur minuit rend son prompt au bon jour. `paid` : déjà
-    // payé par le prompt de la vue (ticket).
-    const member = service && !paid ? members.get(req) : undefined;
-    const day = usageDay();
-    if (service && member && !(await service.usage.consume(member.id, day, service.promptsPerDay))) {
-      throw fail(429, 'quota', "Quota de prompts atteint pour aujourd'hui");
-    }
+    const refund = await policy.take(req, 'quota', paid);
     try {
       return await (provider === 'ollama' ? queue.run(fn) : fn());
     } catch (e) {
-      if (demo && invite) demo.refund(invite);
-      if (service && member) await service.usage.refund(member.id, day).catch(() => {});
+      await refund?.();
       throw e;
     }
-  }
-
-  /**
-   * En démo, un seul modèle : l'Ollama de l'hôte, avec son modèle par défaut (les invités ne lancent
-   * pas les plus lents, et ne dépensent pas les crédits Claude ou OpenAI de l'hôte).
-   */
-  async function demoModel(): Promise<string> {
-    const ollama = (await llmStatus()).providers.find((p) => p.id === 'ollama');
-    if (!ollama?.defaultModel) throw fail(503, 'aiOffline', "L'IA de la démo est indisponible");
-    return ollama.defaultModel;
   }
 
   /** Service en ligne : un prompt de vue paie les objets qu'il crée (voir `ViewCredits`). */
   const credits = new ViewCredits();
 
-  /** Service en ligne : l'IA fournie, quel que soit le choix envoyé par le navigateur. */
-  function forceAi(body: { provider: string; model: string }) {
-    if (service) Object.assign(body, { provider: service.provider, model: service.model });
-  }
-
   // Les erreurs des routes async remontent au gestionnaire d'erreurs (Express 5).
   app.get('/api/llm/status', async (_req, res) => {
-    const status = await llmStatus();
-    if (demo) {
-      status.providers = status.providers.filter((p) => p.id === 'ollama');
-      for (const p of status.providers) {
-        if (p.defaultModel) p.models = [p.defaultModel];
-        // Pas d'installation de modèle par un invité.
-        delete p.install;
-        delete p.error;
-      }
-    }
-    if (service) {
-      // L'IA fournie, seule, avec son seul modèle ; rien sur les clés (celle du serveur ne regarde personne).
-      status.providers = status.providers.filter((p) => p.id === service.provider);
-      for (const p of status.providers) {
-        p.models = p.available ? [service.model] : [];
-        p.defaultModel = p.available ? service.model : null;
-        delete p.reason;
-        delete p.install;
-        delete p.error;
-      }
-    }
-    res.json(status);
+    res.json(policy.status(await llmStatus()));
   });
 
   // ---------------------------------------------------------------- clés des IA hébergées
@@ -234,7 +182,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   function hostedProvider(req: express.Request): HostedProvider {
     if (!local) throw fail(403, 'forbidden', 'Clés non modifiables ici');
     const p = req.params.provider as HostedProvider;
-    if (!HOSTED_PROVIDERS.includes(p)) throw Object.assign(new Error(`Fournisseur inconnu : ${p}`), { status: 404 });
+    if (!HOSTED_PROVIDERS.includes(p)) throw httpError(404, `Fournisseur inconnu : ${p}`);
     if (keyInfo(p).source === 'env') throw fail(409, 'keyFromEnv', 'Clé fixée dans .env');
     return p;
   }
@@ -298,8 +246,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     const body = req.body as GenerateRequest;
     checkType(body.type);
     checkPrompt(body.prompt);
-    forceAi(body);
-    if (demo) Object.assign(body, { provider: 'ollama', model: await demoModel() });
+    await policy.force(body);
     // Objet d'une vue : payé par le prompt de la vue ; l'enregistrer coûtera un prompt.
     const ticket = service && credits.take(userOf(req), body.ticket) ? (body.ticket as string) : null;
     try {
@@ -315,8 +262,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   app.post('/api/llm/compose', async (req, res) => {
     const body = req.body as ComposeRequest;
     checkPrompt(body.prompt);
-    forceAi(body);
-    if (demo) Object.assign(body, { provider: 'ollama', model: await demoModel() });
+    await policy.force(body);
     const user = userOf(req);
     // Catalogue de la bibliothèque de l'utilisateur (50 objets récents par type au plus).
     const catalog: Catalog = {};
@@ -357,7 +303,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     checkType(type);
     checkId(id);
     const item = await store.get(userOf(req), type, id);
-    if (!item) throw Object.assign(new Error('Objet introuvable'), { status: 404 });
+    if (!item) throw httpError(404, 'Objet introuvable');
     // Une fiche d'une version antérieure est complétée avec les valeurs par défaut.
     item.params = sanitize(specs[type], item.params);
     res.json(item);
@@ -368,7 +314,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     checkType(type);
     checkId(id);
     const png = await store.thumbnail(userOf(req), type, id);
-    if (!png) throw Object.assign(new Error('Vignette introuvable'), { status: 404 });
+    if (!png) throw httpError(404, 'Vignette introuvable');
     res.type('png').send(png);
   });
 
@@ -379,7 +325,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     const user = userOf(req);
     const { name, params, thumbnail } = req.body as { name: string; params: unknown; thumbnail?: string };
     const prev = await store.get(user, type, id);
-    const maxItems = demo ? DEMO_MAX_OBJECTS : service?.maxItems;
+    const { maxItems } = policy;
     if (maxItems !== undefined && !prev) {
       if ((await store.count(user, Object.keys(specs))) >= maxItems) throw fail(403, 'libraryFull', `Bibliothèque pleine (${maxItems} objets)`);
     }
@@ -395,19 +341,15 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     };
     const png = thumbnail?.startsWith('data:image/png;base64,') ? Buffer.from(thumbnail.split(',')[1], 'base64') : undefined;
     // Objet créé par un prompt de vue, enregistré tel quel : il coûte maintenant son prompt.
-    const day = usageDay();
     const owed = !!service && credits.claim(user, type, item.params);
-    if (owed && !(await service!.usage.consume(user, day, service!.promptsPerDay))) {
-      credits.unclaim(user, type, item.params);
-      throw fail(429, 'saveQuota', "Plus de prompts aujourd'hui pour enregistrer cet objet créé par une vue");
-    }
+    let refund: (() => Promise<void>) | undefined;
     try {
+      if (owed) refund = await policy.take(req, 'saveQuota');
       await store.put(user, item, png);
     } catch (e) {
-      if (owed) {
-        credits.unclaim(user, type, item.params);
-        await service!.usage.refund(user, day).catch(() => {});
-      }
+      // Refusé ou échoué : l'objet reste à payer.
+      if (owed) credits.unclaim(user, type, item.params);
+      await refund?.();
       throw e;
     }
     res.json(item);

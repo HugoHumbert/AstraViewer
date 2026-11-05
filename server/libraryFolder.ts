@@ -15,12 +15,11 @@ const quote = psQuote;
 export type FolderPicker = (start: string, title: string) => Promise<string | null>;
 
 import type { LibraryFolderInfo } from '../shared/registry.ts';
+import { fail } from './http.ts';
 
 interface Settings {
   library?: string;
 }
-
-const fail = (status: number, code: string, message: string) => Object.assign(new Error(message), { status, code });
 
 function readSettings(file: string): Settings {
   try {

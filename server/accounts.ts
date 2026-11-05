@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { serverClient } from './supabase.ts';
 
 /** Utilisateur d'une session valide. */
 export interface AccountUser {
@@ -26,9 +27,7 @@ export class SupabaseAccounts implements Accounts {
 
   constructor(url: string, publishableKey: string) {
     this.client = { url, publishableKey };
-    this.auth = createClient(url, publishableKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }).auth;
+    this.auth = serverClient(url, publishableKey).auth;
   }
 
   async verify(token: string): Promise<AccountUser | null> {

@@ -1,6 +1,7 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LibraryItem } from '../shared/registry.ts';
 import type { LibraryStore, LibrarySummary } from './store.ts';
+import { checked as check, serverClient } from './supabase.ts';
 
 /** Espace de stockage privé des vignettes (`supabase/migrations/`). */
 const BUCKET = 'thumbnails';
@@ -29,15 +30,6 @@ const summary = (r: Row): LibrarySummary => ({
   updatedAt: new Date(r.updated_at).toISOString(),
 });
 
-/** Échec de Supabase : erreur 500 sans détail pour le navigateur (le détail reste dans le journal). */
-function check<T>(r: { data: T; error: { message: string } | null }, what: string): T {
-  if (r.error) {
-    console.error(`Supabase (${what}) : ${r.error.message}`);
-    throw Object.assign(new Error('Stockage indisponible'), { status: 500 });
-  }
-  return r.data;
-}
-
 /**
  * Bibliothèque du service en ligne : une ligne de `items` par création, vignettes dans le stockage
  * privé `thumbnails` (`<utilisateur>/<type>/<id>.png`). Le client passe par la clé secrète : seul le
@@ -47,10 +39,7 @@ export class SupabaseStore implements LibraryStore {
   private db: SupabaseClient;
 
   constructor(url: string, secretKey: string, options: { fetch?: typeof fetch } = {}) {
-    this.db = createClient(url, secretKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      global: options.fetch ? { fetch: options.fetch } : undefined,
-    });
+    this.db = serverClient(url, secretKey, options);
   }
 
   private path(user: string, type: string, id: string) {
