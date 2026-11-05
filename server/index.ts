@@ -13,6 +13,8 @@ import { SupabaseAccounts } from './accounts.ts';
 import { SupabaseUsage } from './usage.ts';
 import { SupabaseViewCredits } from './viewCredits.ts';
 import { SupabaseBetaInvites } from './beta.ts';
+import { Lifecycle } from './lifecycle.ts';
+import { checked, serverClient } from './supabase.ts';
 
 const DEFAULT_LIBRARY = process.env.ASTRA_LIBRARY ?? join(ROOT, 'library');
 const SETTINGS = process.env.ASTRA_SETTINGS_FILE ?? join(ROOT, '.astra', 'settings.json');
@@ -44,7 +46,16 @@ if (service) {
     // Bêta sur invitation (liste gérée par `npm run beta:invite`).
     invites: process.env.SERVICE_INVITE_ONLY === '1' ? new SupabaseBetaInvites(url, secret) : undefined,
   };
-  createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable), service: options }).listen(PORT, () =>
+  // Prêt si la base répond (requête légère) ; arrêt propre au signal d'arrêt d'un déploiement.
+  const db = serverClient(url, secret);
+  const seconds = (name: string, fallback: number) => limit(name, fallback) * 1000;
+  const lifecycle = new Lifecycle({
+    check: async () => void checked(await db.from('items').select('id').limit(1), 'healthz'),
+    announceMs: seconds('SHUTDOWN_ANNOUNCE_SECONDS', 5),
+    graceMs: seconds('SHUTDOWN_GRACE_SECONDS', 60),
+  });
+  const app = createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable), service: options, lifecycle });
+  lifecycle.listen(app, PORT, () =>
     console.log(
       `Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host} ; IA : ${options.model}, ${options.promptsPerDay} prompts par jour, ${options.maxItems} créations${options.invites ? ' ; bêta sur invitation' : ''})`,
     ),

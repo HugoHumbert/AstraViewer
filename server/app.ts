@@ -17,6 +17,7 @@ import type { LibraryFolder } from './libraryFolder.ts';
 import type { Accounts, AccountUser } from './accounts.ts';
 import { MemoryViewCredits } from './viewCredits.ts';
 import { fail, httpError } from './http.ts';
+import { Lifecycle } from './lifecycle.ts';
 import { demoPolicy, localPolicy, servicePolicy, type Policy, type ServiceOptions } from './policy.ts';
 
 export type { ServiceOptions } from './policy.ts';
@@ -74,6 +75,8 @@ export interface AppOptions {
    * (prompts par jour, créations enregistrées). Va avec `accounts`.
    */
   service?: ServiceOptions;
+  /** Vérification d'état (`/healthz`) et arrêt propre (service hébergé) ; toujours prêt par défaut. */
+  lifecycle?: Lifecycle;
 }
 
 export function createApp(store: LibraryStore, options: AppOptions = {}) {
@@ -84,6 +87,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   const app = express();
   // En démo, une fiche et sa vignette suffisent : pas de quoi remplir le disque de l'hôte.
   app.use(express.json({ limit: demo ? '2mb' : '20mb' }));
+  (options.lifecycle ?? new Lifecycle()).install(app);
 
   // ---------------------------------------------------------------- mode démo
   const guests = new WeakMap<express.Request, Invite>();

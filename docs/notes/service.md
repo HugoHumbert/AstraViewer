@@ -84,3 +84,15 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
      `SIGNED_OUT` rechargeait la page et le motif se perdait) puis montre l'écran de connexion avec le motif.
      Retirer quelqu'un de la liste lui coupe l'accès en une minute au plus. Fin de la bêta : variable retirée et
      crochet désactivé.
+- **Hébergement, déploiements sans coupure** (préparation du 2026-11-05 ; hébergeur pas encore choisi : Hugo
+  préfère payer à l'usage, Scaleway conteneurs serverless recommandé, Cloud Run en second ; Render jugé trop cher
+  en prix fixe, Fly.io coupe un court instant au déploiement avec une seule machine). Le serveur ne garde rien en
+  mémoire qui compte (tickets de vue en base) : plusieurs machines possibles. `server/lifecycle.ts` :
+  - `GET /healthz` (hors `/api`, sans connexion, `no-store`) : 200 si la base répond (requête légère sur `items`,
+    résultat gardé 10 s, une vérification à la fois), 503 sinon ou pendant l'arrêt. Toujours 200 hors service.
+  - Arrêt propre à SIGTERM / SIGINT : (1) annonce `SHUTDOWN_ANNOUNCE_SECONDS` (5) : `/healthz` en 503, on sert
+    encore (requêtes arrivées pendant que l'hébergeur bascule), `Connection: close` ; (2) plus de nouvelles
+    connexions, connexions inactives fermées ; (3) les requêtes en cours (appels à Claude) finissent, au plus
+    `SHUTDOWN_GRACE_SECONDS` (60), puis coupure. Testé (`tests/lifecycle.test.ts`) : un appel à l'IA commencé
+    avant l'arrêt se termine et compte son prompt. Sous Windows, SIGTERM n'existe pas (seul Ctrl+C) : l'essai réel
+    du signal se fera dans l'image Docker.

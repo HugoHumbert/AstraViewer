@@ -84,6 +84,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   **Ce qui change selon le mode** (local, démo, service : IA imposée, état des IA montré, quota de prompts, limite
   de créations) est dans `policy.ts` (`localPolicy`, `demoPolicy`, `servicePolicy`) : les routes n'appellent que
   lui. Erreurs d'API : `fail` / `httpError` (`http.ts`) ; client Supabase côté serveur et erreurs : `supabase.ts`.
+  `lifecycle.ts` : `/healthz` et arrêt propre du service hébergé (déploiements sans coupure).
 - `src/ui/` : composants d'interface hors éditeurs (autocomplétion `@`, panneau « Dans la scène », encart « IA indisponible »).
 - `src/main.ts` + `src/app/` : **l'interface autour du rendu**. `main.ts` ne garde que le cœur partagé (éditeurs,
   objet en cours de chaque onglet `states`, `setObject`, `switchEditor`, `confirmDiscard`, `libraryChanged`, qualité,
