@@ -24,10 +24,11 @@ const live = env.npm_lifecycle_event === 'test:supabase' && !!env.SUPABASE_URL &
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 describe.runIf(live)('Supabase (projet d’essai)', () => {
-  const url = env.SUPABASE_URL!;
-  const admin = createClient(url, env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  // Le corps d'un `describe` sauté est quand même lu (sans .env, sur GitHub) : adresse factice, jamais appelée.
+  const url = env.SUPABASE_URL ?? 'http://127.0.0.1:9';
+  const admin = createClient(url, env.SUPABASE_SECRET_KEY ?? 'absente', { auth: { persistSession: false, autoRefreshToken: false } });
   const users: { id: string; token: string }[] = [];
-  const invites = new SupabaseBetaInvites(url, env.SUPABASE_SECRET_KEY!);
+  const invites = new SupabaseBetaInvites(url, env.SUPABASE_SECRET_KEY ?? 'absente');
   /** Adresses jetables mises sur la liste de la bêta (comme un vrai invité), retirées à la fin. */
   const invited: string[] = [];
   const testEmail = () => `astra-test-${randomBytes(6).toString('hex')}@example.com`;
