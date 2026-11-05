@@ -384,8 +384,16 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   // Interface compilée : `dist/`, ou le dossier où l'exécutable l'a extraite (`ASTRA_DIST`).
   const dist = process.env.ASTRA_DIST ?? join(ROOT, 'dist');
   if (existsSync(dist)) {
-    app.use(express.static(dist));
-    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(join(dist, 'index.html')));
+    // Fichiers compilés (`assets/`, nom à empreinte) : gardés un an, ils ne changent jamais. Le reste
+    // (`index.html`, `version.json`…) est toujours redemandé : une nouvelle version arrive au chargement suivant.
+    app.use(
+      express.static(dist, {
+        setHeaders(res, path) {
+          res.setHeader('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+        },
+      }),
+    );
+    app.get(/^(?!\/api\/).*/, (_req, res) => res.set('cache-control', 'no-cache').sendFile(join(dist, 'index.html')));
   }
 
   app.use((err: Error & { status?: number; code?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

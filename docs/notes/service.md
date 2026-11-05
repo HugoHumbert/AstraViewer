@@ -96,3 +96,12 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
     `SHUTDOWN_GRACE_SECONDS` (60), puis coupure. Testé (`tests/lifecycle.test.ts`) : un appel à l'IA commencé
     avant l'arrêt se termine et compte son prompt. Sous Windows, SIGTERM n'existe pas (seul Ctrl+C) : l'essai réel
     du signal se fera dans l'image Docker.
+- **Nouvelle version en ligne** : `vite.config.ts` fixe un identifiant de compilation (`ASTRA_BUILD`, sinon
+  version + heure), inscrit dans l'interface (`__APP_BUILD__`, lu par `BUILD` de `src/ui/update.ts` : « dev » si le
+  serveur de développement n'a pas relu la configuration) et dans `dist/version.json`. L'interface relit ce fichier
+  (`no-store`) au retour sur l'onglet et toutes les 10 minutes ; s'il a changé, bandeau « Une nouvelle version
+  d'AstraViewer est disponible · Recharger · × » (`#update-banner`, aussi sur l'écran de connexion), **jamais de
+  rechargement forcé** (création en cours). Cache : `dist/assets/` (noms à empreinte) gardés un an (`immutable`),
+  tout le reste (`index.html`, `version.json`) en `no-cache`. Pendant un déploiement, deux versions servent un temps
+  la même base : une migration doit marcher avec l'ancienne et la nouvelle (ajouter d'abord, retirer au
+  déploiement suivant), l'API rester compatible le temps que les onglets ouverts se rechargent.

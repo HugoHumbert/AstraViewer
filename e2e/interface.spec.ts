@@ -300,3 +300,24 @@ test('enregistrer une copie : nouvel objet sous un autre nom, l’original n’e
   expect(puts).toHaveLength(1);
   expect(errors).toEqual([]);
 });
+
+test('nouvelle version en ligne : bandeau « Recharger », jamais de rechargement forcé', async ({ page }) => {
+  let build = '';
+  await page.route('**/version.json', (r) => r.fulfill({ json: { build } }));
+  await open(page);
+  // Même version que l'interface : rien.
+  build = await page.evaluate(() => window.astra.build);
+  await page.evaluate(() => window.astra.checkForUpdate());
+  await expect(page.locator('#update-banner')).toBeHidden();
+  // Nouvelle version : bandeau, la page reste telle quelle.
+  build = '9.9.9-nouvelle';
+  await page.evaluate(() => window.astra.checkForUpdate());
+  const banner = page.locator('#update-banner');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('Une nouvelle version d’AstraViewer est disponible.');
+  await page.screenshot({ path: 'test-results/update-banner.png' });
+  await banner.getByRole('button', { name: 'Plus tard' }).click();
+  await expect(banner).toBeHidden();
+  await page.evaluate(() => window.astra.checkForUpdate());
+  await expect(banner).toBeHidden();
+});

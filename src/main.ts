@@ -39,6 +39,7 @@ import { Prompt } from './app/prompt.ts';
 import { Exports } from './app/exports.ts';
 import { DemoSession } from './app/demo.ts';
 import { Account } from './app/account.ts';
+import { BUILD, watchForUpdates } from './ui/update.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
 const mobile = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
@@ -481,6 +482,8 @@ const warmedUp = Promise.race([
 await demo.refresh();
 // Service en ligne : session du compte (sans elle, écran de connexion et rien d'autre).
 const account = new Account();
+// Nouvelle version en ligne : bandeau « Recharger » (aussi sur l'écran de connexion).
+const checkForUpdate = watchForUpdates($('#update-banner'));
 if (demo.info.accounts) {
   await account.start(demo.info.accounts, $('#account-setting'));
   // Relue avec le jeton du compte : ses quotas (prompts du jour, créations), ou son refus (bêta).
@@ -517,6 +520,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 // Accès pour le débogage et les tests depuis la console.
 Object.assign(window, {
   astra: {
+    checkForUpdate,
+    build: BUILD,
     viewer,
     editors,
     get state() { return state(); },
