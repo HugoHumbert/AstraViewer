@@ -42,8 +42,8 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 ```
 npm run dev        # interface http://localhost:5173 + API http://localhost:5174
 npm test           # tests unitaires (Vitest, tests/)
-npm run test:e2e   # tests de bout en bout (Playwright, e2e/) dans Edge avec le GPU ; lance le serveur si besoin
-npm run check      # TypeScript + unitaires + bout en bout
+npm run test:e2e   # bout en bout (Playwright, e2e/<thème>.spec.ts, aides dans e2e/helpers.ts) dans Edge avec le GPU
+npm run check      # TypeScript (aussi tests et scripts) + unitaires + bout en bout
 npm run app        # application de bureau (Electron) pour essayer ; npm run test:app la teste
 npm run build:app  # installeur Windows release/AstraViewer-Setup-<version>.exe (voir plus bas)
 npm run demo       # démo pour invités : compile, serveur http://localhost:5175, tunnel cloudflared (docs/demo.md)

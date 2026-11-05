@@ -13,5 +13,5 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": ["src", "shared", "server", "desktop"]
+  "include": ["src", "shared", "server", "desktop", "e2e", "e2e-app", "tests", "scripts"]
 }
