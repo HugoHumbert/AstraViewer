@@ -318,7 +318,8 @@ export const fr = {
   'companion.clickToEdit': 'Cliquer pour modifier ce compagnon',
   'controls.fantasyNote': 'Fantaisie : de vrais anneaux restent dans un seul plan.',
   'controls.volumetricNote': 'Expérimental : encore moins beaux que les nuages normaux, et bien plus coûteux à afficher (machines puissantes).',
-  'controls.scaleNote': 'Taille réelle : ne change pas l’aperçu, sert à respecter les proportions entre objets dans les futures vues.',
+  'controls.solarMasses': '{value} sol',
+  'controls.scaleNote': 'Taille réelle de l’objet. Seul à l’écran, il garde la même allure : la différence ne se voit qu’à côté d’autres objets, dans une vue, où elle fixe les tailles relatives.',
 
   'library.search': 'Rechercher…',
   'library.select': 'Sélectionner',

@@ -1,6 +1,7 @@
 // Trou noir de Schwarzschild par lancer de rayons courbés.
 // Unités : rayon de Schwarzschild (Rs) = 1, trou noir à l'origine du repère local, disque dans le plan y = 0.
-// Le ciel (déjà déformé par rien) est lu dans une cubemap dans la direction finale du rayon.
+// Le ciel est évalué dans la direction finale du rayon : étoiles toujours calculées ici (nettes à la
+// résolution de l'écran), fond diffus calculé aussi (qualité haute) ou lu dans une cubemap capturée.
 
 //#vertex
 varying vec3 vWorld;
@@ -12,10 +13,8 @@ void main() {
 
 //#fragment
 #include <noise>
-#ifdef LIVE_SKY
 #include <sky>
 uniform float uPixelAngle;
-#endif
 varying vec3 vWorld;
 
 uniform samplerCube uSky;
@@ -58,13 +57,29 @@ vec3 blackbodyColor(float kelvin) {
   return textureLod(uBlackbody, vec2(clamp((kelvin - 1000.0) / 39000.0, 0.0, 1.0), 0.5), 0.0).rgb;
 }
 
-// Déviation faible restante pour un rayon (pos, dir) jusqu'à l'infini : α = (1/b)(1 - s/√(s²+b²)).
+// Déviation faible accumulée le long d'une droite d'approche minimale b, de -∞ jusqu'à l'abscisse s.
+// Même loi que l'intégration (accélération 1,5 h² r / r⁵) : de -1/b à +1/b, soit 2/b en tout. Avec
+// l'ancienne répartition, (1/b)(1 + s/√(s²+b²)), le total était le même mais pas sa répartition : un
+// rayon qui entrait de justesse dans la sphère d'intégration n'était pas dévié comme son voisin qui la
+// frôlait, d'où un cercle net dans le ciel au bord de la sphère (signalé par Hugo).
+float bendTo(float s, float b) {
+  float q = s * s + b * b;
+  return s * (2.0 * s * s + 3.0 * b * b) / (2.0 * b * q * sqrt(q));
+}
+
+// Second ordre de la déviation totale (2/b + 15π/(16 b²)), réparti comme le premier : ~0,2° au bord de la
+// sphère, où l'intégration (exacte) et le calcul analytique doivent se rejoindre.
+float secondOrder(float b) {
+  return 1.0 + uLensing * 1.4726216 / b;   // 15π/32
+}
+
+// Déviation faible restante pour un rayon (pos, dir) jusqu'à l'infini.
 vec3 weakDeflection(vec3 pos, vec3 dir) {
   float s = dot(pos, dir);
   vec3 c = pos - dir * s;          // du trou noir vers le point d'approche minimale
   float b = length(c);
   if (b < 1e-4) return dir;
-  float alpha = uLensing * (1.0 - s / sqrt(s * s + b * b)) / b;
+  float alpha = uLensing * (1.0 / b - bendTo(s, b)) * secondOrder(b);
   return normalize(dir - c / b * alpha);
 }
 
@@ -115,6 +130,10 @@ void main() {
   vec3 pos = camLocal;
   vec3 col = vec3(0.0);
   float trans = 1.0;
+  // Rayon d'origine : près du bord de la sphère, le résultat de l'intégration est fondu avec la
+  // déviation analytique (exacte à cette distance), pour un raccord sans couture avec les rayons dehors.
+  vec3 dir0 = dir;
+  float impact = length(camLocal - dir0 * dot(camLocal, dir0));
 
   // Avance en ligne droite jusqu'à la sphère d'intégration, si on est dehors.
   float R = uMarchRadius;
@@ -132,8 +151,7 @@ void main() {
         vec3 c = pos - dir * b0;      // point d'approche minimale (repère du trou noir)
         float b = length(c);
         if (b > 1e-4) {
-          float sCam = b0, sIn = b0 + tEnter;
-          float alpha = uLensing * (sIn / sqrt(sIn * sIn + b * b) - sCam / sqrt(sCam * sCam + b * b)) / b;
+          float alpha = uLensing * (bendTo(b0 + tEnter, b) - bendTo(b0, b)) * secondOrder(b);
           dir = normalize(dir - c / b * alpha);
         }
       }
@@ -187,15 +205,22 @@ void main() {
     // Point d'où repart le rayon après sa courbure : la sortie de la sphère d'intégration, ou, pour un
     // rayon qui n'y est pas entré, son point le plus proche du trou noir (là où il se courbe).
     vec3 bend = inside ? pos : pos + dir * max(-dot(pos, dir), 0.0);
-    if (uLensing > 0.0) dir = weakDeflection(pos, dir);
+    if (uLensing > 0.0) {
+      dir = weakDeflection(pos, dir);
+      float far = smoothstep(0.75 * R, R, impact);
+      if (far > 0.0) dir = normalize(mix(dir, weakDeflection(camLocal, dir0), far));
+    }
     vec3 wdir = normalize(mat3(uLocalToWorld) * dir);
 #ifdef LIVE_SKY
-    // Ciel calculé dans la direction du rayon dévié : net à tout zoom (la cubemap pixellise).
+    // Fond diffus calculé dans la direction du rayon dévié : net à tout zoom.
     vec4 d = skyDiffuse(wdir);
-    sky = d.rgb + stars(wdir, uPixelAngle) * d.a;
 #else
-    sky = textureLod(uSky, wdir, 0.0).rgb;
+    // Fond diffus capturé (alpha = transmission de la poussière) : doux, il supporte l'agrandissement.
+    vec4 d = textureLod(uSky, wdir, 0.0);
 #endif
+    // Les étoiles ne sont jamais lues dans la capture : un pixel de la cubemap, agrandi à l'écran,
+    // en faisait de grosses taches floues (signalé par Hugo en qualité moyenne).
+    sky = d.rgb + stars(wdir, uPixelAngle) * d.a;
     if (uBehindOn) {
       // Le rayon dévié prolongé jusqu'au plan des objets de derrière : le point atteint, projeté
       // dans l'image où ils ont été rendus. Un objet opaque (profondeur écrite) y cache le ciel.

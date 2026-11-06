@@ -319,7 +319,8 @@ export const en: Record<MessageKey, string> = {
   'companion.clickToEdit': 'Click to edit this companion',
   'controls.fantasyNote': 'Fantasy: real rings stay in a single plane.',
   'controls.volumetricNote': 'Experimental: not yet as good as the regular clouds, and much more expensive to display (powerful computers).',
-  'controls.scaleNote': 'Real size: does not change the preview, keeps objects in proportion in future composed views.',
+  'controls.solarMasses': '{value} suns',
+  'controls.scaleNote': 'Real size of the object. On its own it looks the same: the difference only shows next to other objects, in a view, where it sets their relative sizes.',
 
   'library.search': 'Search…',
   'library.select': 'Select',

@@ -31,6 +31,7 @@ varying vec3 vDir;
 uniform sampler2D uDiffuse;
 uniform vec2 uDiffuseSize;
 uniform float uPixelAngle;
+uniform bool uDiffuseOnly;
 
 // Filtrage bicubique (B-spline) en 4 lectures bilinéaires : lisse l'agrandissement du panorama.
 vec4 cubicWeights(float v) {
@@ -63,7 +64,8 @@ void main() {
 #else
   vec4 d = textureBicubic(uDiffuse, equirectUv(dir), uDiffuseSize);
 #endif
-  gl_FragColor = vec4(d.rgb + stars(dir, uPixelAngle) * d.a, 1.0);
+  // Capture pour un trou noir : le fond diffus et sa transmission seuls (il calcule les étoiles).
+  gl_FragColor = uDiffuseOnly ? d : vec4(d.rgb + stars(dir, uPixelAngle) * d.a, 1.0);
 }
 `;
 
@@ -103,7 +105,10 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
       new THREE.ShaderMaterial({
         vertexShader: LIVE_VERTEX,
         fragmentShader: expand(LIVE_FRAGMENT),
-        uniforms: { ...uniforms, uDiffuse: { value: null }, uDiffuseSize: { value: new THREE.Vector2(1, 1) }, uPixelAngle: { value: 0.001 } },
+        uniforms: {
+          ...uniforms, uDiffuse: { value: null }, uDiffuseSize: { value: new THREE.Vector2(1, 1) }, uPixelAngle: { value: 0.001 },
+          uDiffuseOnly: { value: false },
+        },
         side: THREE.BackSide,
         depthWrite: false,
         depthTest: false,
@@ -219,6 +224,11 @@ export class Sky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> 
   /** Uniformes du ciel (partagés par référence) : un autre shader peut l'évaluer à l'identique. */
   get sharedUniforms(): Record<string, THREE.IUniform> {
     return { ...this.uniforms, uPixelAngle: this.material.uniforms.uPixelAngle };
+  }
+
+  /** Rendu du fond diffus seul, transmission en alpha (capture pour un trou noir, `captureSky`). */
+  set diffuseOnly(on: boolean) {
+    this.material.uniforms.uDiffuseOnly.value = on;
   }
 
   /** Taille angulaire d'un pixel de l'image finale : fixe la netteté des étoiles. */

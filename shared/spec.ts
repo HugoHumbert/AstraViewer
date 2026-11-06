@@ -5,9 +5,13 @@
 
 /**
  * `note` : clé de traduction d'une remarque affichée sous le contrôle.
+ * `help` : clé de traduction d'une aide derrière un « ? » à côté du libellé (au survol, ou affichée
+ *   sous le contrôle d'un clic, pour les écrans tactiles).
+ * `readout` : valeur lisible affichée sous le libellé, mise à jour au glissement (`solarMassLog10` :
+ *   « 4 × 10⁶ sol » pour un curseur en puissance de dix).
  * `visibleIf` : contrôle affiché seulement si la condition est vraie (la valeur reste dans la fiche).
  */
-export type Field = { note?: string; visibleIf?: (p: Params) => boolean } & (
+export type Field = { note?: string; help?: string; readout?: 'solarMassLog10'; visibleIf?: (p: Params) => boolean } & (
   | { type: 'number'; key: string; label: string; doc: string; min: number; max: number; step?: number; default: number }
   | { type: 'int'; key: string; label: string; doc: string; min: number; max: number; default: number }
   | { type: 'color'; key: string; label: string; doc: string; default: string }

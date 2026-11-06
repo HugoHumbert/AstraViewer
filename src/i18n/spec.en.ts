@@ -194,7 +194,7 @@ export const specEn: Record<string, string> = {
   'galaxy.orientation.speed': 'Rotation',
 
   'blackhole.seed': 'Seed',
-  'blackhole.massLog10': 'Mass (10^x suns)',
+  'blackhole.massLog10': 'Mass',
   'blackhole.disk': 'Accretion disk',
   'blackhole.disk.enabled': 'Enabled',
   'blackhole.disk.inner': 'Inner radius',
@@ -204,7 +204,8 @@ export const specEn: Record<string, string> = {
   'blackhole.disk.opacity': 'Opacity',
   'blackhole.disk.turbulence': 'Turbulence',
   'blackhole.disk.tilt': 'Tilt (°)',
-  'blackhole.disk.speed': 'Rotation',
+  'blackhole.disk.pitch': 'Pitch (°)',
+  'blackhole.disk.speed': 'Spin speed',
   'blackhole.disk.tint': 'Color',
   'blackhole.relativity': 'Relativistic effects',
   'blackhole.relativity.lensing': 'Gravitational lensing',

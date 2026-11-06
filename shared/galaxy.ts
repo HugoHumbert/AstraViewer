@@ -25,7 +25,7 @@ export const galaxySpec: ObjectSpec = {
         { value: 'irregular', label: 'Irrégulière' },
       ],
     },
-    { type: 'number', key: 'diameterKly', label: 'Diamètre (milliers d’années-lumière)', min: 1, max: 500, step: 1, default: 100, doc: 'Physical diameter in thousands of light-years (Milky Way 100, Andromeda 220, Magellanic Cloud 14); used for scale in scenes', note: 'controls.scaleNote' },
+    { type: 'number', key: 'diameterKly', label: 'Diamètre (milliers d’années-lumière)', min: 1, max: 500, step: 1, default: 100, doc: 'Physical diameter in thousands of light-years (Milky Way 100, Andromeda 220, Magellanic Cloud 14); used for scale in scenes', help: 'controls.scaleNote' },
   ],
   categories: [
     { key: 'form', label: 'Forme' },

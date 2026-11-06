@@ -49,3 +49,9 @@ plan) ; ailleurs, saisie du chemin. S'il y a des créations : les déplacer, les
 touche **que** les fiches et vignettes rangées par type (`<type>/`, `users/<id>/<type>/`) : le dossier choisi peut
 être « Documents ». Jamais d'écrasement (une création déjà présente à l'arrivée reste dans l'ancien dossier,
 comptée dans `kept`). Nouveau dossier dans l'ancien : refusé (`folderNested`). La démo garde `library/`.
+- **Aide « ? »** (2026-11-06, demandé par Hugo) : champ `help` de la spécification (clé de traduction), un « ? »
+  rond après le libellé ; texte au survol (`title`), un clic l'affiche sous le contrôle (écrans tactiles). Un
+  `<span role="button">`, pas un `<button>` : dans le `<label>` de la ligne, un bouton deviendrait le contrôle
+  associé au libellé à la place du curseur. Sert aux tailles réelles (rayon des planètes et des étoiles, masse
+  des trous noirs, diamètre des galaxies) : seul à l'écran, l'objet garde la même allure, la différence ne se
+  voit qu'à côté d'autres objets dans une vue (la masse sert aussi au centre de gravité d'un système d'étoiles).

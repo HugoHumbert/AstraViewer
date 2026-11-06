@@ -60,7 +60,7 @@ HINTS.galaxy = `Art direction hints:
 - Colors stay natural unless asked: arms blue-white, core warm yellow, nebulae pink.`;
 
 HINTS.blackhole = `Art direction hints:
-- Interstellar (Gargantua) look: disk temperature 4000-5000, doppler 0-0.2, tilt 3-10 (nearly edge-on view), turbulence 0.4-0.6, no jets.
+- Interstellar (Gargantua) look: disk temperature 4000-5000, doppler 0-0.2, tilt 3-10, pitch 0-10 (nearly edge-on view), turbulence 0.4-0.6, no jets.
 - Physically accurate look: doppler 1, redshift 1, lensing 1.
 - Quasar / active galactic nucleus: very hot disk (15000-30000), high brightness, jets enabled.
 - Quiet or dormant black hole: disk disabled or very faint; the lensing of the background stars is what shows it.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Sky } from '../sky/Sky.ts';
 import type { BlackholeParams } from '../../../shared/blackhole.ts';
 import { blackbody } from '../../../shared/star.ts';
 import { seedVector } from '../planet/bake.ts';
@@ -122,13 +123,13 @@ export class BlackholeObject extends THREE.Group {
   }
 
   /**
-   * Ciel calculé en direct (uniformes partagés avec la skybox affichée) ou lu dans la cubemap
-   * capturée. En direct, la capture n'est plus utilisée.
+   * Ciel vu à travers la lentille (uniformes partagés avec la skybox affichée). Les étoiles sont
+   * toujours calculées en direct ; le fond diffus aussi si `live` (qualité haute), sinon il est lu
+   * dans la cubemap capturée (`captureSky`).
    */
-  useLiveSky(uniforms: Record<string, THREE.IUniform> | null) {
+  useSky(uniforms: Record<string, THREE.IUniform>, live: boolean) {
     const m = this.mesh.material;
-    const live = !!uniforms;
-    if (uniforms) Object.assign(m.uniforms, uniforms);
+    Object.assign(m.uniforms, uniforms);
     if (live === 'LIVE_SKY' in m.defines) return;
     if (live) m.defines.LIVE_SKY = '';
     else delete m.defines.LIVE_SKY;
@@ -168,7 +169,9 @@ export class BlackholeObject extends THREE.Group {
     u.uJetColor.value.set(p.jets.color);
     // Assez grand pour contenir le disque et les jets ; au-delà, la déviation analytique suffit.
     u.uMarchRadius.value = Math.max(30, u.uOuter.value * 2, p.jets.enabled ? p.jets.length * 1.2 : 0);
-    this.frame.rotation.z = THREE.MathUtils.degToRad(p.disk.tilt);
+    // Inclinaison dans l'image (autour de l'axe de visée), puis bascule vers la caméra (axe horizontal) :
+    // le disque change d'angle sans que la caméra bouge, donc sans changer le fond.
+    this.frame.rotation.set(THREE.MathUtils.degToRad(p.disk.pitch ?? 0), 0, THREE.MathUtils.degToRad(p.disk.tilt));
     this.diskDepth.visible = p.disk.enabled;
     this.diskDepth.geometry.dispose();
     this.diskDepth.geometry = new THREE.RingGeometry(p.disk.inner, u.uOuter.value, 96);
@@ -181,8 +184,8 @@ export class BlackholeObject extends THREE.Group {
     return r * WORLD_PER_RS * 1.1;
   }
 
-  /** Capture la skybox de fond (seule visible pendant la capture) dans la cubemap. */
-  captureSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sky: THREE.Object3D & { setPixelAngle(a: number): void }) {
+  /** Capture le fond diffus de la skybox (seule visible, sans ses étoiles) dans la cubemap. */
+  captureSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sky: Sky) {
     // Seul le ciel entre dans la capture : une planète de la vue y resterait figée, et le trou noir
     // (qui redessine tout le fond) l'afficherait comme un disque fantôme qui ne suit pas la caméra.
     const hidden = scene.children.filter((o) => o !== sky && o.visible && !(o instanceof THREE.Light));
@@ -190,9 +193,10 @@ export class BlackholeObject extends THREE.Group {
     const skyVisible = sky.visible;
     sky.visible = true;
     sky.position.set(0, 0, 0);
-    sky.setPixelAngle(Math.PI / 2 / this.cubeTarget.width);
+    sky.diffuseOnly = true;
     this.cubeCamera.position.set(0, 0, 0);
     this.cubeCamera.update(renderer, scene);
+    sky.diffuseOnly = false;
     for (const o of hidden) o.visible = true;
     sky.visible = skyVisible;
   }

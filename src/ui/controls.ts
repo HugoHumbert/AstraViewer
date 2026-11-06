@@ -1,5 +1,6 @@
 import type { Field, ObjectSpec, Params, Value } from '../../shared/spec.ts';
-import { specLabel, t, type MessageKey } from '../i18n/index.ts';
+import { getLocale, specLabel, t, type MessageKey } from '../i18n/index.ts';
+import { powerOfTen } from './format.ts';
 
 export type ChangeKind = 'input' | 'commit';
 
@@ -139,10 +140,31 @@ export class ControlsPanel {
 
   private row(f: Field, groupKey: string | null): Node {
     const row = this.control(f, groupKey);
-    if (!f.note) return row;
+    if (!f.note && !f.help) return row;
     const wrap = document.createDocumentFragment();
-    const note = Object.assign(document.createElement('p'), { className: 'row-note', textContent: t(f.note as MessageKey) });
-    wrap.append(row, note);
+    wrap.append(row);
+    if (f.note) wrap.append(Object.assign(document.createElement('p'), { className: 'row-note', textContent: t(f.note as MessageKey) }));
+    if (f.help) {
+      // « ? » après le libellé : l'aide au survol ; un clic l'affiche sous le contrôle (tactile).
+      // Pas un <button> : dans le <label> de la ligne, il prendrait la place du curseur.
+      const text = t(f.help as MessageKey);
+      const note = Object.assign(document.createElement('p'), { className: 'row-note', textContent: text, hidden: true });
+      const mark = Object.assign(document.createElement('span'), { className: 'help-mark', textContent: '?', title: text, tabIndex: 0 });
+      mark.setAttribute('role', 'button');
+      mark.setAttribute('aria-label', text);
+      const toggle = (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        note.hidden = !note.hidden;
+      };
+      mark.addEventListener('click', toggle);
+      mark.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && toggle(e));
+      // Juste après le nom, avant une éventuelle valeur lisible (qui passe à la ligne).
+      const label = row.querySelector('.row-label');
+      label?.insertBefore(mark, label.querySelector('.row-readout'));
+      label?.insertBefore(document.createTextNode(' '), mark);
+      wrap.append(note);
+    }
     return wrap;
   }
 
@@ -159,8 +181,16 @@ export class ControlsPanel {
 
     if (f.type === 'number' || f.type === 'int') {
       const step = f.type === 'int' ? 1 : (f.step ?? (f.max - f.min) / 200);
-      const ranged = rangeRow(name.textContent, f.doc, { min: f.min, max: f.max, step }, Number(value), (v, kind) => this.setValue(f, groupKey, v, kind));
+      // Valeur lisible sous le libellé (masse en puissance de dix), suivie pendant le glissement.
+      const readout = f.readout && Object.assign(document.createElement('span'), { className: 'row-readout' });
+      const show = (v: number) => readout && (readout.textContent = t('controls.solarMasses', { value: powerOfTen(v, getLocale()) }));
+      show(Number(value));
+      const ranged = rangeRow(name.textContent, f.doc, { min: f.min, max: f.max, step }, Number(value), (v, kind) => {
+        show(v);
+        this.setValue(f, groupKey, v, kind);
+      });
       ranged.className = row.className;
+      if (readout) ranged.querySelector('.row-label')?.append(readout);
       if (f.key === 'seed') {
         const dice = document.createElement('button');
         dice.type = 'button';

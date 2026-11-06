@@ -6,7 +6,7 @@ export const blackholeSpec: ObjectSpec = {
   version: 1,
   root: [
     { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 314, doc: 'Random seed for the accretion disk structure' },
-    { type: 'number', key: 'massLog10', label: 'Masse (10^x soleils)', min: 0.5, max: 10.5, step: 0.1, default: 1, doc: 'Mass as a power of ten in solar masses: 1 = 10 suns (stellar black hole), 6.6 = Sagittarius A*, 9.8 = M87*; used for scale in scenes', note: 'controls.scaleNote' },
+    { type: 'number', key: 'massLog10', label: 'Masse', readout: 'solarMassLog10', min: 0.5, max: 10.5, step: 0.1, default: 1, doc: 'Mass as a power of ten in solar masses: 1 = 10 suns (stellar black hole), 6.6 = Sagittarius A*, 9.8 = M87*; used for scale in scenes', help: 'controls.scaleNote' },
   ],
   groups: [
     {
@@ -19,8 +19,9 @@ export const blackholeSpec: ObjectSpec = {
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 5, step: 0.01, default: 1, doc: 'Disk brightness' },
         { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.9, doc: 'How opaque the disk gas is' },
         { type: 'number', key: 'turbulence', label: 'Turbulence', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Streaks, arcs and clumps in the swirling gas' },
-        { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: -90, max: 90, step: 0.5, default: 6, doc: 'Tilt of the disk plane, degrees' },
-        { type: 'number', key: 'speed', label: 'Rotation', min: 0, max: 2, step: 0.01, default: 0.5, doc: 'Speed of the disk rotation in the viewer' },
+        { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: -90, max: 90, step: 0.5, default: 6, doc: 'Sideways tilt of the disk plane in the image (roll), degrees' },
+        { type: 'number', key: 'pitch', label: 'Bascule (°)', min: -90, max: 90, step: 0.5, default: 0, doc: 'Tips the disk towards the viewer around the horizontal axis, degrees, without moving the camera (the background stays the same): 0 = nearly edge-on, 20-45 = seen from above like a tilted ring, 90 = face-on; negative = seen from below' },
+        { type: 'number', key: 'speed', label: 'Vitesse de rotation', min: 0, max: 2, step: 0.01, default: 0.5, doc: 'Speed at which the disk spins on itself in the viewer (animation only)' },
         { type: 'color', key: 'tint', label: 'Couleur', default: '#ffffff', doc: 'Disk color: white keeps the physical temperature colors; any other color replaces them, the more saturated the stronger', note: 'controls.tintNote' },
       ],
     },
@@ -48,7 +49,7 @@ export const blackholeSpec: ObjectSpec = {
 export interface BlackholeParams {
   seed: number;
   massLog10: number;
-  disk: { enabled: boolean; inner: number; outer: number; temperature: number; brightness: number; opacity: number; turbulence: number; tilt: number; speed: number; tint: string };
+  disk: { enabled: boolean; inner: number; outer: number; temperature: number; brightness: number; opacity: number; turbulence: number; tilt: number; pitch: number; speed: number; tint: string };
   relativity: { lensing: number; doppler: number; redshift: number };
   jets: { enabled: boolean; length: number; width: number; intensity: number; color: string };
 }

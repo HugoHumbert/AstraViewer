@@ -93,6 +93,93 @@ test('le mode trou noir s’affiche sans erreur, avec une ombre noire au centre'
   expect(errors).toEqual([]);
 });
 
+test('trou noir : étoiles du fond aussi nettes en qualité moyenne qu’en haute (pas lues dans la cubemap)', async ({ page }) => {
+  // Grand affichage : pixels plus fins que ceux de la cubemap du ciel (1536 px pour 90° en qualité moyenne).
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await open(page);
+  const box = (await page.locator('#viewport canvas').first().boundingBox())!;
+  // Netteté d'un coin du ciel affiché, loin du disque : part de la lumière qui dépasse les pixels voisins
+  // (une étoile fine la concentre sur un pixel, une tache floue l'étale).
+  // Lues dans la capture du ciel puis agrandies, les étoiles devenaient de grosses taches floues.
+  // Qualité choisie avant d'ouvrir l'onglet, comme au chargement (niveau détecté).
+  const sharpness = async (level: string) => {
+    await page.click('.modes button[data-type="planet"]');
+    await page.click('#settings-btn');
+    await page.selectOption('#quality', level);
+    await page.keyboard.press('Escape');
+    await page.click('.modes button[data-type="blackhole"]');
+    await page.waitForTimeout(2000);
+    const png = await page.screenshot({ clip: { x: box.x + 20, y: box.y + 60, width: 300, height: 200 } });
+    return page.evaluate(async (b64) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const W = bmp.width, H = bmp.height;
+      const ctx = new OffscreenCanvas(W, H).getContext('2d')!;
+      ctx.drawImage(bmp, 0, 0);
+      const d = ctx.getImageData(0, 0, W, H).data;
+      const lum = (x: number, y: number) => { const i = (y * W + x) * 4; return d[i] + d[i + 1] + d[i + 2]; };
+      let excess = 0, total = 0;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const n = (lum(x - 1, y) + lum(x + 1, y) + lum(x, y - 1) + lum(x, y + 1)) / 4;
+        excess += Math.max(0, lum(x, y) - n);
+        total += lum(x, y);
+      }
+      return excess / total;
+    }, png.toString('base64'));
+  };
+  const high = await sharpness('high');
+  const medium = await sharpness('medium');
+  await page.click('#settings-btn');
+  await page.selectOption('#quality', 'auto');
+  expect(high).toBeGreaterThan(0);
+  // Mesuré : 0,93 ; 0,47 quand les étoiles venaient de la cubemap.
+  expect(medium / high).toBeGreaterThan(0.75);
+});
+
+test('trou noir : pas de cercle net au bord de la zone d’intégration des rayons', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="blackhole"]');
+  await page.waitForTimeout(800);
+  // Au-delà de la sphère d'intégration, la déviation est analytique : si le raccord est juste, déplacer
+  // ce bord (rayon 30 → 45) ne change presque rien à l'image. Mesuré : 0,0098 avec l'ancienne répartition
+  // de la déviation (cercle visible, signalé par Hugo), 0,0021 après (décalages de quelques centièmes de degré).
+  const r = await page.evaluate(() => {
+    const v = window.astra.viewer, gl = v.renderer;
+    const w = 600, h = 600;
+    const RT = v['composer'].renderTarget1.constructor;
+    const rt = new RT(w, h, { type: 1015 });
+    const cam = v.camera.clone();
+    cam.aspect = 1;
+    cam.fov = 60;
+    cam.updateProjectionMatrix();
+    let bh: any = null;
+    v.scene.traverse((o: any) => { if (o.material?.uniforms?.uMarchRadius) bh = o; });
+    const shot = (R: number) => {
+      bh.material.uniforms.uMarchRadius.value = R;
+      const buf = new Float32Array(w * h * 4);
+      gl.setRenderTarget(rt);
+      gl.render(v.scene, cam);
+      gl.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+      gl.setRenderTarget(null);
+      return buf;
+    };
+    const a = shot(30), b = shot(45);
+    rt.dispose();
+    // Couronne de 12° à 28° autour du trou noir, qui contient le bord de la sphère (~19°).
+    let diff = 0, sum = 0, n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const deg = Math.hypot(x - w / 2, y - h / 2) / (h / 60);
+      if (deg < 12 || deg > 28) continue;
+      const i = (y * w + x) * 4;
+      diff += Math.abs(a[i] + a[i + 1] + a[i + 2] - (b[i] + b[i + 1] + b[i + 2]));
+      sum += a[i] + a[i + 1] + a[i + 2];
+      n++;
+    }
+    return { diff: diff / n, mean: sum / n };
+  });
+  expect(r.mean).toBeGreaterThan(0.001);
+  expect(r.diff).toBeLessThan(0.004);
+});
+
 test('trou noir : aucune valeur invalide (NaN/Inf) dans le rendu HDR, caméra proche ou lointaine', async ({ page }) => {
   await open(page);
   await page.click('.modes button[data-type="blackhole"]');

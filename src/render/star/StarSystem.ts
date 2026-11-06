@@ -72,10 +72,10 @@ export class StarSystem extends THREE.Group {
     return { kind: 'blackhole', object, key: 'blackhole' };
   }
 
-  /** Ciel d'un trou noir : calculé dans chaque rayon en qualité haute, sinon capturé. */
+  /** Ciel d'un trou noir : fond diffus calculé dans chaque rayon en qualité haute, sinon capturé. */
   private prepareBlackhole(bh: BlackholeObject) {
     const q = this.quality();
-    bh.useLiveSky(q.skyLive ? this.viewer.sky.sharedUniforms : null);
+    bh.useSky(this.viewer.sky.sharedUniforms, q.skyLive);
     if (!q.skyLive) bh.captureSky(this.viewer.renderer, this.viewer.scene, this.viewer.sky);
   }
 

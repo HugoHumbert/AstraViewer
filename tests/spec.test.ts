@@ -95,6 +95,15 @@ describe('orientation des planètes', () => {
   });
 });
 
+describe('bascule du disque d’un trou noir', () => {
+  it('un trou noir enregistré avant la bascule garde son disque (0°), bornée à ±90°', () => {
+    const old = sanitize(specs.blackhole, { disk: { tilt: 12 } }) as { disk: { tilt: number; pitch: number } };
+    expect(old.disk).toMatchObject({ tilt: 12, pitch: 0 });
+    const p = sanitize(specs.blackhole, { disk: { pitch: 120 } }) as { disk: { pitch: number } };
+    expect(p.disk.pitch).toBe(90);
+  });
+});
+
 describe.each(Object.values(specs).filter((s) => s.categories))('catégories $type', (spec) => {
   it('chaque groupe est rangé dans une catégorie connue, chaque catégorie sert', () => {
     const keys = spec.categories!.map((c) => c.key);
@@ -128,5 +137,19 @@ describe('nuages volumétriques', () => {
   it('désactivés par défaut et jamais tirés par le dé (coûteux)', () => {
     expect((sanitize(specs.planet, {}) as { clouds: { volumetric: boolean } }).clouds.volumetric).toBe(false);
     for (let i = 0; i < 200; i++) expect((randomize(specs.planet) as { clouds: { volumetric: boolean } }).clouds.volumetric).toBe(false);
+  });
+});
+
+describe('valeur lisible d’une puissance de dix', () => {
+  it('nombre simple sous 1000, puis puissance de dix arrondie à un chiffre après la virgule', async () => {
+    const { powerOfTen } = await import('../src/ui/format.ts');
+    expect(powerOfTen(0.5, 'fr')).toBe('3,2');
+    expect(powerOfTen(1, 'fr')).toBe('10');
+    expect(powerOfTen(2.5, 'en')).toBe('316');
+    expect(powerOfTen(6, 'fr')).toBe('10⁶');
+    expect(powerOfTen(6.6, 'fr')).toBe('4 × 10⁶');
+    expect(powerOfTen(9.8, 'en')).toBe('6.3 × 10⁹');
+    expect(powerOfTen(10.499, 'fr')).toBe('3,2 × 10¹⁰');
+    expect(powerOfTen(3.99999, 'fr')).toBe('10⁴');
   });
 });

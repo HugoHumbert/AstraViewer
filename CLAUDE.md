@@ -73,7 +73,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
     à l'IA et la validation (`sanitize` borne, complète, rejette). Le champ `doc` (en anglais) est lu par l'IA : y mettre
     des valeurs typiques.
   - `planet.ts`, `star.ts`, `blackhole.ts`, `asteroids.ts`, `skybox.ts`, `view.ts` : spécifications par type (`star.ts` contient aussi `blackbody`).
-    Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle.
+    Un champ peut porter une `note` (clé de traduction) affichée sous son contrôle, ou une `help` derrière un
+    « ? » (survol, clic sur mobile ; tailles réelles).
     **Grandes catégories** du panneau de réglages (demande d'Hugo) : `ObjectSpec.categories` (clé, libellé, `extra`
     = la section hors curseurs y va : lunes, compagnons) et `Group.category` ; affichage seulement (`details.controls-category`
     repliables, dépliées par défaut, rubriques en retrait de 12 px dessous), libellés traduits par `type.category.clé`. Planètes :

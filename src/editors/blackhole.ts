@@ -63,9 +63,9 @@ export class BlackholeEditor implements Editor {
     this.applySkyMode();
   }
 
-  /** Qualité haute : ciel calculé dans chaque rayon (net à tout zoom) ; sinon cubemap capturée. */
+  /** Qualité haute : fond diffus calculé dans chaque rayon (net à tout zoom) ; sinon cubemap capturée. */
   private applySkyMode() {
-    this.blackhole.useLiveSky(this.ctx.quality().skyLive ? this.ctx.viewer.sky.sharedUniforms : null);
+    this.blackhole.useSky(this.ctx.viewer.sky.sharedUniforms, this.ctx.quality().skyLive);
   }
 
   /** Le fond a changé : nouvelle capture du ciel à travers lequel la lumière est déviée. */

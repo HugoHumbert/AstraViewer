@@ -10,7 +10,7 @@ export const starSpec: ObjectSpec = {
   root: [
     { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 777, doc: 'Random seed; change it for a different surface layout with the same style' },
     { type: 'number', key: 'temperature', label: 'Température (K)', min: 1800, max: 40000, step: 50, default: 5800, doc: 'Surface temperature in kelvin, sets the color: red dwarf 3000, orange 4500, Sun 5800, white 9000, blue giant 20000-40000' },
-    { type: 'number', key: 'radiusSolar', label: 'Rayon (soleils)', min: 0.05, max: 1500, step: 0.05, default: 1, doc: 'Physical radius in solar radii (red dwarf 0.3, Sun 1, blue giant 10, red supergiant 500-1000); used for scale in scenes', note: 'controls.scaleNote' },
+    { type: 'number', key: 'radiusSolar', label: 'Rayon (soleils)', min: 0.05, max: 1500, step: 0.05, default: 1, doc: 'Physical radius in solar radii (red dwarf 0.3, Sun 1, blue giant 10, red supergiant 500-1000); used for scale in scenes', help: 'controls.scaleNote' },
   ],
   categories: [
     { key: 'body', label: 'Étoile' },

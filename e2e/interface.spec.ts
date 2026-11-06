@@ -24,6 +24,7 @@ test('la langue suit le système et peut être changée', async ({ browser }) =>
   await expect(page.locator('#save')).toHaveText('Enregistrer');
   await expect(page.locator('#name')).toHaveValue('Nouvelle planète');
   await expect(sections.nth(1)).toHaveText('Relief');
+  await page.keyboard.press('Escape'); // menu fermé : il couvre le haut du panneau de réglages
   // Les grandes catégories se replient.
   const surface = page.locator('.controls-category > summary', { hasText: 'Surface' });
   await surface.click();
@@ -320,4 +321,32 @@ test('nouvelle version en ligne : bandeau « Recharger », jamais de rechargemen
   await expect(banner).toBeHidden();
   await page.evaluate(() => window.astra.checkForUpdate());
   await expect(banner).toBeHidden();
+});
+
+test('taille réelle : un « ? » donne l’aide au survol et l’affiche d’un clic, sans toucher au curseur', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="blackhole"]');
+  await page.click('.tabs button[data-tab="manual"]');
+  const row = page.locator('label.row', { hasText: 'Masse' });
+  const mark = row.locator('.help-mark');
+  await expect(mark).toHaveAttribute('title', /à côté d’autres objets/);
+  const note = page.locator('.row-note', { hasText: 'à côté d’autres objets' });
+  await expect(note).toBeHidden();
+  const before = await page.evaluate(() => window.astra.state.params.massLog10);
+  await mark.click();
+  await expect(note).toBeVisible();
+  await mark.click();
+  await expect(note).toBeHidden();
+  expect(await page.evaluate(() => window.astra.state.params.massLog10)).toBe(before);
+  // La masse se lit en soleils, en puissance de dix au-delà de 1000.
+  await expect(row.locator('.row-readout')).toHaveText('10 sol');
+  await row.locator('input[type="number"]').fill('6.6');
+  await row.locator('input[type="number"]').press('Enter');
+  await expect(row.locator('.row-readout')).toHaveText('4 × 10⁶ sol');
+  // Les quatre tailles réelles en ont un.
+  for (const type of ['planet', 'star', 'galaxy']) {
+    await page.click(`.modes button[data-type="${type}"]`);
+    await page.click('.tabs button[data-tab="manual"]');
+    await expect(page.locator('.help-mark').first()).toBeVisible();
+  }
 });
