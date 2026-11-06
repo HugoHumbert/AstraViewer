@@ -122,3 +122,17 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   Secrets GitHub : `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, `SCW_DEFAULT_PROJECT_ID`, `SCW_DEFAULT_ORGANIZATION_ID`.
   Registre privé `astraviewer` (Paris) : chaque envoi sur main y pousse l'image essayée,
   `rg.fr-par.scw.cloud/astraviewer/service:<commit sur 12 caractères>` (job `docker` de `ci.yml`).
+- **Conteneur d'essai** `astraviewer-essai` (2026-11-06) : espace de conteneurs `astraviewer` (Paris, distinct de
+  l'espace du registre du même nom), port 8080, 512 Mo, de 0 à 1 instance (éteint sans visiteur : quelques
+  secondes au premier chargement), point d'accès public, vérification d'état HTTP sur `/healthz`. Variables :
+  `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SERVICE_INVITE_ONLY=1` ; secrets Scaleway (chiffrés, illisibles
+  dans la console) : `SUPABASE_SECRET_KEY`, `ANTHROPIC_API_KEY`. Projet Supabase d'essai.
+- **Déploiement** (`.github/workflows/deploy.yml`, lancé à la main : onglet Actions > Déploiement, ou
+  `gh workflow run deploy.yml [-f commit=<12 caractères>]`) : rien n'est reconstruit, on prend l'image que la CI a
+  essayée pour ce commit (refus clair si elle n'existe pas). `scw container container update <id> image=…`
+  (action `scaleway/action-scw@v0`), puis attente que le site serve **vraiment** la nouvelle version
+  (`version.json` = commit, `/healthz` 200), `redeploy` si la bascule n'a pas commencé en 2 minutes (la doc ne dit
+  pas si changer l'image suffit), échec après 10 minutes. Puis le registre ne garde que les 10 images les plus
+  récentes (et celle déployée) : revenir en arrière = relancer avec un ancien commit. Variables du dépôt (pas des
+  secrets) : `SCW_CONTAINER_ESSAI`, `SERVICE_URL_ESSAI` ; environnement GitHub `essai` (pour la production, un
+  environnement à part, avec validation manuelle possible).

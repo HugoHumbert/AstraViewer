@@ -1,0 +1,112 @@
+# Déploiement du service en ligne sur Scaleway (conteneur serverless), lancé à la main :
+# onglet Actions > Déploiement > Run workflow, ou `gh workflow run deploy.yml [-f commit=<12 caractères>]`.
+# L'image est celle qu'a construite et essayée la CI pour ce commit (`ci.yml`, registre `astraviewer`) :
+# rien n'est reconstruit ici. Scaleway démarre la nouvelle version, n'y envoie les visiteurs qu'une fois
+# `/healthz` prêt, puis arrête l'ancienne (SIGTERM : les requêtes en cours se terminent, voir lifecycle.ts).
+# Variables du dépôt (pas des secrets) : SCW_CONTAINER_ESSAI (identifiant du conteneur), SERVICE_URL_ESSAI.
+name: Déploiement
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Conteneur à mettre à jour
+        type: choice
+        options: [essai]
+        default: essai
+      commit:
+        description: Commit à déployer (12 premiers caractères ; vide = celui de la branche choisie)
+        required: false
+
+permissions:
+  contents: read
+
+# Un seul déploiement à la fois par conteneur, jamais interrompu en route.
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: rg.fr-par.scw.cloud/astraviewer
+  REGION: fr-par
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.target }}
+    steps:
+      - name: Version à déployer
+        id: version
+        env:
+          COMMIT: ${{ inputs.commit }}
+          CONTAINER: ${{ vars.SCW_CONTAINER_ESSAI }}
+          URL: ${{ vars.SERVICE_URL_ESSAI }}
+        run: |
+          TAG="${COMMIT:-${GITHUB_SHA::12}}"
+          TAG="${TAG::12}"
+          [ -n "$CONTAINER" ] && [ -n "$URL" ] || { echo "::error::Variables SCW_CONTAINER_ESSAI et SERVICE_URL_ESSAI à définir"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "container=$CONTAINER" >> "$GITHUB_OUTPUT"
+          echo "url=${URL%/}" >> "$GITHUB_OUTPUT"
+          echo "Déploiement de $TAG sur ${{ inputs.target }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: L'image existe (construite et essayée par la CI)
+        env:
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+        run: |
+          echo "$SCW_SECRET_KEY" | docker login "$REGISTRY" -u nologin --password-stdin
+          docker manifest inspect "$REGISTRY/service:${{ steps.version.outputs.tag }}" > /dev/null \
+            || { echo "::error::Image service:${{ steps.version.outputs.tag }} absente : la CI de ce commit a-t-elle réussi ?"; exit 1; }
+
+      - name: Outil Scaleway
+        uses: scaleway/action-scw@v0
+        with:
+          save-config: true
+          export-config: true
+          access-key: ${{ secrets.SCW_ACCESS_KEY }}
+          secret-key: ${{ secrets.SCW_SECRET_KEY }}
+          default-project-id: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+          default-organization-id: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+
+      - name: Nouvelle image pour le conteneur
+        run: |
+          scw container container update "${{ steps.version.outputs.container }}" \
+            image="$REGISTRY/service:${{ steps.version.outputs.tag }}" region="$REGION" > /dev/null
+
+      # Fini quand le site sert vraiment la nouvelle version (`version.json`) et se dit prêt (`/healthz`).
+      # Si la bascule n'a pas commencé au bout de 2 minutes, on la demande explicitement (`redeploy`).
+      - name: Attente de la nouvelle version
+        run: |
+          URL="${{ steps.version.outputs.url }}"
+          TAG="${{ steps.version.outputs.tag }}"
+          for i in $(seq 1 60); do
+            BUILD=$(curl -s -m 20 "$URL/version.json" | jq -r '.build // empty' 2>/dev/null || true)
+            if [ "$BUILD" = "$TAG" ]; then
+              CODE=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$URL/healthz")
+              [ "$CODE" = 200 ] && { echo "En ligne : $TAG, /healthz prêt ($((i * 10)) s)." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+              echo "Version $TAG servie, /healthz : $CODE"
+            else
+              echo "Version servie : ${BUILD:-?} (attendue : $TAG)"
+            fi
+            if [ "$i" = 12 ]; then
+              echo "Bascule non commencée : redeploy."
+              scw container container redeploy "${{ steps.version.outputs.container }}" region="$REGION" > /dev/null || true
+            fi
+            sleep 10
+          done
+          echo "::error::$TAG pas en ligne après 10 minutes (voir les journaux du conteneur dans la console Scaleway)"
+          exit 1
+
+      # Registre : on garde les 10 images les plus récentes (retour en arrière possible), et toujours celle
+      # qui vient d'être déployée.
+      - name: Nettoyage des anciennes images
+        run: |
+          NS=$(scw registry namespace list name=astraviewer region="$REGION" -o json | jq -r '.[0].id')
+          IMAGE=$(scw registry image list name=service namespace-id="$NS" region="$REGION" -o json | jq -r '.[0].id')
+          scw registry tag list image-id="$IMAGE" order-by=created_at_desc region="$REGION" -o json \
+            | jq -r --arg keep "${{ steps.version.outputs.tag }}" '.[10:][] | select(.name != $keep) | .id + " " + .name' \
+            | while read -r ID NAME; do
+                echo "Suppression de service:$NAME"
+                scw registry tag delete "$ID" region="$REGION" > /dev/null
+              done

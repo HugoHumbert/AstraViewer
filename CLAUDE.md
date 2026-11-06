@@ -56,6 +56,7 @@ npm run test:supabase # essai contre le vrai projet Supabase d'essai (jamais dan
 npm run dev:code -- adresse@exemple.fr   # code de connexion sans e-mail (projet d'essai)
 npm run beta:invite -- adresse@exemple.fr [--note "…"]   # bêta sur invitation ; aussi beta:list, beta:revoke -- adresse
 npm run build:server  # serveur du service en un fichier (build/server/index.mjs) + build/dist/, pour l'image Docker
+gh workflow run deploy.yml   # déploie sur Scaleway l'image du dernier commit de main (voir docs/notes/service.md)
 ```
 
 IA : Ollama local (`OLLAMA_URL`, `OLLAMA_MODEL` ; **qwen3:8b recommandé**, `RECOMMENDED_MODEL`) ou IA hébergées payantes,
