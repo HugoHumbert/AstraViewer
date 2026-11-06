@@ -136,3 +136,9 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   récentes (et celle déployée) : revenir en arrière = relancer avec un ancien commit. Variables du dépôt (pas des
   secrets) : `SCW_CONTAINER_ESSAI`, `SERVICE_URL_ESSAI` ; environnement GitHub `essai` (pour la production, un
   environnement à part, avec validation manuelle possible).
+  **Essais du 2026-11-06** : premier déploiement en ligne 20 s après la mise à jour (changer l'image suffit,
+  `redeploy` jamais nécessaire) ; puis retour à la version précédente et remise de la dernière **pendant que deux
+  comptes de test envoyaient des prompts** (Claude Haiku, toutes les 9 s) et lisaient la bibliothèque chaque
+  seconde : 15 prompts et 100 lectures, **aucun échec**, dont un prompt à cheval sur la bascule. Bascule vue
+  ~27 s et ~39 s après la demande (démarrage de l'action GitHub compris). Comptes et invitations de test
+  supprimés à la fin.
