@@ -84,8 +84,8 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
      `SIGNED_OUT` rechargeait la page et le motif se perdait) puis montre l'écran de connexion avec le motif.
      Retirer quelqu'un de la liste lui coupe l'accès en une minute au plus. Fin de la bêta : variable retirée et
      crochet désactivé.
-- **Hébergement, déploiements sans coupure** (préparation du 2026-11-05 ; hébergeur pas encore choisi : Hugo
-  préfère payer à l'usage, Scaleway conteneurs serverless recommandé, Cloud Run en second ; Render jugé trop cher
+- **Hébergement, déploiements sans coupure** (préparation du 2026-11-05 ; hébergeur : Scaleway conteneurs
+  serverless, voir plus bas ; Hugo préfère payer à l'usage, Cloud Run était le second choix ; Render jugé trop cher
   en prix fixe, Fly.io coupe un court instant au déploiement avec une seule machine). Le serveur ne garde rien en
   mémoire qui compte (tickets de vue en base) : plusieurs machines possibles. `server/lifecycle.ts` :
   - `GET /healthz` (hors `/api`, sans connexion, `no-store`) : 200 si la base répond (requête légère sur `items`,
@@ -113,5 +113,12 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   (Node reçoit SIGTERM). `ASTRA_BUILD` = commit (bandeau « nouvelle version »). `.dockerignore` : `.env*`,
   `.astra/`, `library/`, `demo/`, `node_modules/`… `scripts/docker-smoke.sh` (dans la CI) : base factice →
   `/healthz` 503, API 401, en-têtes de cache, `version.json` = commit, pas de root, `/app` = `dist server`, aucun
-  `.env` ni `keys.json`, `docker stop` → « SIGTERM reçu », sortie 0 en moins de 15 s. Pas encore publiée dans un
-  registre : à faire au choix de l'hébergeur.
+  `.env` ni `keys.json`, `docker stop` → « SIGTERM reçu », sortie 0 en moins de 15 s.
+- **Scaleway** (choisi le 2026-11-06 ; Supabase garde comptes et données, Cloudflare le domaine : Scaleway n'a
+  pas de service de comptes, tout réécrire n'en valait pas la peine). Projet « AstraViewer ». Clé d'API d'une
+  application IAM `github-deploy`, politique `github-deploy` : `ContainerRegistryFullAccess` et
+  `ContainersFullAccess` sur le projet seulement ; **expire le 2027-11-06** (pas de clé sans expiration) : en
+  générer une nouvelle, relancer `gh secret set SCW_ACCESS_KEY` et `SCW_SECRET_KEY`, supprimer l'ancienne.
+  Secrets GitHub : `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, `SCW_DEFAULT_PROJECT_ID`, `SCW_DEFAULT_ORGANIZATION_ID`.
+  Registre privé `astraviewer` (Paris) : chaque envoi sur main y pousse l'image essayée,
+  `rg.fr-par.scw.cloud/astraviewer/service:<commit sur 12 caractères>` (job `docker` de `ci.yml`).

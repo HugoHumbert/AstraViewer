@@ -33,7 +33,7 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 - Dépôt : https://github.com/HugoHumbert/AstraViewer (branche `main`). Avant chaque push : vérifier qu'aucun secret ne
   fuit (clés, tokens, `.env`, chemins ou adresses personnels), que `npm run check` passe. Après le push, GitHub
   Actions (`.github/workflows/ci.yml`) refait types et tests unitaires, construit et essaie l'image Docker
-  (`scripts/docker-smoke.sh`) ; les tests de bout en bout (vrai GPU) restent locaux.
+  (`scripts/docker-smoke.sh`), l'envoie au registre de Scaleway (hébergeur du service) si c'est main ; les tests de bout en bout (vrai GPU) restent locaux.
 - Le contenu de `library/` (objets enregistrés) n'est pas versionné.
 - **Notes détaillées par sujet dans [docs/notes/](docs/notes/)** (planètes, vues, ciel, service…) : ce fichier ne garde
   que l'essentiel et un renvoi. Avant de travailler sur un sujet, lire sa note (choix d'Hugo, essais refusés, pièges) ;
