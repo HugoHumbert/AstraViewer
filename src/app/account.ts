@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SessionInfo } from '../../shared/registry.ts';
-import { useAccount } from '../api.ts';
+import { api, useAccount } from '../api.ts';
 import { getLocale, onLocaleChange, t } from '../i18n/index.ts';
 import { icon } from '../ui/icons.ts';
-import { $ } from '../ui/dom.ts';
+import { $, toast } from '../ui/dom.ts';
+import { choose } from '../ui/dialog.ts';
 
 /** Délai imposé par Supabase entre deux envois de code à la même adresse. */
 const RESEND_SECONDS = 60;
@@ -14,6 +15,12 @@ const RESEND_SECONDS = 60;
  * obligatoire avant tout (choix d'Hugo : on ne fait pas créer quelque chose pour réclamer un compte
  * ensuite). La session est gardée par la bibliothèque de Supabase, son jeton accompagne chaque requête.
  */
+/** Mentions légales et confidentialité (`public/legal/`), dans la langue de l'interface (anglais sinon). */
+const legalUrl = () => `/legal/${getLocale() === 'fr' ? 'fr' : 'en'}.html`;
+function legalLinks() {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a.legal-link')) a.href = legalUrl();
+}
+
 export class Account {
   private client: SupabaseClient | null = null;
   private email: string | null = null;
@@ -53,9 +60,11 @@ export class Account {
     });
     this.renderSetting(setting);
     this.syncLocale();
+    legalLinks();
     onLocaleChange(() => {
       this.renderSetting(setting);
       this.syncLocale();
+      legalLinks();
     });
   }
 
@@ -90,7 +99,7 @@ export class Account {
     return !!this.client && !this.signedIn;
   }
 
-  /** Compte dans le menu Paramètres : adresse et déconnexion. */
+  /** Compte dans le menu Paramètres : adresse, déconnexion et suppression du compte. */
   private renderSetting(el: HTMLElement) {
     el.hidden = !this.signedIn;
     if (!this.signedIn) return;
@@ -103,7 +112,29 @@ export class Account {
       await this.client!.auth.signOut();
       location.reload();
     });
-    el.replaceChildren(head, email, out);
+    const del = Object.assign(document.createElement('button'), { type: 'button', id: 'delete-account', className: 'small danger', textContent: t('account.delete') });
+    del.addEventListener('click', () => this.deleteAccount(del));
+    const legal = Object.assign(document.createElement('a'), { className: 'legal-link', target: '_blank', rel: 'noopener', textContent: t('account.legal') });
+    el.replaceChildren(head, email, out, del, legal);
+  }
+
+  /** Suppression du compte (RGPD), après confirmation : créations, vignettes et compte, puis retour à la connexion. */
+  private async deleteAccount(button: HTMLButtonElement) {
+    const ok = await choose(t('account.deleteConfirm'), [
+      { value: 'delete', label: t('account.deleteOk') },
+      { value: 'cancel', label: t('account.deleteCancel'), primary: true },
+    ]);
+    if (ok !== 'delete') return;
+    button.disabled = true;
+    try {
+      await api.deleteAccount();
+    } catch (e) {
+      button.disabled = false;
+      toast(t('account.deleteFailed', { detail: (e as Error).message }), true);
+      return;
+    }
+    await this.client!.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    location.reload();
   }
 
   /** Écran de connexion à la place de l'application : adresse, puis code. */

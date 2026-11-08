@@ -114,8 +114,9 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       const user = auth.startsWith('Bearer ') ? await accounts.verify(auth.slice(7).trim()) : null;
       if (user) members.set(req, user);
       else if (req.path !== '/session') throw fail(401, 'signIn', 'Connexion requise');
-      // Compte créé avant la liste, ou retiré de la liste : plus d'accès (la session dit pourquoi).
-      if (user && req.path !== '/session' && !(await invited(user))) throw fail(403, 'notInvited', 'Adresse non invitée à la bêta');
+      // Compte créé avant la liste, ou retiré de la liste : plus d'accès (la session dit pourquoi). Il peut
+      // toujours supprimer son compte.
+      if (user && req.path !== '/session' && req.path !== '/account' && !(await invited(user))) throw fail(403, 'notInvited', 'Adresse non invitée à la bêta');
       next();
     });
   }
@@ -164,6 +165,21 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   });
 
   /**
+   * Suppression du compte (service en ligne, RGPD) : créations et vignettes, adresse sur la liste de la
+   * bêta, puis le compte lui-même (quotas et tickets partent avec lui en base, `on delete cascade`).
+   * Dans cet ordre : un échec en route laisse un compte qu'on peut encore supprimer.
+   */
+  app.delete('/api/account', async (req, res) => {
+    const member = accounts ? members.get(req) : undefined;
+    if (!member || !accounts?.remove) throw fail(403, 'forbidden', 'Pas de compte à supprimer ici');
+    await store.removeAll(member.id, Object.keys(specs));
+    if (member.email) await service?.invites?.remove(member.email);
+    await accounts.remove(member.id);
+    console.log(`Compte supprimé : ${member.id}`);
+    res.json({ ok: true });
+  });
+
+  /**
    * Appel à l'IA : prompt pris sur le quota du mode (rendu si l'appel échoue), puis file d'attente pour
    * l'IA locale (une seule carte graphique) ; Claude et ChatGPT tournent chez leur fournisseur, sans file.
    * `paid` : objet d'un prompt de vue, déjà payé.
@@ -174,6 +190,14 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       return await (provider === 'ollama' ? queue.run(fn) : fn());
     } catch (e) {
       await refund?.();
+      // Service en ligne : l'utilisateur n'a pas de clé ; une panne de l'IA fournie (clé refusée, limite
+      // mensuelle de dépense atteinte, erreur d'Anthropic) devient un message simple, sans le détail du
+      // fournisseur (gardé dans le journal). Un refus de la demande reste un refus : il faut la reformuler.
+      const code = (e as { code?: string }).code;
+      if (service && (code === 'providerAuth' || code === 'providerRateLimit' || code === 'providerFailed')) {
+        console.error(`IA fournie indisponible (${code}) :`, (e as Error).message);
+        throw fail(503, 'aiUnavailable', 'IA momentanément indisponible');
+      }
       throw e;
     }
   }

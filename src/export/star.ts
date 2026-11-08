@@ -4,7 +4,7 @@ import type { StarSystem } from '../render/star/StarSystem.ts';
 
 /**
  * Groupe exportable d'une étoile : sphère émissive (photosphère figée) et arcs d'éruption émissifs.
- * La couronne et les effets de lentille sont des effets de rendu : leurs paramètres partent dans les
+ * La couronne et le halo sont des effets de rendu : leurs paramètres partent dans les
  * extras glTF.
  */
 function buildStarExport(star: StarObject, name: string, width: number): { root: THREE.Group; dispose: () => void } {

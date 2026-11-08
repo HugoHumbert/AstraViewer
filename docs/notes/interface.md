@@ -2,10 +2,13 @@
 
 Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de travailler sur ce sujet.
 
+- **Onglets du panneau** : « Prompt » et « Mode manuel » (« Manual mode » ; `panel.manual`). Il s'appelait
+  « Réglages » / « Settings », jugé inadapté par Hugo (2026-11-08) : confusion avec le menu Paramètres.
+
 - **Sans IA** : l'encart `src/ui/aiSetup.ts` remplace le prompt (classe `no-ai` sur l'onglet) et en donne la cause
   d'après `LlmStatus.reason` : `offline` (lien ollama.com/download, Réessayer), `noModel` (bouton « Installer
   <modèle> » : `POST /api/llm/pull`, progression en NDJSON, **seul `RECOMMENDED_MODEL` peut être installé**, réglable
-  par `OLLAMA_RECOMMENDED`), serveur injoignable. Toujours : « Ouvrir les réglages » (curseurs et dé marchent sans IA).
+  par `OLLAMA_RECOMMENDED`), serveur injoignable. Toujours : « Passer en mode manuel » (curseurs et dé marchent sans IA).
   Le statut est revérifié quand la fenêtre reprend le focus.
 - **Enregistrer une copie** (demande d'Hugo : partir d'un objet existant, le retoucher, l'enregistrer sous un autre
   nom) : flèche « ▾ » soudée au bouton Enregistrer (`#save-more`, menu `#save-menu`) ou Ctrl+Maj+S → `Library.saveCopy`
@@ -55,3 +58,10 @@ comptée dans `kept`). Nouveau dossier dans l'ancien : refusé (`folderNested`).
   associé au libellé à la place du curseur. Sert aux tailles réelles (rayon des planètes et des étoiles, masse
   des trous noirs, diamètre des galaxies) : seul à l'écran, l'objet garde la même allure, la différence ne se
   voit qu'à côté d'autres objets dans une vue (la masse sert aussi au centre de gravité d'un système d'étoiles).
+- **Le dé n'oublie rien** (passe du 2026-11-07, demande d'Hugo) : `randomize` tire chaque réglage de chaque type ;
+  `tests/randomize.test.ts` vérifie sur 300 tirages que chacun varie, sauf ceux laissés exprès (`KEPT` : nuages
+  volumétriques, nuages blancs, teintes blanches = couleur physique, fond noir de la skybox) : un réglage ajouté
+  et oublié fait échouer le test. Il tire aussi la donnée hors curseurs (`ObjectSpec.extra.random`) : une planète
+  sur deux reçoit une à trois lunes d'aspects variés (« <nom> I », « II »…), une étoile sur trois un ou deux
+  compagnons (étoiles, parfois un trou noir ; « <nom> B », « C », comme en astronomie). Sur une lune ou un
+  compagnon ouvert (`child`), jamais de lunes de lunes ni de compagnons de compagnons.

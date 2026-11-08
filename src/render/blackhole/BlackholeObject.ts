@@ -91,6 +91,7 @@ export class BlackholeObject extends THREE.Group {
           uDisk: { value: true },
           uInner: { value: 3 }, uOuter: { value: 14 }, uTemp: { value: 7000 }, uBrightness: { value: 1 },
           uOpacity: { value: 1 }, uTurbulence: { value: 0.5 }, uSpeed: { value: 0.5 },
+          uPert: { value: 0 }, uPertSize: { value: 1 }, uPertExtent: { value: 1 }, uPertAngle: { value: 0 }, uPertDistance: { value: 0.5 },
           uTint: { value: new THREE.Color() },
           uDoppler: { value: 0.7 }, uRedshift: { value: 0.5 },
           uJets: { value: false }, uJetLength: { value: 30 }, uJetWidth: { value: 0.6 }, uJetIntensity: { value: 1 },
@@ -159,6 +160,12 @@ export class BlackholeObject extends THREE.Group {
     u.uOpacity.value = p.disk.opacity;
     u.uTurbulence.value = p.disk.turbulence;
     u.uSpeed.value = p.disk.speed;
+    // Relief tourmenté du disque, sur tout le disque ou une région (angle, distance entre bord intérieur et extérieur).
+    u.uPert.value = p.disk.perturbation ?? 0;
+    u.uPertSize.value = p.disk.perturbationSize ?? 1;
+    u.uPertExtent.value = p.disk.perturbationExtent ?? 1;
+    u.uPertAngle.value = THREE.MathUtils.degToRad(p.disk.perturbationAngle ?? 0);
+    u.uPertDistance.value = p.disk.perturbationDistance ?? 0.5;
     u.uTint.value.set(p.disk.tint);
     u.uDoppler.value = p.relativity.doppler;
     u.uRedshift.value = p.relativity.redshift;

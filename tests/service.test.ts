@@ -108,7 +108,10 @@ describe('service en ligne : IA fournie et quotas', () => {
 
     // Un appel qui échoue rend son prompt.
     failClaude = true;
-    expect((await generate()).body.code).toBe('providerFailed');
+    // Message simple, sans le détail du fournisseur (l'utilisateur n'a pas de clé à changer).
+    const down = await generate();
+    expect(down).toMatchObject({ status: 503, body: { code: 'aiUnavailable' } });
+    expect(JSON.stringify(down.body)).not.toContain('panne');
     expect(await usage.used(ALICE, usageDay())).toBe(1);
     failClaude = false;
 

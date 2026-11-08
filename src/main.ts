@@ -372,14 +372,15 @@ $('#randomize').addEventListener('click', () => {
   const rolled = !!state().rolled;
   if (children.editing()) {
     if (state().dirty && !rolled && !confirm(t('confirm.discard'))) return;
-    setObject(null, state().name, randomize(editor.spec, Math.random), true);
+    // Lune ou compagnon : pas de lunes ni de compagnons à lui.
+    setObject(null, state().name, randomize(editor.spec, Math.random, { child: true }), true);
     state().rolled = true;
     return;
   }
   if (editor.type === 'view' || (!rolled && !confirmDiscard())) return;
   // Nouvel objet (non enregistré) : il ne remplace pas l'objet de la bibliothèque d'où l'on vient.
   resetHistory();
-  setObject(null, editor.texts.newName, randomize(editor.spec, Math.random), true);
+  setObject(null, editor.texts.newName, randomize(editor.spec, Math.random, { name: editor.texts.newName }), true);
   state().rolled = true;
 });
 

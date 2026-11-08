@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
@@ -17,7 +17,12 @@ const accounts: Accounts = {
     if (token === 'jeton-bob') return { id: BOB, email: null };
     return null;
   },
+  async remove(id) {
+    removed.push(id);
+  },
 };
+/** Comptes supprimés (`DELETE /api/account`). */
+const removed: string[] = [];
 
 let dir: string;
 let server: Server;
@@ -89,5 +94,29 @@ describe('service en ligne : comptes', () => {
       const r = await call(method, path, 'jeton-alice', body);
       expect(r.status, `${method} ${path}`).toBe(403);
     }
+  });
+
+  it('supprime le compte avec toutes ses créations, sans toucher aux autres', async () => {
+    const thumbnail = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await call('PUT', '/api/library/planet/terra', 'jeton-alice', { name: 'Terra', params: {}, thumbnail });
+    await call('PUT', '/api/library/star/sol', 'jeton-alice', { name: 'Sol', params: {} });
+    await call('PUT', '/api/library/planet/mars', 'jeton-bob', { name: 'Mars', params: {} });
+    expect(await call('DELETE', '/api/account')).toMatchObject({ status: 401 });
+
+    expect(await call('DELETE', '/api/account', 'jeton-alice')).toEqual({ status: 200, body: { ok: true } });
+    expect(removed).toEqual([ALICE]);
+    expect(await readdir(join(dir, 'users', ALICE, 'planet'))).toEqual([]);
+    expect(await readdir(join(dir, 'users', ALICE, 'star'))).toEqual([]);
+    expect((await call('GET', '/api/library/planet/mars', 'jeton-bob')).status).toBe(200);
+  });
+});
+
+describe('suppression du compte hors du service en ligne', () => {
+  it('refusée dans l’application locale', async () => {
+    const local = createApp(new FileStore(dir)).listen(0);
+    await new Promise((r) => local.once('listening', r));
+    const res = await fetch(`http://127.0.0.1:${(local.address() as { port: number }).port}/api/account`, { method: 'DELETE' });
+    local.close();
+    expect(res.status).toBe(403);
   });
 });

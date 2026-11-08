@@ -2,6 +2,39 @@
 
 Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de travailler sur ce sujet.
 
+- **Politique économique** (décisions d'Hugo du 2026-11-08) :
+  1. **Bêta gratuite**, sur invitation ; on absorbe les coûts. Pas de paiement tant qu'on ne sait pas comment le
+     service est utilisé (encaisser demande statut, TVA, CGV, Stripe).
+  2. **Quota de prompts par jour** (`SERVICE_PROMPTS_PER_DAY`, 10) et créations limitées (`SERVICE_MAX_ITEMS`, 50),
+     comme aujourd'hui ; tous les types et tous les réglages gratuits.
+  3. Plus tard, un **abonnement** : plus de prompts et plus de créations. Hugo demandera aux testeurs de la bêta
+     (Reddit) ce qu'ils voudraient comme offre payante avant de la fixer.
+  4. Garde-fou de dépense : **limite mensuelle sur la clé Anthropic** de production (console Anthropic), pas de
+     plafond global dans le code pour l'instant. Limite atteinte : chaque prompt échoue et **est rendu** au quota
+     (`refund` de `servicePolicy`), message `providerRateLimit`.
+
+  Estimations du 2026-11-08 : Haiku ≈ 0,0012 $ par prompt, soit ≈ 0,36 $ par mois pour un compte qui épuise ses 10
+  prompts chaque jour (≈ 3,6 $ s'il ne fait que des vues, 10 appels au plus chacune). Coûts fixes : Supabase de
+  production en offre payante (l'offre gratuite met en pause un projet inactif une semaine ; ≈ 25 $ par mois, à
+  vérifier), Scaleway à l'usage (quelques euros), Resend gratuit au début (≈ 100 e-mails par jour).
+- **Mentions légales et confidentialité** (2026-11-08) : `public/legal/fr.html` et `en.html` (pages statiques,
+  lisibles sans compte ; la française prévaut), liens « Mentions légales et confidentialité » sur l'écran de
+  connexion et dans la rubrique Compte (`a.legal-link`, langue de l'interface). Choix d'Hugo : son vrai nom, **pas
+  d'adresse postale**, contact `admin@astraviewer.com`. Hébergeur Scaleway SAS (adresse du siège à revérifier sur
+  scaleway.com, leur page refuse la lecture automatique). Prestataires cités : Scaleway, Supabase, Resend,
+  Anthropic, Cloudflare ; **à tenir à jour** à tout nouveau prestataire ou nouvelle donnée gardée
+  (`tests/legal.test.ts` vérifie les deux langues). Modèle sérieux, pas un avis d'avocat.
+- **Suppression du compte** (RGPD, 2026-11-08) : « Supprimer mon compte » (menu Paramètres, confirmation) →
+  `DELETE /api/account` : vignettes (le stockage ne suit pas la base ; un échec arrête tout), créations
+  (`LibraryStore.removeAll`), adresse retirée de la liste de la bêta, puis le compte (`Accounts.remove`,
+  `auth.admin.deleteUser` avec la clé secrète ; quotas et tickets suivent par `on delete cascade`). Permise même à un
+  compte retiré de la bêta. Le jeton, vérifié par sa signature, reste lisible jusqu'à son expiration (une heure au
+  plus) mais ne permet plus rien (le compte n'existe plus en base : enregistrer ou prendre un prompt échoue) ; le
+  navigateur l'oublie aussitôt. Vérifié contre le projet d'essai (`npm run test:supabase`).
+- **IA fournie en panne** (clé refusée, limite mensuelle atteinte, erreur d'Anthropic) : en service, code
+  `aiUnavailable` (503) et message simple « momentanément indisponible, ce prompt ne vous est pas décompté » ; le
+  détail du fournisseur reste dans le journal (avant : « changez la clé dans l'onglet de cette IA », absurde ici).
+  Un refus de la demande (`refused`) reste montré tel quel.
 - **Compte obligatoire avant tout** (choix d'Hugo : ne jamais faire créer quelque chose pour réclamer un compte
   ensuite, « ça fait malhonnête » ; donner envie par des images). L'écran de connexion renvoie vers l'installeur
   pour qui ne veut pas de compte.
@@ -25,7 +58,7 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   `useAccount` (`src/api.ts`), 401 `signIn` → session oubliée sur cet appareil (`signOut({ scope: 'local' })`)
   puis rechargement (sans l'oubli, un jeton refusé faisait recharger la page sans fin). Quota illisible (base
   indisponible) : `/api/session` répond quand même, sans `quota` (sinon l'interface se croyait en application
-  locale). Enregistrement de plusieurs objets d'une vue interrompu (quota) : ceux déjà enregistrés restent rattachés. Rubrique Compte (adresse, Se déconnecter) dans le menu
+  locale). Enregistrement de plusieurs objets d'une vue interrompu (quota) : ceux déjà enregistrés restent rattachés. Rubrique Compte (adresse, Se déconnecter, Supprimer mon compte) dans le menu
   Paramètres. Langue de l'interface gardée dans `user_metadata.locale` (à la création, puis à chaque connexion et
   changement de langue) : e-mails en français si `fr`, sinon en anglais.
 - **E-mails** : domaine `astraviewer.com` (Cloudflare), envoi par Resend (Irlande, SMTP `smtp.resend.com:465`,

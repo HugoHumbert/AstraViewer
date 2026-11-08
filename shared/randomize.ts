@@ -5,9 +5,12 @@ import type { Field, ObjectSpec, Params, Value } from './spec.ts';
  * - les nombres s'écartent des valeurs par défaut sans aller systématiquement aux extrêmes ;
  * - ce qui est à zéro par défaut (lave, cratères, villes, tempêtes…) apparaît 4 fois sur 10 ;
  * - les couleurs d'un même groupe tournent ensemble sur le cercle des teintes : palettes harmonieuses ;
- * - la graine est toujours nouvelle.
+ * - la graine est toujours nouvelle ;
+ * - la donnée hors curseurs aussi (lunes d'une planète, compagnons d'une étoile : `extra.random`), sauf
+ *   pour une lune ou un compagnon (`child`) : pas de lunes de lunes ni de compagnons de compagnons.
+ * `name` : nom de l'objet, d'où viennent ceux des lunes et des compagnons.
  */
-export function randomize(spec: ObjectSpec, rand: () => number = Math.random): Params {
+export function randomize(spec: ObjectSpec, rand: () => number = Math.random, options: { name?: string; child?: boolean } = {}): Params {
   const p: Params = {};
   const field = (f: Field, hueShift: number): Value => {
     switch (f.type) {
@@ -37,6 +40,8 @@ export function randomize(spec: ObjectSpec, rand: () => number = Math.random): P
   }
   if (spec.extra) p[spec.extra.key] = spec.extra.default() as Value;
   spec.constrain?.(p, rand);
+  // Après les contraintes : les lunes se placent d'après les anneaux et le rayon définitifs.
+  if (spec.extra?.random && !options.child) p[spec.extra.key] = spec.extra.random(p, rand, options.name ?? '') as Value;
   return p;
 }
 

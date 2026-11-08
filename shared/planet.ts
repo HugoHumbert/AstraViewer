@@ -1,5 +1,5 @@
 import { defaults, sanitize, type ObjectSpec, type Params, type Value } from './spec.ts';
-import { migrateMoonGroup, sanitizeMoons, type Moon } from './moons.ts';
+import { MOON_STYLES, migrateMoonGroup, moonName, newMoon, sanitizeMoons, type Moon } from './moons.ts';
 
 const isRocky = (p: Params) => p.kind === 'terrestrial';
 const isGas = (p: Params) => p.kind === 'gas';
@@ -256,4 +256,19 @@ planetSpec.extra = {
   default: () => [],
   sanitize: (v, src) =>
     sanitizeMoons(v, (params) => sanitize(planetSpec, params) as unknown as PlanetParams, typeof src.radiusKm === 'number' ? src.radiusKm : 6371),
+  // Dé : sans lune une fois sur deux, sinon une (le plus souvent) à trois, d'aspects et de tailles variés.
+  random: (p, rand, name) => {
+    const planet = p as unknown as PlanetParams;
+    planet.moons = [];
+    const count = rand() < 0.5 ? 0 : rand() < 0.65 ? 1 : 2 + Math.floor(rand() * 2);
+    for (let i = 0; i < count; i++) {
+      const style = MOON_STYLES[Math.floor(rand() * MOON_STYLES.length)];
+      // Rapport des rayons : jusqu'à 0,3 pour la première (la Lune : 0,27), plus petites ensuite.
+      const ratio = (i === 0 ? 0.1 + rand() * 0.2 : 0.04 + rand() * 0.12);
+      const look = { style, radiusKm: Math.max(200, planet.radiusKm * ratio) };
+      const moon = newMoon(planet, defaults(planetSpec) as unknown as PlanetParams, moonName(name, planet.moons.map((m) => m.name)), Math.floor(rand() * 100000), look);
+      planet.moons.push(moon);
+    }
+    return planet.moons;
+  },
 };

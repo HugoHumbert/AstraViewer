@@ -53,7 +53,8 @@ project folder, or to the folder chosen in the app. `npm run app` opens the same
 ## Setting up the AI
 
 The prompt needs an AI. Choose one of the three tabs at the top of the Prompt panel (only one is used at a time).
-Without any AI, the sliders and the "Random" button still work.
+Without any AI, the sliders and the "Random" button still work (it also draws moons for planets and companions for
+stars).
 
 **Local (free)**: [Ollama](https://ollama.com/download) runs the AI on your computer.
 
@@ -75,9 +76,10 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
 
 - **Planets**: terrain, oceans, clouds, cyclones, ice caps, city lights, craters, gas giants with storms, rings,
   atmosphere, and up to 5 nearby moons (each one a full planet you can edit).
-- **Stars**: animated surface, solar flares (3D plasma arcs), corona and lens effects, colour from temperature;
+- **Stars**: animated surface, solar flares (3D plasma arcs), corona and lens glow, colour from temperature;
   binary or triple systems (companion stars or black holes orbiting the centre of mass).
-- **Black holes**: gravitational lensing of the background, accretion disc.
+- **Black holes**: gravitational lensing of the background, accretion disc (tilt and pitch, rough churning relief on all
+  or part of it, relativistic jets).
 - **Galaxies**: spiral, barred, elliptical or irregular, seen from outside: arms, bulge, dust lanes, star-forming
   regions, individual stars.
 - **Asteroid fields**: a scene you fly through (drag to look, WASD/ZQSD to move).
@@ -101,7 +103,7 @@ The quality adapts to your graphics card (selector in the header), from a small 
 |---|---|---|
 | Planet | PNG 1080p / 4K | the view, 8K textures and 2× supersampling |
 | Planet | GLB 4K / 8K | sphere + textures (colour, normals, roughness, emission), clouds, rings. 1 unit = 1 planet radius |
-| Star | PNG 1080p / 4K | the view (surface, corona, lens effects) |
+| Star | PNG 1080p / 4K | the view (surface, corona, glow) |
 | Star | GLB | emissive sphere, 4K texture, flare arcs, companion stars |
 | Black hole | PNG 1080p / 4K | the view, lensing included (cannot be exported in 3D) |
 | Galaxy | PNG 1080p / 4K | the view (volumetric, cannot be exported in 3D) |

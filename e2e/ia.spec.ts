@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { open } from './helpers';
 
-test('sans IA : encart explicatif, installation du modèle, bascule vers les réglages', async ({ page }) => {
+test('sans IA : encart explicatif, installation du modèle, bascule vers le mode manuel', async ({ page }) => {
   let status: object = { providers: [{ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, reason: 'offline', error: 'fetch failed' }] };
   await page.route('**/api/llm/status', (r) => r.fulfill({ json: status }));
   // Aucune clé, quelle que soit la machine (une clé dans le .env remplacerait le champ de saisie).
@@ -35,12 +35,12 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers les ré
   await expect(page.locator('#prompt')).toBeVisible();
   await expect(page.locator('#edit')).toBeEnabled();
 
-  // Serveur injoignable : « Ouvrir les réglages » mène aux curseurs.
+  // Serveur injoignable : « Passer en mode manuel » mène aux curseurs.
   await page.route('**/api/llm/status', (r) => r.fulfill({ status: 502, body: '' }));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.reload();
   await expect(box).toContainText('ne répond pas');
-  await box.getByRole('button', { name: 'Ouvrir les réglages' }).click();
+  await box.getByRole('button', { name: 'Passer en mode manuel' }).click();
   await expect(page.locator('.tab[data-tab="manual"]')).toBeVisible();
 });
 
@@ -211,6 +211,8 @@ test('service en ligne : connexion par code, jeton envoyé au serveur, IA fourni
   await page.goto('/');
   const gate = page.locator('#sign-in');
   await expect(gate).toBeVisible();
+  // Mentions légales et confidentialité lisibles avant de créer un compte.
+  await expect(page.locator('#sign-in-legal')).toHaveAttribute('href', '/legal/fr.html');
   await page.waitForTimeout(300);
   // Avant la connexion, rien d'autre n'est chargé.
   expect(calls).toEqual([]);
@@ -247,8 +249,35 @@ test('service en ligne : connexion par code, jeton envoyé au serveur, IA fourni
 
   await page.click('#settings-btn');
   await expect(page.locator('#account-setting')).toContainText('hugo@exemple.fr');
+  await expect(page.locator('#account-setting a.legal-link')).toHaveAttribute('href', '/legal/fr.html');
+  // Suppression du compte : rien ne part tant qu'on ne confirme pas.
+  let deleted = 0;
+  await page.route('**/api/account', (r) => (r.request().method() === 'DELETE' ? (deleted++, r.fulfill({ json: { ok: true } })) : r.abort()));
+  await page.click('#delete-account');
+  await expect(page.locator('dialog.choose')).toContainText('Rien ne pourra être récupéré');
+  await page.locator('dialog.choose button', { hasText: 'Annuler' }).click();
+  expect(deleted).toBe(0);
+  // Le clic dans la boîte de dialogue a refermé le menu Paramètres.
+  if (!(await page.locator('#sign-out').isVisible())) await page.click('#settings-btn');
   await page.click('#sign-out');
   await expect(gate).toBeVisible({ timeout: 30000 });
+
+  // Reconnexion, puis suppression confirmée : retour à l'écran de connexion.
+  await page.fill('#sign-in-address', 'hugo@exemple.fr');
+  await page.click('#sign-in-email button');
+  await page.fill('#sign-in-token', '654043');
+  await page.click('#sign-in-code button.primary');
+  await expect(gate).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#demo-badge')).toHaveText('Prompts : 7');
+  // Le menu ne répond qu'une fois l'interface démarrée : on réessaie jusqu'à le voir ouvert.
+  await expect(async () => {
+    if (!(await page.locator('#delete-account').isVisible())) await page.click('#settings-btn');
+    await expect(page.locator('#delete-account')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30000 });
+  await page.click('#delete-account');
+  await page.locator('dialog.choose button', { hasText: 'Supprimer' }).click();
+  await expect(gate).toBeVisible({ timeout: 30000 });
+  expect(deleted).toBe(1);
 });
 
 test('service en ligne, bêta sur invitation : adresse refusée avant l’envoi du code, compte retiré de la liste', async ({ page }) => {

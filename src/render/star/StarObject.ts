@@ -6,6 +6,9 @@ import noiseSrc from '../glsl/noise.glsl?raw';
 import starSrc from './glsl/star.glsl?raw';
 import haloSrc from './glsl/halo.glsl?raw';
 
+/** Halo de l'objectif autour d'une étoile : fixe (réglage retiré le 2026-11-07, la valeur par défaut d'alors). */
+const STAR_GLOW = 0.6;
+
 const expand = (src: string) => src.replace('#include <noise>', noiseSrc).replace('#include <star>', starSrc);
 const [haloVertex, haloFragment] = haloSrc.split('//#fragment');
 
@@ -75,12 +78,11 @@ export function starColor(p: StarParams): THREE.Color {
   return physical.lerp(tinted, Math.min(1, chroma * 1.2));
 }
 
-/** Étoile : photosphère animée, couronne et effets de lentille. Rayon 1 en unités de scène. */
+/** Étoile : photosphère animée, couronne et halo de l'objectif. Rayon 1 en unités de scène. */
 export class StarObject extends THREE.Group {
   private uniforms: Record<string, THREE.IUniform>;
   private surface: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private corona: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private lens: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** Arcs d'éruption (géométrie refaite seulement quand `eruptionKey` change). */
   readonly eruptions: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private eruptionKey = '';
@@ -96,7 +98,7 @@ export class StarObject extends THREE.Group {
       uGranulation: { value: 0 }, uCellSize: { value: 1 }, uSpots: { value: 0 }, uTurbulence: { value: 0 },
       uTime: { value: 0 }, uBrightness: { value: 1 }, uLimb: { value: 0.6 },
       uCorona: { value: 1 }, uCoronaSize: { value: 2.5 }, uStreamers: { value: 0 }, uProminences: { value: 0 },
-      uGlow: { value: 0 }, uSpikes: { value: 0 }, uStreak: { value: 0 },
+      uGlow: { value: STAR_GLOW },
       uFeet: { value: Array.from({ length: MAX_FEET }, () => new THREE.Vector3()) }, uFeetCount: { value: 0 },
       uFlash: { value: 0 }, uFlashSize: { value: 0.03 },
       uEruptColor: { value: new THREE.Color() }, uEruptIntensity: { value: 1 },
@@ -132,7 +134,7 @@ export class StarObject extends THREE.Group {
       return m;
     };
     this.corona = halo(0, 6, 1);
-    this.lens = halo(1, 30, 2);
+    halo(1, 30, 2); // halo de l'objectif, fixe (`STAR_GLOW`)
   }
 
   update(p: StarParams) {
@@ -150,13 +152,9 @@ export class StarObject extends THREE.Group {
     u.uCoronaSize.value = p.corona.size;
     u.uStreamers.value = p.corona.streamers;
     u.uProminences.value = p.corona.prominences;
-    u.uGlow.value = p.flare.glow;
-    u.uSpikes.value = p.flare.spikes;
-    u.uStreak.value = p.flare.streak;
     this.updateEruptions(p);
     this.corona.material.uniforms.uExtent.value = Math.max(p.corona.size * 1.3, 1.6);
     this.corona.visible = p.corona.intensity > 0 || p.corona.prominences > 0;
-    this.lens.visible = p.flare.glow > 0 || p.flare.spikes > 0 || p.flare.streak > 0;
   }
 
   private updateEruptions(p: StarParams) {

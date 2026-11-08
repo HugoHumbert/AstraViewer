@@ -55,7 +55,13 @@ export interface ObjectSpec {
    * Donnée structurée hors curseurs (ex. la composition d'une vue) : rangée sous `key`,
    * validée par `sanitize`, ignorée par les contrôles et le schéma générique.
    */
-  extra?: { key: string; default: () => unknown; sanitize: (v: unknown, src: Record<string, unknown>) => unknown };
+  extra?: {
+    key: string;
+    default: () => unknown;
+    sanitize: (v: unknown, src: Record<string, unknown>) => unknown;
+    /** Tirage aléatoire (bouton dé) d'après la fiche déjà tirée et son nom ; sans lui, la valeur par défaut. */
+    random?: (p: Params, rand: () => number, name: string) => unknown;
+  };
   /** Conversion d'une fiche d'une version antérieure (avant validation). */
   migrate?: (input: Record<string, unknown>) => Record<string, unknown>;
   /** Contraintes entre champs à faire respecter après un tirage aléatoire. */

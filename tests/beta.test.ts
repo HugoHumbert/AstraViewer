@@ -17,6 +17,7 @@ const accounts: Accounts = {
     if (token === 'jeton-bea') return { id: '33333333-3333-4333-8333-333333333333', email: 'bea@exemple.fr' };
     return token === 'jeton-sans-adresse' ? { id: '44444444-4444-4444-8444-444444444444', email: null } : null;
   },
+  async remove() {},
 };
 const invites = new MemoryBetaInvites(['alice@exemple.fr']);
 
@@ -68,5 +69,12 @@ describe('bêta sur invitation', () => {
     expect(await invites.remove('bea@exemple.fr')).toBe(true);
     expect(await invites.remove('bea@exemple.fr')).toBe(false);
     expect((await call('GET', '/api/library/star', 'jeton-bea')).status).toBe(403);
+  });
+
+  it('un compte supprimé quitte la liste ; un compte non invité peut quand même se supprimer', async () => {
+    expect((await call('DELETE', '/api/account', 'jeton-bea')).status).toBe(200);
+    await invites.add('alice@exemple.fr');
+    expect((await call('DELETE', '/api/account', 'jeton-alice')).status).toBe(200);
+    expect(await invites.has('alice@exemple.fr')).toBe(false);
   });
 });

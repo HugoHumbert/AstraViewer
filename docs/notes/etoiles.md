@@ -34,3 +34,8 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   l'onglet Trous noirs, dont l'objet affiché attend dans `displaced` ; changer d'onglet (`switchEditor`, quel qu'il soit)
   rend l'enfant à son parent : un compagnon resté en attente dans l'onglet Étoiles bloquait en silence « Modifier »
   d'une lune (`Children.open` refuse une seconde édition ; signalé par Hugo).
+- **Rubrique « Effets de lentille » retirée** (2026-11-07, Hugo : aigrettes et traînée anamorphique « pas très
+  jolies », le halo ne servait pas à grand-chose) : le halo reste dessiné, fixé à son ancienne valeur par défaut
+  (`STAR_GLOW` = 0,6, `StarObject.ts`) ; le flou d'objectif (bokeh) se règle dans le panneau Photo. Les fiches
+  anciennes perdent `flare` sans erreur (`sanitize` ignore les champs inconnus). Catégories : « Étoile » (couleur,
+  surface) et « Couronne et éruptions ».

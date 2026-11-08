@@ -52,3 +52,18 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   déplacer le bord (rayon 30 → 45) ne change presque rien (0,0021 contre 0,0098 avant). Le cercle intérieur que
   l'on croit voir en poussant la luminosité d'une capture n'est que le halo du bloom (paliers d'une image 8 bits,
   liserés colorés) : doux à l'écran, rien à corriger (essai d'un flou de bloom plus long : aucune différence).
+- **Perturbations du disque** (2026-11-07, demande d'Hugo d'après une image de Gargantua vue de près) : un premier
+  essai d'ondes circulaires (« comme à la surface de l'eau ») n'allait pas (l'angle ne servait à rien avec la
+  source au centre, tout le disque était touché, et ça ne ressemblait pas à la référence). Maintenant :
+  `disk.perturbation` (0 = lisse, inchangé), `perturbationSize` (grumeaux fins à grandes boursouflures),
+  `perturbationExtent` (1 = tout le disque, sinon une région) et, seulement pour une région (`visibleIf` :
+  curseurs masqués sinon ; le panneau se reconstruit quand un champ conditionnel change, `ControlsPanel.visibility`),
+  `perturbationAngle` et `perturbationDistance` (0 = bord intérieur, 1 = bord extérieur). La région n'a pas de
+  bord : cloche `bell` (pente nulle au centre et au bout) jusqu'à 1,6 fois sa largeur ; une rampe sur 40 % de la
+  largeur laissait une frontière trop nette (signalé par Hugo). Vrai relief :
+  `diskHeight(xz)`, bruit étiré le long de l'orbite qui tourne avec le gaz et s'épaissit vers l'extérieur ; chaque pas
+  cherche la traversée de cette surface. Près du disque en relief : pas plafonnés à 0,25 Rs et contact affiné par
+  dichotomie (sinon escaliers et traînées verticales en rasant le relief). `waveShading` : épaisseur apparente
+  selon la pente, éclairage par le gaz intérieur (crêtes claires, creux sombres) et grain qui module densité et
+  éclat (aspect granuleux, poussiéreux, pas une nappe lisse). Coût sur RTX 5080 (1000×650) : 2,3 ms par image
+  contre 0,6 ms disque lisse ; à 0, tout le calcul est sauté.

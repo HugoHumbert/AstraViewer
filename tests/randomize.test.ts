@@ -58,3 +58,71 @@ describe('tirage aléatoire : contraintes entre champs', () => {
     }
   });
 });
+
+/**
+ * Réglages que le dé laisse exprès à leur valeur par défaut. Tout autre réglage doit varier : un réglage
+ * ajouté et oublié par le tirage fait échouer le test.
+ */
+const KEPT: Record<string, string> = {
+  'planet:clouds.volumetric': 'expérimental et coûteux (`constrain` le remet à faux)',
+  'planet:clouds.color': 'nuages blancs',
+  'star:look.tint': 'blanc = couleur physique, qui suit la température tirée',
+  'blackhole:disk.tint': 'blanc = couleur physique, qui suit la température tirée',
+  'skybox:.background': 'fond de l’espace noir',
+};
+
+describe.each(Object.values(specs).filter((s) => s.type !== 'view'))('le dé n’oublie rien : $type', (spec) => {
+  it('chaque réglage varie d’un tirage à l’autre', () => {
+    const rand = seeded(7);
+    const draws = Array.from({ length: 300 }, () => randomize(spec, rand, { name: 'Essai' }));
+    const value = (p: Record<string, unknown>, group: string | null, key: string) =>
+      JSON.stringify(group ? (p[group] as Record<string, unknown>)[key] : p[key]);
+    const fields = [...spec.root.map((f) => [null, f] as const), ...spec.groups.flatMap((g) => g.fields.map((f) => [g.key, f] as const))];
+    const frozen = fields
+      .filter(([g, f]) => new Set(draws.map((p) => value(p, g, f.key))).size < 2)
+      .map(([g, f]) => `${spec.type}:${g ?? ''}.${f.key}`)
+      .filter((k) => !KEPT[k]);
+    expect(frozen).toEqual([]);
+  });
+});
+
+describe('le dé : lunes et compagnons', () => {
+  const draws = (type: 'planet' | 'star', child = false) => {
+    const rand = seeded(11);
+    // Lunes et compagnons : listes (donnée hors curseurs), lues sans le typage générique des fiches.
+    return Array.from({ length: 200 }, () => randomize(specs[type], rand, { name: 'Kepler', child }) as Record<string, any>);
+  };
+
+  it('une planète sur deux environ a des lunes (au plus 3), valides et nommées d’après elle', () => {
+    const all = draws('planet');
+    const counts = all.map((p) => (p.moons as unknown[]).length);
+    const share = counts.filter((n) => n > 0).length / counts.length;
+    expect(share).toBeGreaterThan(0.35);
+    expect(share).toBeLessThan(0.65);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(3);
+    const withMoons = all.find((p) => (p.moons as unknown[]).length >= 2)!;
+    expect((withMoons.moons as { name: string }[]).map((m) => m.name).slice(0, 2)).toEqual(['Kepler I', 'Kepler II']);
+    for (const p of all) expect(sanitize(specs.planet, p)).toEqual(p);
+    // Aspects variés : pas toujours la même lune grise.
+    const styles = new Set(all.flatMap((p) => (p.moons as { style: string }[]).map((m) => m.style)));
+    expect(styles.size).toBeGreaterThan(2);
+  });
+
+  it('une étoile sur trois environ a un ou deux compagnons (étoiles, parfois trous noirs), valides', () => {
+    const all = draws('star');
+    const counts = all.map((p) => (p.companions as unknown[]).length);
+    const share = counts.filter((n) => n > 0).length / counts.length;
+    expect(share).toBeGreaterThan(0.2);
+    expect(share).toBeLessThan(0.5);
+    expect(Math.max(...counts)).toBe(2);
+    const kinds = new Set(all.flatMap((p) => (p.companions as { kind: string }[]).map((c) => c.kind)));
+    expect([...kinds].sort()).toEqual(['blackhole', 'star']);
+    expect((all.find((p) => (p.companions as unknown[]).length)!.companions as { name: string }[])[0].name).toBe('Kepler B');
+    for (const p of all) expect(sanitize(specs.star, p)).toEqual(p);
+  });
+
+  it('une lune ou un compagnon tiré au dé n’a ni lunes ni compagnons', () => {
+    expect(draws('planet', true).every((p) => (p.moons as unknown[]).length === 0)).toBe(true);
+    expect(draws('star', true).every((p) => (p.companions as unknown[]).length === 0)).toBe(true);
+  });
+});

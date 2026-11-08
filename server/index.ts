@@ -54,7 +54,7 @@ if (service) {
     announceMs: seconds('SHUTDOWN_ANNOUNCE_SECONDS', 5),
     graceMs: seconds('SHUTDOWN_GRACE_SECONDS', 60),
   });
-  const app = createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable), service: options, lifecycle });
+  const app = createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable, secret), service: options, lifecycle });
   lifecycle.listen(app, PORT, () =>
     console.log(
       `Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host} ; IA : ${options.model}, ${options.promptsPerDay} prompts par jour, ${options.maxItems} créations${options.invites ? ' ; bêta sur invitation' : ''})`,

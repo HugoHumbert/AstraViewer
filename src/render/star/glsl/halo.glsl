@@ -1,5 +1,5 @@
 // Panneaux toujours face à la caméra, centrés sur l'étoile :
-// la couronne (avec jets et protubérances) et les effets de lentille.
+// la couronne (avec jets et protubérances) et le halo de l'objectif.
 // Les coordonnées p sont en rayons stellaires dans le plan de vue.
 
 //#vertex
@@ -15,14 +15,14 @@ void main() {
 //#fragment
 #include <noise>
 varying vec2 vP;
-uniform int uKind;          // 0 = couronne, 1 = effets de lentille
+uniform int uKind;          // 0 = couronne, 1 = halo de l'objectif
 uniform float uExtent;
 uniform float uTime;
 uniform vec3 uSeed;
 uniform vec3 uColor;
 uniform float uBrightness;
 uniform float uCorona, uCoronaSize, uStreamers, uProminences;
-uniform float uGlow, uSpikes, uStreak;
+uniform float uGlow;
 
 const float PI = 3.14159265359;
 
@@ -48,24 +48,16 @@ vec3 corona(float r, float a) {
   return col * uBrightness;
 }
 
-vec3 lens(vec2 p, float r, float a) {
+// Halo de l'objectif. Aigrettes et traînée anamorphique retirées (2026-11-07) : pas jolies pour Hugo.
+vec3 lens(float r) {
   vec3 col = uColor * uGlow * (0.08 * exp(-(r - 1.0) * 1.5) + 0.025 / (r * r));
-  if (uSpikes > 0.5) {
-    float n = uSpikes * 0.5;
-    float dist = r * abs(sin(n * a));
-    col += mix(uColor, vec3(1.0), 0.6) * exp(-dist * 22.0) * exp(-r * 0.22) * 0.35;
-  }
-  if (uStreak > 0.0) {
-    // Traînée horizontale légèrement bleutée, typique des objectifs anamorphiques.
-    col += mix(uColor, vec3(0.55, 0.7, 1.0), 0.6) * exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 0.1) * uStreak * 0.4;
-  }
   return col * uBrightness;
 }
 
 void main() {
   float r = length(vP);
   float a = atan(vP.y, vP.x);
-  vec3 col = uKind == 0 ? corona(r, a) : lens(vP, r, a);
+  vec3 col = uKind == 0 ? corona(r, a) : lens(r);
   col *= 1.0 - smoothstep(uExtent * 0.75, uExtent, r); // fondu au bord du panneau
   gl_FragColor = vec4(col, 1.0);
 }

@@ -1,7 +1,7 @@
-import { sanitize, type ObjectSpec } from './spec.ts';
+import { defaults, sanitize, type ObjectSpec } from './spec.ts';
 import { random } from './moons.ts';
 import { blackholeSpec, type BlackholeParams } from './blackhole.ts';
-import { sanitizeCompanions, type Companion } from './companions.ts';
+import { newCompanion, sanitizeCompanions, type Companion } from './companions.ts';
 
 export const starSpec: ObjectSpec = {
   type: 'star',
@@ -14,7 +14,7 @@ export const starSpec: ObjectSpec = {
   ],
   categories: [
     { key: 'body', label: 'Étoile' },
-    { key: 'light', label: 'Halo et lentille' },
+    { key: 'activity', label: 'Couronne et éruptions' },
     { key: 'system', label: 'Système', extra: true },
   ],
   groups: [
@@ -37,7 +37,7 @@ export const starSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'corona', label: 'Couronne', category: 'light',
+      key: 'corona', label: 'Couronne', category: 'activity',
       fields: [
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Brightness of the glowing corona around the star' },
         { type: 'number', key: 'size', label: 'Étendue', min: 1.2, max: 6, step: 0.01, default: 2.5, doc: 'Corona extent in star radii' },
@@ -46,7 +46,7 @@ export const starSpec: ObjectSpec = {
       ],
     },
     {
-      key: 'eruptions', label: 'Éruptions', category: 'body',
+      key: 'eruptions', label: 'Éruptions', category: 'activity',
       fields: [
         { type: 'int', key: 'count', label: 'Nombre', min: 0, max: 12, default: 3, doc: 'Solar flares: arcs of glowing plasma rising from active regions and following magnetic loops; 0 = quiet star, 2-4 typical, 8+ = very active star' },
         { type: 'number', key: 'height', label: 'Hauteur', min: 0.05, max: 1.5, step: 0.01, default: 0.4, doc: 'Height of the arcs above the surface, in star radii (0.3-0.5 typical, 1+ = huge eruption)' },
@@ -55,14 +55,6 @@ export const starSpec: ObjectSpec = {
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Brightness of the arcs' },
         { type: 'number', key: 'flash', label: 'Flashs à la surface', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Bright flare kernels on the surface at the feet of the arcs' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ff6a3c', doc: 'Plasma color (hydrogen H-alpha: red-orange #ff6a3c; hotter: yellow-white)' },
-      ],
-    },
-    {
-      key: 'flare', label: 'Effets de lentille', category: 'light',
-      fields: [
-        { type: 'number', key: 'glow', label: 'Halo', min: 0, max: 2, step: 0.01, default: 0.6, doc: 'Wide soft glow around the star, as seen through a camera lens' },
-        { type: 'int', key: 'spikes', label: 'Aigrettes', min: 0, max: 8, default: 0, doc: 'Number of diffraction spikes (0, 4, 6 or 8); cinematic but not physical' },
-        { type: 'number', key: 'streak', label: 'Traînée anamorphique', min: 0, max: 1, step: 0.01, default: 0, doc: 'Horizontal anamorphic lens streak, very cinematic (Mass Effect, J.J. Abrams style)' },
       ],
     },
   ],
@@ -76,7 +68,6 @@ export interface StarParams {
   surface: { granulation: number; cellSize: number; spots: number; turbulence: number; speed: number };
   corona: { intensity: number; size: number; streamers: number; prominences: number };
   eruptions: { count: number; height: number; span: number; thickness: number; intensity: number; flash: number; color: string };
-  flare: { glow: number; spikes: number; streak: number };
   /** Compagnons (système double ou triple), étoiles ou trous noirs complets : donnée hors curseurs (`extra`). */
   companions: Companion[];
 }
@@ -91,6 +82,31 @@ starSpec.extra = {
       (params) => sanitize(starSpec, params) as unknown as StarParams,
       (params) => sanitize(blackholeSpec, params) as unknown as BlackholeParams,
     ),
+  // Dé : étoile seule le plus souvent ; sinon un compagnon (étoile, parfois trou noir), rarement deux.
+  // Noms à la façon des astronomes : « Sirius B », « Sirius C ».
+  random: (p, rand, name) => {
+    const star = p as unknown as StarParams;
+    star.companions = [];
+    const count = rand() < 0.65 ? 0 : rand() < 0.75 ? 1 : 2;
+    for (let i = 0; i < count; i++) {
+      const label = `${name.trim() || '?'} ${'BC'[i]}`;
+      const seed = Math.floor(rand() * 100000);
+      if (rand() < 0.75) {
+        const c = newCompanion(star, 'star', defaults(starSpec) as unknown as StarParams, label, seed);
+        const s = c.params as StarParams;
+        s.temperature = Math.round(2800 + rand() * 9000);
+        s.radiusSolar = +Math.max(0.05, star.radiusSolar * (0.15 + rand() * 0.6)).toFixed(2);
+        star.companions.push(c);
+      } else {
+        const c = newCompanion(star, 'blackhole', defaults(blackholeSpec) as unknown as BlackholeParams, label, seed);
+        if (c.kind === 'blackhole') c.size = +(0.6 + rand() * 1.8).toFixed(2);
+        star.companions.push(c);
+      }
+      const c = star.companions[i];
+      c.inclination = Math.round(-25 + rand() * 50);
+    }
+    return star.companions;
+  },
 };
 
 /**

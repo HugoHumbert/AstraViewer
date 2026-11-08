@@ -95,6 +95,13 @@ describe('orientation des planètes', () => {
   });
 });
 
+describe('perturbations du disque d’un trou noir', () => {
+  it('un trou noir enregistré avant les perturbations garde un disque lisse', () => {
+    const old = sanitize(specs.blackhole, { disk: { tilt: 12 } }) as { disk: Record<string, number> };
+    expect(old.disk).toMatchObject({ perturbation: 0, perturbationSize: 1, perturbationExtent: 1, perturbationAngle: 0, perturbationDistance: 0.5 });
+  });
+});
+
 describe('bascule du disque d’un trou noir', () => {
   it('un trou noir enregistré avant la bascule garde son disque (0°), bornée à ±90°', () => {
     const old = sanitize(specs.blackhole, { disk: { tilt: 12 } }) as { disk: { tilt: number; pitch: number } };
@@ -151,5 +158,13 @@ describe('valeur lisible d’une puissance de dix', () => {
     expect(powerOfTen(9.8, 'en')).toBe('6.3 × 10⁹');
     expect(powerOfTen(10.499, 'fr')).toBe('3,2 × 10¹⁰');
     expect(powerOfTen(3.99999, 'fr')).toBe('10⁴');
+  });
+});
+
+describe('effets de lentille des étoiles', () => {
+  it('une étoile enregistrée avec halo, aigrettes et traînée (retirés) se charge, sans eux', () => {
+    const old = sanitize(specs.star, { temperature: 4000, flare: { glow: 1.2, spikes: 6, streak: 0.5 } }) as Record<string, unknown>;
+    expect(old.temperature).toBe(4000);
+    expect(old.flare).toBeUndefined();
   });
 });

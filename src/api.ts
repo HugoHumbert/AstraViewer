@@ -2,7 +2,7 @@ import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse
 import { t, type MessageKey } from './i18n/index.ts';
 
 /** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
-const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable', 'signIn', 'saveQuota', 'notInvited'];
+const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable', 'signIn', 'saveQuota', 'notInvited', 'aiUnavailable'];
 
 /** Service en ligne : jeton de la session, et ce qu'on fait quand le serveur ne la reconnaît plus. */
 let sessionToken: (() => Promise<string | null>) | null = null;
@@ -83,4 +83,6 @@ export const api = {
   save: (type: string, id: string, item: { name: string; params: unknown; thumbnail?: string }) =>
     call<LibraryItem>('PUT', `/api/library/${type}/${id}`, item),
   remove: (type: string, id: string) => call<{ ok: true }>('DELETE', `/api/library/${type}/${id}`),
+  /** Service en ligne : supprime le compte et toutes ses créations. */
+  deleteAccount: () => call<{ ok: true }>('DELETE', '/api/account'),
 };

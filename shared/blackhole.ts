@@ -1,4 +1,10 @@
-import type { ObjectSpec } from './spec.ts';
+import type { ObjectSpec, Params } from './spec.ts';
+
+/** Perturbations limitées à une région du disque : son angle et sa distance comptent (sinon, curseurs masqués). */
+const localRegion = (p: Params) => {
+  const d = p.disk as Record<string, number> | undefined;
+  return !!d && d.perturbation > 0 && d.perturbationExtent < 1;
+};
 
 export const blackholeSpec: ObjectSpec = {
   type: 'blackhole',
@@ -19,6 +25,11 @@ export const blackholeSpec: ObjectSpec = {
         { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 5, step: 0.01, default: 1, doc: 'Disk brightness' },
         { type: 'number', key: 'opacity', label: 'Opacité', min: 0, max: 1, step: 0.01, default: 0.9, doc: 'How opaque the disk gas is' },
         { type: 'number', key: 'turbulence', label: 'Turbulence', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Streaks, arcs and clumps in the swirling gas' },
+        { type: 'number', key: 'perturbation', label: 'Perturbations', min: 0, max: 1, step: 0.01, default: 0, doc: 'Rough, churning relief of the disk gas: clumps and ridges stretched along the orbit, catching the light (like Gargantua close up in Interstellar). 0 = smooth flat disk, 0.4-0.7 = clearly turbulent, 1 = wild' },
+        { type: 'number', key: 'perturbationSize', label: 'Taille des perturbations', min: 0.3, max: 3, step: 0.01, default: 1, doc: 'Size of the clumps and ridges: 0.3 = fine grain, 1 = medium, 3 = large swells' },
+        { type: 'number', key: 'perturbationExtent', label: 'Étendue des perturbations', min: 0.05, max: 1, step: 0.01, default: 1, doc: 'How much of the disk is disturbed: 1 = the whole disk, lower = only one region (placed by angle and distance)' },
+        { type: 'number', key: 'perturbationAngle', label: 'Angle des perturbations (°)', min: 0, max: 360, step: 1, default: 0, doc: 'Where the disturbed region is around the disk, degrees (only when the extent is below 1)', visibleIf: (p) => localRegion(p) },
+        { type: 'number', key: 'perturbationDistance', label: 'Distance des perturbations', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Distance of the disturbed region from the black hole: 0 = inner edge of the disk, 1 = outer edge (only when the extent is below 1)', visibleIf: (p) => localRegion(p) },
         { type: 'number', key: 'tilt', label: 'Inclinaison (°)', min: -90, max: 90, step: 0.5, default: 6, doc: 'Sideways tilt of the disk plane in the image (roll), degrees' },
         { type: 'number', key: 'pitch', label: 'Bascule (°)', min: -90, max: 90, step: 0.5, default: 0, doc: 'Tips the disk towards the viewer around the horizontal axis, degrees, without moving the camera (the background stays the same): 0 = nearly edge-on, 20-45 = seen from above like a tilted ring, 90 = face-on; negative = seen from below' },
         { type: 'number', key: 'speed', label: 'Vitesse de rotation', min: 0, max: 2, step: 0.01, default: 0.5, doc: 'Speed at which the disk spins on itself in the viewer (animation only)' },
@@ -49,7 +60,7 @@ export const blackholeSpec: ObjectSpec = {
 export interface BlackholeParams {
   seed: number;
   massLog10: number;
-  disk: { enabled: boolean; inner: number; outer: number; temperature: number; brightness: number; opacity: number; turbulence: number; tilt: number; pitch: number; speed: number; tint: string };
+  disk: { enabled: boolean; inner: number; outer: number; temperature: number; brightness: number; opacity: number; turbulence: number; perturbation: number; perturbationSize: number; perturbationExtent: number; perturbationAngle: number; perturbationDistance: number; tilt: number; pitch: number; speed: number; tint: string };
   relativity: { lensing: number; doppler: number; redshift: number };
   jets: { enabled: boolean; length: number; width: number; intensity: number; color: string };
 }

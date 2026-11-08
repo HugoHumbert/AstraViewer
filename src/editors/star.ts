@@ -101,7 +101,7 @@ export class StarEditor implements Editor {
     }
   }
 
-  /** GLB : sphères émissives (étoile et étoiles compagnes) ; couronne et effets de lentille en extras. */
+  /** GLB : sphères émissives (étoile et étoiles compagnes) ; couronne et halo en extras. */
   private async exportGlb(name: string, width: number): Promise<Blob> {
     const built = buildSystemExport(this.system, name, width);
     try {

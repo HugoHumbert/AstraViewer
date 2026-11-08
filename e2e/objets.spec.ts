@@ -87,7 +87,9 @@ test('le mode trou noir s’affiche sans erreur, avec une ombre noire au centre'
     for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];
     return sum / (d.length / 4) / 3;
   });
-  expect(center).toBeLessThan(20);
+  // Le disque passe devant l'ombre à cette distance : son halo, animé, y laisse de 19 à 21 (le disque
+  // lui-même dépasse 200). Seuil 20 jusqu'au 2026-11-07, trop juste : le test échouait au hasard.
+  expect(center).toBeLessThan(30);
   const s = await viewStats(page);
   expect(s.mean).toBeGreaterThan(5);
   expect(errors).toEqual([]);
@@ -197,6 +199,9 @@ test('trou noir : aucune valeur invalide (NaN/Inf) dans le rendu HDR, caméra pr
       const p = structuredClone(window.astra.state.params);
       p.disk.outer = outer;
       p.jets.enabled = outer === 40;
+      // Relief fort du disque (tout le disque, puis une région).
+      p.disk.perturbation = outer === 10 ? 0 : 1;
+      p.disk.perturbationExtent = outer === 40 ? 0.3 : 1;
       window.astra.setParams(p);
       await new Promise((res) => setTimeout(res, 200));
       for (const cam of [[0, 1.2, 7.1], [0, 0.05, 1.0], [0, 0, 7.6], [3, 4, 2], [0, 12, 0.01]]) {
@@ -540,4 +545,31 @@ test('trou noir compagnon devant l’étoile : elle est cachée et vue à traver
   await expect.poll(mainLayer).toBe(1);
   expect(hidden).toBeLessThan((await center()) * 0.5);
   expect(errors).toEqual([]);
+});
+
+test('trou noir : angle et distance des perturbations affichés seulement pour une région du disque', async ({ page }) => {
+  await open(page);
+  await page.click('.modes button[data-type="blackhole"]');
+  await page.click('.tabs button[data-tab="manual"]');
+  // Ligne d'un curseur par son libellé exact (« Perturbations » est aussi dans « Taille des perturbations »).
+  const exact = (label: string) => new RegExp(`^${label.replace(/[()]/g, '\\$&')}$`);
+  const row = (label: string) => page.locator('label.row').filter({ has: page.locator('.row-label', { hasText: exact(label) }) });
+  const angle = row('Angle des perturbations (°)');
+  await page.locator('.controls summary', { hasText: "Disque d'accrétion" }).click(); // rubrique repliée par défaut
+  const setNumber = async (label: string, v: string) => {
+    const input = row(label).locator('input[type="number"]');
+    await input.fill(v);
+    await input.press('Enter');
+  };
+  // Disque lisse, puis perturbé sur tout le disque : pas de région à placer.
+  await expect(angle).toHaveCount(0);
+  await setNumber('Perturbations', '0.7');
+  await expect(angle).toHaveCount(0);
+  // Étendue réduite : la région se place par l'angle et la distance.
+  await setNumber('Étendue des perturbations', '0.3');
+  await expect(angle).toHaveCount(1);
+  await expect(row('Distance des perturbations')).toHaveCount(1);
+  expect(await page.evaluate(() => window.astra.state.params.disk.perturbationExtent)).toBe(0.3);
+  await setNumber('Étendue des perturbations', '1');
+  await expect(angle).toHaveCount(0);
 });

@@ -27,6 +27,9 @@ uniform vec3 uDiskSeed;
 uniform float uLensing;
 uniform bool uDisk;
 uniform float uInner, uOuter, uTemp, uBrightness, uOpacity, uTurbulence, uSpeed;
+// Relief tourmenté du disque (0 = lisse) : taille des grumeaux, étendue (1 = tout le disque), puis la
+// région perturbée : angle et distance (0 = bord intérieur, 1 = bord extérieur).
+uniform float uPert, uPertSize, uPertExtent, uPertAngle, uPertDistance;
 uniform vec3 uTint;
 uniform float uDoppler, uRedshift;
 uniform bool uJets;
@@ -115,6 +118,74 @@ vec4 diskSample(vec3 hit, vec3 rayDir) {
   return vec4(col * I * dens * edge, a);
 }
 
+// Région perturbée : tout le disque (étendue 1), sinon une tache autour de l'angle et de la distance
+// choisis, d'autant plus large que l'étendue est grande. Pas de cœur uniforme ni de bord : le relief décroît
+// progressivement du centre de la tache jusqu'à 1,6 fois sa largeur (cloche à pente nulle aux deux bouts ;
+// une rampe sur 40 % de la largeur laissait une frontière nette, signalé par Hugo).
+float bell(float d, float w) {
+  float t = clamp(d / w, 0.0, 1.0);
+  float b = 1.0 - t * t;
+  return b * b;
+}
+float perturbRegion(vec2 xz, float r) {
+  if (uPertExtent >= 0.999) return 1.0;
+  float dphi = abs(mod(atan(xz.y, xz.x) - uPertAngle + 3.14159265, 6.2831853) - 3.14159265);
+  float wa = 3.14159265 * uPertExtent;
+  float wr = (uOuter - uInner) * (0.15 + 0.85 * uPertExtent);
+  float dr = abs(r - mix(uInner, uOuter, uPertDistance));
+  return bell(dphi, wa * 1.6) * bell(dr, wr * 1.6);
+}
+
+// Hauteur de la surface du disque (en Rs) : grumeaux et crêtes étirés le long de l'orbite, qui tournent
+// avec le gaz (même rotation képlérienne que la texture du disque) et s'épaississent vers l'extérieur.
+// Nulle hors du disque, hors de la région perturbée et quand les perturbations sont à 0.
+float reliefScale(float r) { return uPert * (0.25 + 0.075 * r); }
+
+// Part du relief en un point du disque (0 hors du disque ou de la région perturbée).
+float reliefMask(vec2 xz, float r) {
+  float m = smoothstep(uInner * 0.95, uInner * 1.2, r) * (1.0 - smoothstep(uOuter * 0.8, uOuter * 1.02, r));
+  return m > 0.0 ? m * perturbRegion(xz, r) : 0.0;
+}
+
+// Coordonnées du bruit du relief : tournent avec le gaz, étirées le long de l'orbite.
+vec3 reliefCoords(vec2 xz, float r) {
+  float phi = atan(xz.y, xz.x) + uTime * uSpeed * 3.0 * pow(r / uInner, -1.5);
+  return vec3(cos(phi) * 2.2, sin(phi) * 2.2, r * 0.7) / uPertSize + uDiskSeed * 1.7;
+}
+
+float diskHeight(vec2 xz) {
+  if (uPert <= 0.0) return 0.0;
+  float r = length(xz);
+  float m = reliefMask(xz, r);
+  if (m <= 0.0) return 0.0;
+  vec3 q = reliefCoords(xz, r);
+  float swell = fbm(q, 4);                                       // boursouflures allongées
+  float clumps = fbm(q * vec3(1.0, 1.0, 3.0) * 2.5 + 11.0, 3);   // grumeaux plus fins
+  return reliefScale(r) * (0.55 * swell + 0.45 * clumps) * m;
+}
+
+// Le relief se voit par la lumière : (1) vu en biais selon la pente, le gaz paraît plus épais (plus
+// lumineux, plus opaque) là où la surface penche loin du regard ; (2) éclairé par le gaz intérieur, très
+// chaud, il est clair sur les pentes tournées vers le trou noir et sombre dans les creux qui s'en détournent.
+vec4 waveShading(vec4 d, vec3 hit, vec3 rayDir) {
+  if (uPert <= 0.0 || d.a <= 0.0) return d;
+  const float e = 0.06;
+  float hx = diskHeight(hit.xz + vec2(e, 0.0)) - diskHeight(hit.xz - vec2(e, 0.0));
+  float hz = diskHeight(hit.xz + vec2(0.0, e)) - diskHeight(hit.xz - vec2(0.0, e));
+  vec3 n = normalize(vec3(-hx / (2.0 * e), 1.0, -hz / (2.0 * e)));
+  float k = clamp(sqrt(abs(rayDir.y) / max(abs(dot(n, rayDir)), 0.05)), 0.55, 1.8);
+  // Normale du côté de la face vue (dessus ou dessous), puis sa part tournée vers le centre.
+  vec3 nv = n * sign(-dot(n, rayDir));
+  float lit = clamp(1.0 + 1.6 * dot(nv.xz, -normalize(hit.xz)) / max(nv.y, 0.25), 0.35, 1.9);
+  // Grain du gaz (fin, étiré le long de l'orbite) : comme de la poussière lumineuse, pas une nappe lisse.
+  float r = length(hit.xz);
+  float m = reliefMask(hit.xz, r);
+  vec3 q = reliefCoords(hit.xz, r);
+  float grain = fbm(q * vec3(4.0, 4.0, 14.0) + 23.0, 3) * 0.5 + 0.5;
+  float g = mix(1.0, 0.25 + 1.5 * grain * grain, uPert * 0.85 * m);
+  return vec4(d.rgb * k * lit * g, 1.0 - pow(1.0 - d.a, k * mix(1.0, 0.4 + 0.9 * grain, uPert * 0.6 * m)));
+}
+
 float jetDensity(vec3 p) {
   float y = abs(p.y);
   if (y > uJetLength || y < 0.5) return 0.0;
@@ -170,6 +241,8 @@ void main() {
       if (r < 1.0) { trans = 0.0; break; }                       // horizon des événements
       if (r > R * 1.01 && dot(pos, dir) > 0.0) break;               // s'échappe
       float dt = clamp(0.05 * (r - 0.85), 0.005, 0.8);
+      // Près d'un disque en relief : pas plus courts, pour ne pas sauter les petites bosses.
+      if (uPert > 0.0 && abs(pos.y) < reliefScale(uOuter) * 1.2) dt = min(dt, 0.25);
       // Saute-mouton : demi-pas de vitesse, pas de position, demi-pas de vitesse.
       vec3 acc = -1.5 * uLensing * h2 * pos / (r2 * r2 * r);
       vec3 vh = dir + acc * (0.5 * dt);
@@ -177,9 +250,26 @@ void main() {
       float nr2 = dot(npos, npos);
       vec3 ndir = vh - 1.5 * uLensing * h2 * npos / (nr2 * nr2 * sqrt(nr2)) * (0.5 * dt);
 
-      if (uDisk && hits < 4 && pos.y * npos.y < 0.0) {
-        vec3 hit = mix(pos, npos, pos.y / (pos.y - npos.y));
-        vec4 d = diskSample(hit, normalize(ndir));
+      // Traversée de la surface du disque (plane, ou en relief : hauteur `diskHeight`). Le relief, coûteux,
+      // n'est évalué que près du plan : au-delà de sa hauteur maximale, le signe de y suffit.
+      float hMax = reliefScale(uOuter) * 1.2;
+      bool nearDisk = uPert > 0.0 && min(abs(pos.y), abs(npos.y)) < hMax;
+      float f0 = nearDisk ? pos.y - diskHeight(pos.xz) : pos.y;
+      float f1 = nearDisk ? npos.y - diskHeight(npos.xz) : npos.y;
+      if (uDisk && hits < 4 && f0 * f1 < 0.0) {
+        vec3 hit = mix(pos, npos, f0 / (f0 - f1));
+        if (nearDisk) {
+          // Contact affiné (dichotomie sur le segment) : sinon, en rasant le relief, escaliers et traînées.
+          vec3 a = pos, b = npos;
+          float fa = f0;
+          for (int j = 0; j < 4; j++) {
+            vec3 mid = 0.5 * (a + b);
+            float fm = mid.y - diskHeight(mid.xz);
+            if (fa * fm <= 0.0) b = mid; else { a = mid; fa = fm; }
+          }
+          hit = 0.5 * (a + b);
+        }
+        vec4 d = waveShading(diskSample(hit, normalize(ndir)), hit, normalize(ndir));
         col += trans * d.rgb;
         trans *= 1.0 - d.a;
         hits++;

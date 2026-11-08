@@ -48,6 +48,8 @@ export class ControlsPanel {
   /** Catégories repliées (dépliées par défaut). */
   private closedCategories = new Set<string>();
   private params!: Params;
+  /** Champs conditionnels affichés au dernier rendu (`visibleIf`), pour savoir s'il faut reconstruire. */
+  private shown = '';
 
   constructor(
     private spec: ObjectSpec,
@@ -67,7 +69,16 @@ export class ControlsPanel {
     if (this.params) this.render();
   }
 
+  /** Quels champs conditionnels sont visibles pour la fiche actuelle (empreinte). */
+  private visibility() {
+    return [...this.spec.root, ...this.spec.groups.flatMap((g) => g.fields)]
+      .filter((f) => f.visibleIf)
+      .map((f) => (f.visibleIf!(this.params) ? '1' : '0'))
+      .join('');
+  }
+
   private render() {
+    this.shown = this.visibility();
     this.el.replaceChildren();
     // Rubrique « Général » seulement s'il y a des réglages de premier niveau (les vues n'en ont pas).
     if (this.spec.root.length) this.el.append(this.section('__root', t('controls.general'), this.spec.root, null));
@@ -134,8 +145,9 @@ export class ControlsPanel {
     if (groupKey) (this.params[groupKey] as Record<string, Value>)[f.key] = v;
     else this.params[f.key] = v;
     this.onChange(structuredClone(this.params), kind);
-    // Un changement de type peut afficher ou masquer des groupes.
-    if (f.type === 'enum' && kind === 'commit') this.render();
+    // Un changement de type peut afficher ou masquer des groupes ; une valeur, des champs conditionnels
+    // (angle et distance des perturbations d'un trou noir quand l'étendue passe sous 1).
+    if (kind === 'commit' && (f.type === 'enum' || this.visibility() !== this.shown)) this.render();
   }
 
   private row(f: Field, groupKey: string | null): Node {

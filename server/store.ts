@@ -17,6 +17,8 @@ export interface LibraryStore {
   put(user: string, item: LibraryItem, thumbnail?: Buffer): Promise<void>;
   remove(user: string, type: string, id: string): Promise<void>;
   thumbnail(user: string, type: string, id: string): Promise<Buffer | null>;
+  /** Efface toutes les créations de l'utilisateur et leurs vignettes (suppression du compte). */
+  removeAll(user: string, types: string[]): Promise<void>;
 }
 
 /** Objet d'une liste : sans ses paramètres (seule la fiche ouverte les lit). */
@@ -80,5 +82,12 @@ export class FileStore implements LibraryStore {
   async thumbnail(user: string, type: string, id: string) {
     const file = join(this.dir(user, type), `${id}.png`);
     return existsSync(file) ? readFile(file) : null;
+  }
+
+  async removeAll(user: string, types: string[]) {
+    for (const type of types) {
+      const dir = this.dir(user, type);
+      for (const f of existsSync(dir) ? await readdir(dir) : []) if (/\.(json|png)$/.test(f)) await rm(join(dir, f), { force: true });
+    }
   }
 }

@@ -99,6 +99,18 @@ export class SupabaseStore implements LibraryStore {
     if (r.error) console.error(`Supabase (suppression de vignette) : ${r.error.message}`);
   }
 
+  async removeAll(user: string, types: string[]) {
+    // Vignettes d'abord (le stockage ne suit pas la base) : leur échec arrête tout, rien ne doit rester.
+    for (const type of types) {
+      for (;;) {
+        const files = check(await this.db.storage.from(BUCKET).list(`${user}/${type}`, { limit: 1000 }), 'liste des vignettes') ?? [];
+        if (!files.length) break;
+        check(await this.db.storage.from(BUCKET).remove(files.map((f) => `${user}/${type}/${f.name}`)), 'suppression des vignettes');
+      }
+    }
+    check(await this.db.from('items').delete().eq('user_id', user), 'removeAll');
+  }
+
   async thumbnail(user: string, type: string, id: string) {
     const r = await this.db.storage.from(BUCKET).download(this.path(user, type, id));
     return r.data ? Buffer.from(await r.data.arrayBuffer()) : null;

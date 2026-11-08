@@ -60,7 +60,7 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
 
   beforeAll(async () => {
     const store = new SupabaseStore(url, env.SUPABASE_SECRET_KEY!);
-    server = createApp(store, { accounts: new SupabaseAccounts(url, env.SUPABASE_PUBLISHABLE_KEY!) }).listen(0);
+    server = createApp(store, { accounts: new SupabaseAccounts(url, env.SUPABASE_PUBLISHABLE_KEY!, env.SUPABASE_SECRET_KEY!) }).listen(0);
     await new Promise((r) => server.once('listening', r));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   });
@@ -113,6 +113,23 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
 
     expect((await call('DELETE', '/api/library/planet/essai', alice.token)).status).toBe(200);
     expect((await call('GET', '/api/library/planet', alice.token)).body).toEqual([]);
+  });
+
+  it('supprime un compte avec ses créations et ses vignettes', async () => {
+    const dave = await account();
+    const thumbnail = `data:image/png;base64,${PNG.toString('base64')}`;
+    for (const [type, id] of [['planet', 'a'], ['planet', 'b'], ['star', 'c']]) {
+      expect((await call('PUT', `/api/library/${type}/${id}`, dave.token, { name: id, params: {}, thumbnail })).status).toBe(200);
+    }
+    expect((await call('DELETE', '/api/account', dave.token)).status).toBe(200);
+    expect((await admin.auth.admin.getUserById(dave.id)).data.user).toBeNull();
+    for (const type of ['planet', 'star']) expect((await admin.storage.from('thumbnails').list(`${dave.id}/${type}`)).data).toEqual([]);
+    expect((await admin.from('items').select('id').eq('user_id', dave.id)).data).toEqual([]);
+    // Son jeton, vérifié par sa signature, reste lisible jusqu'à son expiration (une heure au plus ; le
+    // navigateur l'oublie aussitôt) : il ne permet plus de rien enregistrer (le compte n'existe plus en base).
+    expect((await call('PUT', '/api/library/planet/z', dave.token, { name: 'z', params: {} })).status).toBe(500);
+    expect((await admin.from('items').select('id').eq('user_id', dave.id)).data).toEqual([]);
+    users.splice(users.indexOf(dave), 1);
   });
 
   it('compte les prompts du jour sans dépasser la limite, même en même temps', async () => {

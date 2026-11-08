@@ -192,7 +192,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   ou supprimer une skybox passe par `libraryChanged` (`main.ts`, puis `Background.libraryChanged`), qui met le fond à jour aussitôt (avant, il
   gardait l'ancienne version, signalé par Hugo). Les vues reprennent leurs copies à l'affichage (`Scene.sync`) sans
   devenir « non enregistrées » (reprise automatique, pas une retouche).
-- Étoile en GLB : sphère émissive figée ; couronne et effets de lentille ne s'exportent pas (paramètres dans les extras).
+- Étoile en GLB : sphère émissive figée ; couronne et halo ne s'exportent pas (paramètres dans les extras).
 - Shaders : dans des branches ou boucles divergentes, lire les textures avec `textureLod(..., 0.0)` (dérivées implicites
   indéfinies → valeurs aléatoires selon le pilote). `half` est un mot réservé en GLSL. Même règle pour `dFdx` /
   `dFdy` : les prendre hors de toute condition **et** ne pas appeler dans une branche une fonction qui en dépend
@@ -224,7 +224,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   `ObjectSpec.constrain` fait respecter les contraintes entre champs après un tirage aléatoire.
 - Le dé crée un **nouvel** objet (id nul, nom par défaut) après confirmation : il ne doit jamais écraser l'objet
   de la bibliothèque d'où l'on vient. Pas de confirmation entre deux tirages (`State.rolled`, remis à faux par
-  `markDirty` à toute retouche : curseur, prompt, nom, chargement).
+  `markDirty` à toute retouche : curseur, prompt, nom, chargement). Il tire **tout**, lunes et compagnons compris
+  (`extra.random`) ; un test fait échouer tout réglage oublié (voir [docs/notes/interface.md](docs/notes/interface.md)).
 - `-x ** 2` est une erreur de syntaxe JavaScript que TypeScript 7 ne signale pas : écrire `-(x ** 2)`.
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 
@@ -234,8 +235,10 @@ Produit principal à venir : service hébergé avec comptes, utilisable sur PC e
 (winget) et l'auto-hébergement restent, avec leur bibliothèque locale séparée (plus tard : connecter le téléphone au
 serveur local par QR code, et « Envoyer vers mon compte » depuis l'application de bureau). Ordre : service en ligne
 (étape 1 comptes, faite ; étape 2 IA fournie et quotas, faite ; mise en ligne ; bêta sur invitation), puis interface mobile,
-puis application installable. Modèle économique envisagé : quelques prompts gratuits, un nombre de créations
-stockables, tous les réglages et tous les types gratuits. **Compte obligatoire avant tout** (choix d'Hugo : jamais
+puis application installable. Politique économique (décidée le 2026-11-08, détails dans la note) : **bêta gratuite**,
+quota de prompts **par jour** et nombre de créations limité, tous les réglages et tous les types gratuits ; plus tard
+un **abonnement** (plus de prompts, plus de créations), contenu à décider avec les testeurs de la bêta ; garde-fou
+de dépense = **limite mensuelle sur la clé Anthropic** de production. **Compte obligatoire avant tout** (choix d'Hugo : jamais
 faire créer quelque chose pour réclamer un compte ensuite). Supabase (projet d'essai `astraviewer-dev`), connexion par
 code à 6 chiffres, e-mails par Resend (`noreply@astraviewer.com`), IA fournie Claude Haiku et quotas par compte.
 Sécurité : clés et URL de la base seulement dans `.env`, jamais dans la conversation ni affichées ; MCP de Supabase
