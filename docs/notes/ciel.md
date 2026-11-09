@@ -20,3 +20,11 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   diffus porte la transmission de la poussière (elle masque les étoiles). Sur ordinateur, le fond diffus est
   calculé **en direct** à la résolution de l'écran (`setLiveDiffuse`) ; le panorama précalculé (lu en bicubique)
   ne sert que sur mobile.
+- **Revue visuelle (2026-11-09)** : l'onglet Skyboxes s'ouvrait sur une région vide du ciel (voie lactée en haut
+  de l'image, nébuleuse à peine visible) : il paraissait terne alors que le ciel ne l'est pas. Les intensités par
+  défaut (choisies par Hugo, aussi fond des planètes) ne changent pas : c'est le **cadrage** qui change. À l'ouverture
+  de l'onglet et pour un autre ciel (graine changée : dé, bibliothèque), la caméra regarde à 20° du cœur le long de
+  la bande (`SkyboxEditor.aim`, `Viewer.lookToward`) ; droit sur le cœur, l'image n'était souvent qu'un mur de
+  poussière. Pas pour une retouche (le curseur de rotation doit déplacer le cœur dans l'image). Plage du dé
+  (`random`) : luminosité des étoiles [0,7, 1,5], intensité de la voie lactée [0,3, 1,2] (tirée jusqu'à 2,3 :
+  mur beige), largeur [0,08, 0,3], luminosité des nébuleuses [0,4, 1,4].

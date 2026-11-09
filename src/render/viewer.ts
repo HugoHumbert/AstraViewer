@@ -402,6 +402,14 @@ export class Viewer {
     this.controls.update();
   }
 
+  /** Regard « inside » : tourne la caméra vers une direction (ciel : le cœur de la voie lactée). */
+  lookToward(dir: THREE.Vector3) {
+    if (this.mode !== 'inside') return;
+    this.camera.position.copy(dir).normalize().multiplyScalar(-0.01);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+  }
+
   setCameraMode(mode: CameraMode, limits: { min: number; max: number; pan?: boolean } = { min: 1.25, max: 40 }) {
     const c = this.controls;
     if (mode === 'orbit') {

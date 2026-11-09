@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { zipSync } from 'fflate';
 import { skyboxSpec, type SkyboxParams } from '../../shared/skybox.ts';
 import type { Params } from '../../shared/spec.ts';
@@ -29,6 +30,9 @@ export class SkyboxEditor implements Editor {
   readonly usesBackground = false;
 
   private params: SkyboxParams | null = null;
+  /** À l'ouverture de l'onglet, on regarde le cœur de la voie lactée (revue visuelle du 2026-11-09 : la
+   *  caméra fixait une région vide, le ciel par défaut paraissait terne). */
+  private aimPending = true;
   constructor(private ctx: EditorContext) {}
 
   private get hdrWidth() {
@@ -37,14 +41,34 @@ export class SkyboxEditor implements Editor {
 
   activate() {
     this.ctx.viewer.setCameraMode('inside');
-    if (this.params) this.ctx.viewer.sky.update(this.params, this.ctx.quality().skyPanorama);
+    this.aimPending = true;
+    if (this.params) {
+      this.ctx.viewer.sky.update(this.params, this.ctx.quality().skyPanorama);
+      this.aim();
+    }
+  }
+
+  private aim() {
+    if (!this.aimPending || !this.params) return;
+    this.aimPending = false;
+    const m = this.params.milkyWay;
+    if (m.intensity <= 0) return;
+    // Même repère que le ciel (Sky.setUniforms) : cœur = -Z incliné puis tourné. On regarde à 20° du cœur
+    // le long de la bande : droit sur le cœur, l'image n'était souvent qu'un mur de poussière.
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(m.tilt), THREE.MathUtils.degToRad(m.rotation), 0, 'YXZ'));
+    const along = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(20));
+    this.ctx.viewer.lookToward(new THREE.Vector3(0, 0, -1).applyQuaternion(along).applyQuaternion(q));
   }
 
   deactivate() {}
 
   update(params: Params, draft: boolean) {
+    // Autre ciel (dé, bibliothèque : la graine change) : on regarde de nouveau son cœur. Pas pour une
+    // simple retouche (le curseur de rotation doit pouvoir déplacer le cœur dans l'image).
+    if (this.params && this.params.seed !== (params as unknown as SkyboxParams).seed) this.aimPending = true;
     this.params = params as unknown as SkyboxParams;
     this.ctx.viewer.sky.update(this.params, draft ? 1024 : this.ctx.quality().skyPanorama);
+    this.aim();
   }
 
   async export(id: string, name: string) {

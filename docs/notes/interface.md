@@ -29,7 +29,10 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   plusieurs mots) ; insertion entre guillemets. Les tests e2e simulent la bibliothèque (`page.route`).
 - Bouton « Aléatoire » (dé, en haut à droite de la vue, sauf Vues) : `shared/randomize.ts`, tirage plausible (écart
   modéré autour des valeurs par défaut, options absentes par défaut présentes 4 fois sur 10, une rotation de teinte
-  par groupe pour des palettes harmonieuses).
+  par groupe pour des palettes harmonieuses). Les réglages qui éclaircissent l'image (luminosités, intensités,
+  températures des étoiles et des disques) ont une **plage du dé** plus étroite (`random` dans `shared/spec.ts`) :
+  tirés ensemble dans toute leur plage, ils saturaient l'image de blanc (2 étoiles sur 12 avec plus de 10 % de
+  pixels blancs avant, aucune après ; revue du 2026-11-09). Curseurs et IA gardent la plage complète.
 
 ## Menu « Paramètres » et thème
 

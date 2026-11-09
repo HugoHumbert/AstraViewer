@@ -19,7 +19,8 @@ export function randomize(spec: ObjectSpec, rand: () => number = Math.random, op
         if (f.key === 'seed') return Math.floor(rand() * (f.max + 1));
         // Option « absente » par défaut : présente 4 fois sur 10.
         if (f.default === f.min && rand() < 0.6) return f.default;
-        const u = f.min + rand() * (f.max - f.min);
+        const [lo, hi] = f.type === 'number' && f.random ? f.random : [f.min, f.max];
+        const u = lo + rand() * (hi - lo);
         const v = f.default + (u - f.default) * 0.7;
         return f.type === 'int' ? Math.round(v) : +v.toFixed(3);
       }

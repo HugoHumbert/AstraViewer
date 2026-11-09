@@ -10,11 +10,15 @@
  * `readout` : valeur lisible affichée sous le libellé, mise à jour au glissement (`solarMassLog10` :
  *   « 4 × 10⁶ sol » pour un curseur en puissance de dix).
  * `visibleIf` : contrôle affiché seulement si la condition est vraie (la valeur reste dans la fiche).
+ * `random` : plage du dé pour un nombre, plus étroite que celle du curseur (réglages qui éclaircissent l'image :
+ *   tirés ensemble dans toute leur plage, ils la saturaient de blanc). Curseurs et IA gardent `min` / `max`.
+ * `initial` : couleur d'un objet neuf (`defaults`), quand elle diffère de `default`, valeur de repli de la
+ *   validation et base du dé (teinte dorée de l'étoile neuve, blanc = couleur physique pour le reste).
  */
 export type Field = { note?: string; help?: string; readout?: 'solarMassLog10'; visibleIf?: (p: Params) => boolean } & (
-  | { type: 'number'; key: string; label: string; doc: string; min: number; max: number; step?: number; default: number }
+  | { type: 'number'; key: string; label: string; doc: string; min: number; max: number; step?: number; default: number; random?: [number, number] }
   | { type: 'int'; key: string; label: string; doc: string; min: number; max: number; default: number }
-  | { type: 'color'; key: string; label: string; doc: string; default: string }
+  | { type: 'color'; key: string; label: string; doc: string; default: string; initial?: string }
   | { type: 'bool'; key: string; label: string; doc: string; default: boolean }
   | { type: 'enum'; key: string; label: string; doc: string; options: { value: string; label: string }[]; default: string }
 );
@@ -75,8 +79,9 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 
 export function defaults(spec: ObjectSpec): Params {
   const p: Params = {};
-  for (const f of spec.root) p[f.key] = f.default;
-  for (const g of spec.groups) p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, f.default]));
+  const start = (f: Field): Value => (f.type === 'color' && f.initial ? f.initial : f.default);
+  for (const f of spec.root) p[f.key] = start(f);
+  for (const g of spec.groups) p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, start(f)]));
   if (spec.extra) p[spec.extra.key] = spec.extra.default() as Value;
   return p;
 }

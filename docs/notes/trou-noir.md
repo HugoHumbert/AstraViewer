@@ -69,3 +69,10 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   contre 0,6 ms disque lisse ; à 0, tout le calcul est sauté. Depuis la passe du 2026-11-09 (voir
   [qualite.md](qualite.md)) : code du relief compilé seulement s'il sert (`DISK_RELIEF`), relief évalué une fois
   par pas, variante allégée en qualité basse (`RELIEF_LITE` : moins d'octaves, pas de 0,4 près du disque).
+- **Ombre « laiteuse » vue de dessus** (revue visuelle du 2026-11-09) : venait des tirages du dé surexposés
+  (luminosité, température et taille du disque au maximum ensemble : le bloom voilait l'ombre). Réglé par la plage du
+  dé (`random`, voir [interface.md](interface.md)) ; avec le tirage le plus clair possible (luminosité 1,35,
+  10 000 K, bascule 30 à 60°), le centre de l'ombre reste à 0 (sur 255).
+- **Dé et disque éteint** (2026-11-09, choix d'Hugo) : sans disque, l'image n'est qu'une ombre sur les étoiles. Le
+  dé l'éteignait une fois sur quatre (tirage commun des cases à cocher) ; `blackholeSpec.constrain` le rallume deux
+  fois sur trois : environ une fois sur douze (test dans `tests/randomize.test.ts`).

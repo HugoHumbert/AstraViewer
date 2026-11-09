@@ -33,7 +33,11 @@ vec3 starSurface(vec3 dir, float t) {
   vec3 p = dir * (16.0 / uCellSize) + uSeed + flow * 1.6;
 
   vec2 f = cellular(p + vec3(0.0, t * 0.12, 0.0));
-  float granule = smoothstep(0.0, 0.45, f.y - f.x);             // centres brillants, couloirs sombres
+  // Grains : cellules bombées (plus claires au centre) séparées par des couloirs sombres assez larges ; avec les
+  // seuls couloirs fins, la surface ressemblait à un plâtre craquelé.
+  float lane = smoothstep(0.0, 0.3, f.y - f.x);
+  float dome = 1.0 - smoothstep(0.15, 0.95, f.x);
+  float granule = lane * (0.55 + 0.45 * dome);
   float fine = fbm(p * 2.5 + t * 0.08, 3) * 0.5 + 0.5;
   float super = fbm(dir * 4.0 + uSeed + flow * 0.5, 4) * 0.5 + 0.5; // supergranulation
   float I = mix(1.0, 0.55 + 0.6 * granule, uGranulation) * (0.85 + 0.3 * super) * (0.92 + 0.16 * fine);

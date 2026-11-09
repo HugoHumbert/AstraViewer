@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { randomize, shiftHue } from '../shared/randomize.ts';
-import { sanitize } from '../shared/spec.ts';
+import { defaults, sanitize } from '../shared/spec.ts';
 import { specs } from '../shared/registry.ts';
 
 function seeded(seed: number) {
@@ -124,5 +124,60 @@ describe('le dé : lunes et compagnons', () => {
   it('une lune ou un compagnon tiré au dé n’a ni lunes ni compagnons', () => {
     expect(draws('planet', true).every((p) => (p.moons as unknown[]).length === 0)).toBe(true);
     expect(draws('star', true).every((p) => (p.companions as unknown[]).length === 0)).toBe(true);
+  });
+});
+
+describe('le dé : réglages qui éclaircissent l’image', () => {
+  it('restent dans leur plage du dé (sinon l’image saturait de blanc), sans toucher aux bornes des curseurs', () => {
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    for (const spec of Object.values(specs)) {
+      for (const g of spec.groups) {
+        for (const f of g.fields) {
+          if (f.type !== 'number' || !f.random) continue;
+          const [lo, hi] = f.random;
+          expect(lo >= f.min && hi <= f.max && lo < hi, `${spec.type}.${g.key}.${f.key}`).toBe(true);
+          for (let i = 0; i < 200; i++) {
+            const v = (randomize(spec, rand)[g.key] as Record<string, number>)[f.key];
+            expect(v, `${spec.type}.${g.key}.${f.key}`).toBeGreaterThanOrEqual(Math.min(lo, f.default));
+            expect(v, `${spec.type}.${g.key}.${f.key}`).toBeLessThanOrEqual(Math.max(hi, f.default));
+          }
+        }
+      }
+      for (const f of spec.root) {
+        if (f.type !== 'number' || !f.random) continue;
+        for (let i = 0; i < 200; i++) {
+          const v = randomize(spec, rand)[f.key] as number;
+          expect(v).toBeGreaterThanOrEqual(Math.min(f.random[0], f.default));
+          expect(v).toBeLessThanOrEqual(Math.max(f.random[1], f.default));
+        }
+      }
+    }
+  });
+});
+
+describe('étoile neuve dorée, dé en couleur physique', () => {
+  it('une étoile neuve est dorée ; le dé et ses compagnons gardent le blanc (couleur de la température)', () => {
+    expect((defaults(specs.star).look as Record<string, unknown>).tint).toBe('#ffc46b');
+    expect((sanitize(specs.star, {}).look as Record<string, unknown>).tint).toBe('#ffffff');
+    let a = 3;
+    const rand = () => ((a = (a * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 50; i++) {
+      const p = randomize(specs.star, rand, { name: 'Véga' }) as unknown as { look: { tint: string }; companions: { kind: string; params: { look?: { tint: string } } }[] };
+      expect(p.look.tint).toBe('#ffffff');
+      for (const c of p.companions) if (c.kind === 'star') expect(c.params.look?.tint).toBe('#ffffff');
+    }
+  });
+});
+
+describe('le dé : trou noir sans disque', () => {
+  it('le disque est rarement éteint (environ une fois sur douze), mais il peut l’être', () => {
+    let a = 11;
+    const rand = () => ((a = (a * 16807) % 2147483647) / 2147483647);
+    let off = 0;
+    const n = 2000;
+    for (let i = 0; i < n; i++) if (!(randomize(specs.blackhole, rand).disk as Record<string, unknown>).enabled) off++;
+    expect(off).toBeGreaterThan(0.04 * n);
+    expect(off).toBeLessThan(0.13 * n);
   });
 });

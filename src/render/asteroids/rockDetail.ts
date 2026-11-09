@@ -63,6 +63,8 @@ ${noiseSrc}
 // Chaque octave apporte autant de pente que la précédente : une octave plus fine que le pixel donne
 // des pentes au hasard d'un pixel à l'autre (points brillants qui scintillent sur le métal). On ne
 // garde que les octaves d'au moins six pixels de long (\`lod\` : nombre d'octaves, fondu sur la dernière).
+// Sur le métal, seuil doublé (revue visuelle du 2026-11-09) : la pente prise par carré de 2×2 pixels (dFdx)
+// y dessinait un damier de reflets ; doublé partout, la roche perdait son grain.
 float rockFbm(vec3 p, float lod) {
   float sum = 0.0, amp = 0.5, norm = 0.0;
   for (int i = 0; i < 5; i++) {
@@ -112,7 +114,8 @@ vec3 rockPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDirection) {
 {
   // Pente du relief par unité de longueur du rocher (indépendante de la distance à la caméra).
   vec2 step = vec2(length(dFdx(vRockPos)), length(dFdy(vRockPos)));
-  float h = rockHeight(vRockPos, max(max(step.x, step.y), 1e-5));
+  float metalCoat = clamp(vCover, 0.0, 1.0) * uCoatSurface.y;
+  float h = rockHeight(vRockPos, max(max(step.x, step.y), 1e-5) * (1.0 + metalCoat));
   vec2 slope = vec2(dFdx(h), dFdy(h)) / max(step, vec2(1e-5));
   // Au loin, le grain devient plus fin que le pixel : on l'estompe pour éviter le scintillement.
   float fade = 1.0 - smoothstep(0.02, 0.08, max(step.x, step.y));

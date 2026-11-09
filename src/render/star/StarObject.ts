@@ -13,7 +13,7 @@ const expand = (src: string) => src.replace('#include <noise>', noiseSrc).replac
 const [haloVertex, haloFragment] = haloSrc.split('//#fragment');
 
 /** Facteur entre la luminosité réglée et l'émission HDR de la photosphère. */
-const EMISSION = 0.9;
+const EMISSION = 0.75;
 
 const SURFACE_VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -36,11 +36,15 @@ varying vec3 vNormalV;
 varying vec3 vViewPos;
 uniform float uTime, uBrightness, uLimb;
 void main() {
-  // Assombrissement centre-bord : le bord du disque est plus sombre et plus rouge.
+  // Assombrissement centre-bord : le bord du disque est plus sombre et plus rouge, progressivement depuis le
+  // centre (loi presque linéaire en mu, comme le Soleil : environ 40 % au bord pour 0,6). En mu^0,6, il ne
+  // touchait que le liseré du bord et le disque paraissait plat.
   float mu = clamp(dot(normalize(vNormalV), normalize(-vViewPos)), 0.0, 1.0);
-  float limb = 1.0 - uLimb * (1.0 - pow(mu, 0.6));
-  vec3 redden = mix(vec3(1.0), vec3(1.0, 0.62, 0.38), uLimb * pow(1.0 - mu, 2.0));
-  vec3 col = starSurface(normalize(vDir), uTime) * limb * redden * uBrightness * ${EMISSION.toFixed(1)};
+  // Accentué (puissance 1,6) : le tone mapping et le gamma de l'écran écrasaient l'écart (un bord à 62 % du
+  // centre s'affichait à 88 %).
+  float limb = pow(max(1.0 - uLimb * (1.0 - pow(mu, 0.85)), 0.0), 1.6);
+  vec3 redden = mix(vec3(1.0), vec3(1.0, 0.55, 0.28), uLimb * pow(1.0 - mu, 1.2));
+  vec3 col = starSurface(normalize(vDir), uTime) * limb * redden * uBrightness * ${EMISSION.toFixed(2)};
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -76,6 +80,21 @@ export function starColor(p: StarParams): THREE.Color {
   const pure = tint.clone().multiplyScalar(1 / hi);
   const tinted = pure.multiplyScalar(lum(physical) / Math.max(lum(pure), 0.05));
   return physical.lerp(tinted, Math.min(1, chroma * 1.2));
+}
+
+/**
+ * Couleur affichée de la photosphère : celle du corps noir, saturée davantage (autour de sa luminance). Le
+ * disque est très lumineux, et le tone mapping délave les couleurs claires : sans ce rehaussement, une étoile
+ * de 4 500 K paraissait presque aussi blanche qu'une de 5 800 K. L'ordre physique des teintes est gardé.
+ */
+const VIVID = 1.8;
+function vivid(c: THREE.Color): THREE.Color {
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const out = new THREE.Color(lum + (c.r - lum) * VIVID, lum + (c.g - lum) * VIVID, lum + (c.b - lum) * VIVID);
+  // Pas de composante négative (couleur hors gamut) : on garde la teinte en relevant le minimum à zéro.
+  const lo = Math.min(out.r, out.g, out.b);
+  if (lo < 0) out.setRGB(out.r - lo, out.g - lo, out.b - lo).multiplyScalar(lum / Math.max(0.2126 * (out.r) + 0.7152 * out.g + 0.0722 * out.b, 1e-4));
+  return out;
 }
 
 /** Étoile : photosphère animée, couronne et halo de l'objectif. Rayon 1 en unités de scène. */
@@ -141,7 +160,7 @@ export class StarObject extends THREE.Group {
     this.params = p;
     const u = this.uniforms;
     u.uSeed.value.copy(seedVector(p.seed));
-    u.uColor.value.copy(starColor(p));
+    u.uColor.value.copy(vivid(starColor(p)));
     u.uGranulation.value = p.surface.granulation;
     u.uCellSize.value = p.surface.cellSize;
     u.uSpots.value = p.surface.spots;

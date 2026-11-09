@@ -9,7 +9,7 @@ export const starSpec: ObjectSpec = {
   version: 1,
   root: [
     { type: 'int', key: 'seed', label: 'Graine', min: 0, max: 99999, default: 777, doc: 'Random seed; change it for a different surface layout with the same style' },
-    { type: 'number', key: 'temperature', label: 'Température (K)', min: 1800, max: 40000, step: 50, default: 5800, doc: 'Surface temperature in kelvin, sets the color: red dwarf 3000, orange 4500, Sun 5800, white 9000, blue giant 20000-40000' },
+    { type: 'number', key: 'temperature', label: 'Température (K)', min: 1800, max: 40000, step: 50, default: 5800, random: [2600, 16000], doc: 'Surface temperature in kelvin, sets the color: red dwarf 3000, orange 4500, Sun 5800, white 9000, blue giant 20000-40000' },
     { type: 'number', key: 'radiusSolar', label: 'Rayon (soleils)', min: 0.05, max: 1500, step: 0.05, default: 1, doc: 'Physical radius in solar radii (red dwarf 0.3, Sun 1, blue giant 10, red supergiant 500-1000); used for scale in scenes', help: 'controls.scaleNote' },
   ],
   categories: [
@@ -21,8 +21,8 @@ export const starSpec: ObjectSpec = {
     {
       key: 'look', label: 'Couleur et éclat', category: 'body',
       fields: [
-        { type: 'color', key: 'tint', label: 'Couleur', default: '#ffffff', doc: 'Star color: white keeps the physical temperature color; any other color replaces it, the more saturated the stronger', note: 'controls.tintNote' },
-        { type: 'number', key: 'brightness', label: 'Luminosité', min: 0.2, max: 5, step: 0.01, default: 1, doc: 'Overall brightness of the star; above 1.5 the disk saturates to white' },
+        { type: 'color', key: 'tint', label: 'Couleur', default: '#ffffff', initial: '#ffc46b', doc: 'Star color: white (#ffffff) keeps the physical temperature color; any other color replaces it, the more saturated the stronger. A new star starts golden (#ffc46b, artistic)', note: 'controls.tintNote' },
+        { type: 'number', key: 'brightness', label: 'Luminosité', min: 0.2, max: 5, step: 0.01, default: 1, random: [0.7, 1.4], doc: 'Overall brightness of the star; above 1.5 the disk saturates to white' },
         { type: 'number', key: 'limbDarkening', label: 'Assombrissement du bord', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'Darker, redder edge of the disk (0.6 for the Sun)' },
       ],
     },
@@ -39,7 +39,7 @@ export const starSpec: ObjectSpec = {
     {
       key: 'corona', label: 'Couronne', category: 'activity',
       fields: [
-        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Brightness of the glowing corona around the star' },
+        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, random: [0.5, 1.5], doc: 'Brightness of the glowing corona around the star' },
         { type: 'number', key: 'size', label: 'Étendue', min: 1.2, max: 6, step: 0.01, default: 2.5, doc: 'Corona extent in star radii' },
         { type: 'number', key: 'streamers', label: 'Jets coronaux', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Radial streamers and rays in the corona' },
         { type: 'number', key: 'prominences', label: 'Protubérances', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'Flame-like plasma arcs on the edge of the disk' },
@@ -52,7 +52,7 @@ export const starSpec: ObjectSpec = {
         { type: 'number', key: 'height', label: 'Hauteur', min: 0.05, max: 1.5, step: 0.01, default: 0.4, doc: 'Height of the arcs above the surface, in star radii (0.3-0.5 typical, 1+ = huge eruption)' },
         { type: 'number', key: 'span', label: 'Écartement des pieds', min: 0.05, max: 0.8, step: 0.01, default: 0.25, doc: 'Distance between the two feet of an arc on the surface, in star radii' },
         { type: 'number', key: 'thickness', label: 'Épaisseur', min: 0.2, max: 3, step: 0.01, default: 1, doc: 'Thickness of the plasma strands' },
-        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Brightness of the arcs' },
+        { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, random: [0.5, 1.5], doc: 'Brightness of the arcs' },
         { type: 'number', key: 'flash', label: 'Flashs à la surface', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Bright flare kernels on the surface at the feet of the arcs' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ff6a3c', doc: 'Plasma color (hydrogen H-alpha: red-orange #ff6a3c; hotter: yellow-white)' },
       ],
@@ -95,6 +95,7 @@ starSpec.extra = {
         const c = newCompanion(star, 'star', defaults(starSpec) as unknown as StarParams, label, seed);
         const s = c.params as StarParams;
         s.temperature = Math.round(2800 + rand() * 9000);
+        s.look.tint = '#ffffff'; // couleur physique : celle de la température tirée
         s.radiusSolar = +Math.max(0.05, star.radiusSolar * (0.15 + rand() * 0.6)).toFixed(2);
         star.companions.push(c);
       } else {

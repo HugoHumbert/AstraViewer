@@ -67,7 +67,7 @@ export const galaxySpec: ObjectSpec = {
       key: 'core', label: 'Bulbe central', category: 'form',
       fields: [
         { type: 'number', key: 'size', label: 'Taille', min: 0, max: 1, step: 0.01, default: 0.3, doc: 'Size of the bright central bulge' },
-        { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1.2, doc: 'Brightness of the bulge' },
+        { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1.2, random: [0.6, 1.5], doc: 'Brightness of the bulge' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ffd59a', doc: 'Bulge color: old stars are yellow-orange' },
       ],
     },
@@ -75,7 +75,7 @@ export const galaxySpec: ObjectSpec = {
       key: 'stars', label: 'Étoiles', category: 'matter',
       fields: [
         { type: 'number', key: 'amount', label: 'Quantité', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Number of individual stars sparkling over the glow; 0 = glow only' },
-        { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1, doc: 'Overall brightness of the galaxy' },
+        { type: 'number', key: 'brightness', label: 'Luminosité', min: 0, max: 3, step: 0.01, default: 1, random: [0.6, 1.3], doc: 'Overall brightness of the galaxy' },
         { type: 'color', key: 'young', label: 'Couleur des bras', default: '#a8c6ff', doc: 'Color of the young stars in the arms (blue-white)' },
         { type: 'color', key: 'old', label: 'Couleur du disque', default: '#ffe4c2', doc: 'Color of the older stars between the arms (warm white)' },
       ],

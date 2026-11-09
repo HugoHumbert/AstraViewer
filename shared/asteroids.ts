@@ -39,7 +39,7 @@ export const asteroidsSpec: ObjectSpec = {
     {
       key: 'space', label: 'Espacement', category: 'layout',
       fields: [
-        { type: 'number', key: 'spacing', label: 'Espacement', min: 1, max: 60, step: 0.1, default: 8, doc: 'Average distance between neighboring rocks (scene units); 3 = very dense, 8 = typical, 25+ = sparse and lonely' },
+        { type: 'number', key: 'spacing', label: 'Espacement', min: 1, max: 60, step: 0.1, default: 8, random: [3, 16], doc: 'Average distance between neighboring rocks (scene units); 3 = very dense, 8 = typical, 25+ = sparse and lonely' },
         { type: 'number', key: 'depth', label: 'Profondeur visible', min: 6, max: 40, step: 0.5, default: 18, doc: 'How far rocks are visible, in spacings, before fading into the distance' },
         { type: 'number', key: 'clumping', label: 'Regroupement', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'How much rocks gather into denser clumps with emptier gaps between' },
       ],
@@ -60,7 +60,7 @@ export const asteroidsSpec: ObjectSpec = {
       key: 'rocks', label: 'Rochers', category: 'rocks',
       fields: [
         { type: 'number', key: 'sizeMin', label: 'Taille minimale', min: 0.02, max: 5, step: 0.01, default: 0.1, doc: 'Smallest rock radius (scene units)' },
-        { type: 'number', key: 'sizeMax', label: 'Taille maximale', min: 0.2, max: 25, step: 0.1, default: 3, doc: 'Largest rock radius (scene units); keep it below the spacing' },
+        { type: 'number', key: 'sizeMax', label: 'Taille maximale', min: 0.2, max: 25, step: 0.1, default: 3, random: [1.5, 7], doc: 'Largest rock radius (scene units); keep it below the spacing' },
         { type: 'number', key: 'smallRatio', label: 'Proportion de petits', min: 0, max: 1, step: 0.01, default: 0.6, doc: 'How strongly small rocks dominate (natural fields: 0.5-0.8)' },
         { type: 'number', key: 'irregularity', label: 'Irrégularité', min: 0, max: 1.5, step: 0.01, default: 0.6, doc: 'Lumpy, potato-like shapes; 0 = nearly spherical, 1 = very lumpy, 1.5 = jagged, broken-looking' },
         { type: 'number', key: 'elongation', label: 'Allongement', min: 0, max: 1, step: 0.01, default: 0.4, doc: 'How elongated the rocks are' },

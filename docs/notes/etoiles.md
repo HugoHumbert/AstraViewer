@@ -39,3 +39,16 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   (`STAR_GLOW` = 0,6, `StarObject.ts`) ; le flou d'objectif (bokeh) se règle dans le panneau Photo. Les fiches
   anciennes perdent `flare` sans erreur (`sanitize` ignore les champs inconnus). Catégories : « Étoile » (couleur,
   surface) et « Couronne et éruptions ».
+- **Revue visuelle (2026-11-09)** : surface jugée délavée, plate, « plâtre craquelé ». (1) Couleur affichée =
+  corps noir **saturé ×1,8** autour de sa luminance (`vivid`, `StarObject.ts`) : le tone mapping délavait les
+  couleurs claires, 4 500 K paraissait aussi blanc que 5 800 K ; l'ordre des teintes est gardé (la couleur de
+  lumière exportée reste physique). (2) Émission du disque 0,9 → 0,75 (`EMISSION`). (3) Assombrissement du bord
+  progressif depuis le centre (`mu^0,85` au lieu de `mu^0,6`) puis accentué (puissance 1,6) : tone mapping et gamma
+  écrasaient l'écart (bord à 62 % du centre affiché à 88 %) ; rougissement plus large. (4) Granulation : cellules
+  bombées et couloirs plus larges (`lane`, `dome` dans `star.glsl`) au lieu de fines lignes sombres. Mesurer le
+  bord sur un profil radial complet (centre → 0,98 R) : près du centre, rien ne se voit.
+- **Étoile neuve dorée** (choix d'Hugo, 2026-11-09) : teinte `#ffc46b` (option `initial` du champ couleur, lue par
+  `defaults` seulement), soleil doré des films plutôt que le blanc chaud physique de 5 800 K. La valeur de repli
+  (`default`, validation) reste blanche, le dé part du blanc (couleur de la température tirée, compagnons aussi) et
+  l'IA remet `#ffffff` dès qu'on demande un type d'étoile ou une température (consigne dans `HINTS.star`) : la
+  teinte remplace la couleur physique, une étoile dorée ne changerait sinon pas de couleur avec la température.

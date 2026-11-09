@@ -21,3 +21,9 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   sur le rocher) et la rugosité monte là où la normale varie trop vite (anticrénelage du reflet) : avant, le métal
   scintillait en points blancs isolés. Ombres portées coupées (inutiles à cette
   échelle). Export GLB = un bloc, tous ses rochers (`EXT_mesh_gpu_instancing`), taille de tuile dans les extras.
+- **Revue visuelle (2026-11-09)** : (1) Damier de reflets sur les dépôts de métal : la pente du relief fin est prise
+  par carré de 2×2 pixels (`dFdx`) ; les octaves gardées (au moins 3 pixels) faisaient varier la normale d'un carré à
+  l'autre. Sur le métal (`vCover` × métallicité du dépôt), le seuil est doublé (`rockDetail.ts`) ; doublé partout,
+  la roche nue perdait son grain (mesuré : grain de la roche inchangé, damier du métal parti). (2) Tirages du dé
+  presque vides (espacement tiré jusqu'à 44 avec des rochers de 1) : plage du dé `spacing` [3, 16] et `sizeMax`
+  [1,5, 7] ; 8 tirages sur 8 remplis, toujours variés.
