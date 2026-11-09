@@ -141,6 +141,20 @@ float perturbRegion(vec2 xz, float r) {
 // Nulle hors du disque, hors de la région perturbée et quand les perturbations sont à 0.
 float reliefScale(float r) { return uPert * (0.25 + 0.075 * r); }
 
+// Finesse du relief : complète, ou allégée en qualité basse (`RELIEF_LITE` : petites machines, où le disque
+// perturbé coûtait jusqu'à cinq fois le disque lisse) ; octaves du bruit, pas maximal près du disque.
+#ifdef RELIEF_LITE
+#define RELIEF_SWELL 3
+#define RELIEF_CLUMPS 2
+#define RELIEF_GRAIN 2
+#define RELIEF_STEP 0.4
+#else
+#define RELIEF_SWELL 4
+#define RELIEF_CLUMPS 3
+#define RELIEF_GRAIN 3
+#define RELIEF_STEP 0.25
+#endif
+
 // Part du relief en un point du disque (0 hors du disque ou de la région perturbée).
 float reliefMask(vec2 xz, float r) {
   float m = smoothstep(uInner * 0.95, uInner * 1.2, r) * (1.0 - smoothstep(uOuter * 0.8, uOuter * 1.02, r));
@@ -159,8 +173,8 @@ float diskHeight(vec2 xz) {
   float m = reliefMask(xz, r);
   if (m <= 0.0) return 0.0;
   vec3 q = reliefCoords(xz, r);
-  float swell = fbm(q, 4);                                       // boursouflures allongées
-  float clumps = fbm(q * vec3(1.0, 1.0, 3.0) * 2.5 + 11.0, 3);   // grumeaux plus fins
+  float swell = fbm(q, RELIEF_SWELL);                                        // boursouflures allongées
+  float clumps = fbm(q * vec3(1.0, 1.0, 3.0) * 2.5 + 11.0, RELIEF_CLUMPS);   // grumeaux plus fins
   return reliefScale(r) * (0.55 * swell + 0.45 * clumps) * m;
 }
 
@@ -169,6 +183,7 @@ float diskHeight(vec2 xz) {
 // chaud, il est clair sur les pentes tournées vers le trou noir et sombre dans les creux qui s'en détournent.
 vec4 waveShading(vec4 d, vec3 hit, vec3 rayDir) {
   if (uPert <= 0.0 || d.a <= 0.0) return d;
+  // Pente par différences centrées (d'un seul côté, le modelé changeait visiblement : essayé, retiré).
   const float e = 0.06;
   float hx = diskHeight(hit.xz + vec2(e, 0.0)) - diskHeight(hit.xz - vec2(e, 0.0));
   float hz = diskHeight(hit.xz + vec2(0.0, e)) - diskHeight(hit.xz - vec2(0.0, e));
@@ -181,7 +196,7 @@ vec4 waveShading(vec4 d, vec3 hit, vec3 rayDir) {
   float r = length(hit.xz);
   float m = reliefMask(hit.xz, r);
   vec3 q = reliefCoords(hit.xz, r);
-  float grain = fbm(q * vec3(4.0, 4.0, 14.0) + 23.0, 3) * 0.5 + 0.5;
+  float grain = fbm(q * vec3(4.0, 4.0, 14.0) + 23.0, RELIEF_GRAIN) * 0.5 + 0.5;
   float g = mix(1.0, 0.25 + 1.5 * grain * grain, uPert * 0.85 * m);
   return vec4(d.rgb * k * lit * g, 1.0 - pow(1.0 - d.a, k * mix(1.0, 0.4 + 0.9 * grain, uPert * 0.6 * m)));
 }
@@ -235,14 +250,22 @@ void main() {
     vec3 L = cross(pos, dir);
     float h2 = dot(L, L);
     int hits = 0;
+#ifdef DISK_RELIEF
+    // Écart à la surface du disque au début du pas : celui de la fin du pas précédent (une seule
+    // évaluation du relief par pas). Au-delà de sa hauteur maximale, le signe de y suffit.
+    float hMax = reliefScale(uOuter) * 1.2;
+    float fNext = abs(pos.y) < hMax ? pos.y - diskHeight(pos.xz) : pos.y;
+#endif
     for (int i = 0; i < MAX_STEPS; i++) {
       float r2 = dot(pos, pos);
       float r = sqrt(r2);
       if (r < 1.0) { trans = 0.0; break; }                       // horizon des événements
       if (r > R * 1.01 && dot(pos, dir) > 0.0) break;               // s'échappe
       float dt = clamp(0.05 * (r - 0.85), 0.005, 0.8);
+#ifdef DISK_RELIEF
       // Près d'un disque en relief : pas plus courts, pour ne pas sauter les petites bosses.
-      if (uPert > 0.0 && abs(pos.y) < reliefScale(uOuter) * 1.2) dt = min(dt, 0.25);
+      if (abs(pos.y) < hMax) dt = min(dt, RELIEF_STEP);
+#endif
       // Saute-mouton : demi-pas de vitesse, pas de position, demi-pas de vitesse.
       vec3 acc = -1.5 * uLensing * h2 * pos / (r2 * r2 * r);
       vec3 vh = dir + acc * (0.5 * dt);
@@ -251,13 +274,20 @@ void main() {
       vec3 ndir = vh - 1.5 * uLensing * h2 * npos / (nr2 * nr2 * sqrt(nr2)) * (0.5 * dt);
 
       // Traversée de la surface du disque (plane, ou en relief : hauteur `diskHeight`). Le relief, coûteux,
-      // n'est évalué que près du plan : au-delà de sa hauteur maximale, le signe de y suffit.
-      float hMax = reliefScale(uOuter) * 1.2;
-      bool nearDisk = uPert > 0.0 && min(abs(pos.y), abs(npos.y)) < hMax;
-      float f0 = nearDisk ? pos.y - diskHeight(pos.xz) : pos.y;
-      float f1 = nearDisk ? npos.y - diskHeight(npos.xz) : npos.y;
+      // n'est évalué que près du plan : au-delà de sa hauteur maximale, le signe de y suffit. Son code n'est
+      // compilé qu'avec des perturbations (`DISK_RELIEF`) : présent même inutilisé, il quadruplait le coût du
+      // trou noir en rendu logiciel (branches exécutées sous masque).
+#ifdef DISK_RELIEF
+      bool nearDisk = min(abs(pos.y), abs(npos.y)) < hMax;
+      float f0 = fNext;
+      float f1 = abs(npos.y) < hMax ? npos.y - diskHeight(npos.xz) : npos.y;
+      fNext = f1;
+#else
+      float f0 = pos.y, f1 = npos.y;
+#endif
       if (uDisk && hits < 4 && f0 * f1 < 0.0) {
         vec3 hit = mix(pos, npos, f0 / (f0 - f1));
+#ifdef DISK_RELIEF
         if (nearDisk) {
           // Contact affiné (dichotomie sur le segment) : sinon, en rasant le relief, escaliers et traînées.
           vec3 a = pos, b = npos;
@@ -270,6 +300,9 @@ void main() {
           hit = 0.5 * (a + b);
         }
         vec4 d = waveShading(diskSample(hit, normalize(ndir)), hit, normalize(ndir));
+#else
+        vec4 d = diskSample(hit, normalize(ndir));
+#endif
         col += trans * d.rgb;
         trans *= 1.0 - d.a;
         hits++;

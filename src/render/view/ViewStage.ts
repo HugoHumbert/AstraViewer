@@ -90,6 +90,7 @@ export class ViewStage extends THREE.Group {
       switch (element.type) {
         case 'planet': {
           const object = new PlanetObject(this.viewer.renderer);
+          object.setVolumeLite(q.cloudVolumeLite);
           const width = planetTextureWidth(element.size, q.planetPreview);
           object.update(element.params as unknown as PlanetParams, width);
           this.built.push({ kind: 'planet', element, object, width });
@@ -106,7 +107,7 @@ export class ViewStage extends THREE.Group {
           break;
         }
         case 'blackhole': {
-          const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
+          const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps, q.blackholeReliefLite);
           object.update(element.params as unknown as BlackholeParams);
           object.useSky(this.viewer.sky.sharedUniforms, q.skyLive);
           // Planètes, étoiles et galaxies placées derrière lui : vues à travers la lentille.

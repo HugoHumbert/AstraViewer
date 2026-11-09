@@ -66,4 +66,6 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   dichotomie (sinon escaliers et traînées verticales en rasant le relief). `waveShading` : épaisseur apparente
   selon la pente, éclairage par le gaz intérieur (crêtes claires, creux sombres) et grain qui module densité et
   éclat (aspect granuleux, poussiéreux, pas une nappe lisse). Coût sur RTX 5080 (1000×650) : 2,3 ms par image
-  contre 0,6 ms disque lisse ; à 0, tout le calcul est sauté.
+  contre 0,6 ms disque lisse ; à 0, tout le calcul est sauté. Depuis la passe du 2026-11-09 (voir
+  [qualite.md](qualite.md)) : code du relief compilé seulement s'il sert (`DISK_RELIEF`), relief évalué une fois
+  par pas, variante allégée en qualité basse (`RELIEF_LITE` : moins d'octaves, pas de 0,4 près du disque).

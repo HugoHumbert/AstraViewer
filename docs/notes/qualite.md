@@ -20,3 +20,18 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   des couches en uniformes, pas plus longs du trou noir loin de l'horizon (mesures à ±6 %).
   Mesures sur RTX 5080 (écran densité 2) : planète 235 / 1339 / 3709 i/s en haute / moyenne / basse ; en rendu
   logiciel (SwiftShader, pire qu'un petit portable) tout reste utilisable (9 à 46 i/s) et sans erreur.
+- **Passe d'optimisation (2026-11-09)**. Deux bancs (scripts jetables, à refaire au besoin) : (1) **temps GPU réel**
+  par `EXT_disjoint_timer_query_webgl2` autour de `composer.render`, Edge D3D11, fenêtre 1000×650, densité 1,
+  résolution dynamique coupée (léger pour la machine d'Hugo) ; (2) rendu logiciel pour comparer deux versions.
+  **Piège** : le rendu logiciel exécute aussi les branches non prises (même sur un uniforme) ; un code inutilisé y
+  coûte cher alors qu'une vraie carte l'ignore (trou noir mesuré 1,1 s par image au lieu de 0,26). Juger sur le
+  GPU réel ; une petite carte intégrée est 50 à 100 fois moins puissante que la RTX 5080.
+  Mesures GPU (ms, basse / moyenne / haute) après la passe : planète 0,15 / 0,19 / 0,52 ; nuages volumétriques
+  0,52 / 1,08 / 1,41 ; étoile 0,15 / 0,19 / 0,51 ; trou noir 0,23 / 0,25 / 0,59 ; trou noir perturbé 0,84 / 1,21 /
+  1,63 ; galaxie 0,21 / 0,74 / 1,39 (cadrage plus serré qu'en octobre) ; astéroïdes 0,33 / 0,38 / 0,70 ; skybox
+  0,08 / 0,12 / 0,45. Gains : code du relief du disque compilé seulement s'il sert (`DISK_RELIEF`), relief
+  évalué une fois par pas (fin du pas précédent gardée), variantes allégées en qualité basse pour les deux options
+  coûteuses (`blackholeReliefLite` → `RELIEF_LITE`, `cloudVolumeLite` → `VOLUME_LITE`) : disque perturbé
+  1,47 → 0,84 ms en basse, 2,19 → 1,63 en haute (image identique au pixel en haute) ; nuages volumétriques
+  0,95 → 0,52 en basse. Essayé et retiré : pente du relief par différences d'un seul côté (6 % de gain, modelé
+  visiblement changé).

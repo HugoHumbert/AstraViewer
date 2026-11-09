@@ -36,6 +36,7 @@ export class PlanetEditor implements Editor {
 
   constructor(private ctx: EditorContext) {
     this.planet = new PlanetObject(ctx.viewer.renderer);
+    this.planet.setVolumeLite(ctx.quality().cloudVolumeLite);
     this.planet.visible = false;
     ctx.viewer.scene.add(this.planet);
     ctx.viewer.onTick((dt) => {
@@ -110,6 +111,7 @@ export class PlanetEditor implements Editor {
   }
 
   qualityChanged() {
+    this.planet.setVolumeLite(this.ctx.quality().cloudVolumeLite);
     // Nouvelles bornes : le palier sera revu à la prochaine image.
     const [min, max] = this.lodRange();
     if (this.lodWidth) this.lodWidth = Math.min(max, Math.max(min, this.lodWidth));

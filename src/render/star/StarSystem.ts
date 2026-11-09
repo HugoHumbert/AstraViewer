@@ -64,7 +64,7 @@ export class StarSystem extends THREE.Group {
       return { kind: 'star', object, key: 'star' };
     }
     const q = this.quality();
-    const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
+    const object = new BlackholeObject(q.blackholeCube, q.blackholeSteps, q.blackholeReliefLite);
     // Les étoiles du système qui passent derrière lui sont cachées et déformées par la lentille.
     object.lensTargets = () => [this.main, ...this.starCompanions.map((c) => c.object)];
     this.overlay.add(object);
@@ -85,7 +85,7 @@ export class StarSystem extends THREE.Group {
   }
 
   setQuality(q: DisplayProfile) {
-    for (const m of this.members) if (m.kind === 'blackhole') m.object.setQuality(q.blackholeCube, q.blackholeSteps);
+    for (const m of this.members) if (m.kind === 'blackhole') m.object.setQuality(q.blackholeCube, q.blackholeSteps, q.blackholeReliefLite);
     this.refreshSky();
   }
 

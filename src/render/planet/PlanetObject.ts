@@ -40,6 +40,7 @@ export class PlanetObject extends THREE.Group {
   /** Lunes : de petites planètes sur le plan de l'équateur ; `key` évite de les recalculer pour rien. */
   private moonGroup = new THREE.Group();
   private moons: { object: PlanetObject; key: string; radius: number }[] = [];
+  private volumeLite = false;
   params!: PlanetParams;
   /** Paramètres des textures précalculées (voir `update`). */
   private bakeKey = '';
@@ -204,6 +205,7 @@ export class PlanetObject extends THREE.Group {
       let entry = this.moons[i];
       if (!entry) {
         entry = { object: new PlanetObject(this.renderer), key: '', radius };
+        entry.object.setVolumeLite(this.volumeLite);
         this.moonGroup.add(entry.object);
         this.moons.push(entry);
       }
@@ -388,6 +390,13 @@ export class PlanetObject extends THREE.Group {
       ru.uRingInner.value[i] = belt.inner * scale;
       ru.uRingOuter.value[i] = belt.outer * scale;
     });
+  }
+
+  /** Nuages volumétriques allégés (qualité basse), lunes comprises. */
+  setVolumeLite(on: boolean) {
+    this.volumeLite = on;
+    this.volume.setLite(on);
+    for (const m of this.moons) m.object.setVolumeLite(on);
   }
 
   /**

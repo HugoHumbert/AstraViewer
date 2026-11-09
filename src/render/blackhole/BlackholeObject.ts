@@ -65,7 +65,7 @@ export class BlackholeObject extends THREE.Group {
   private behindTarget: THREE.WebGLRenderTarget | null = null;
   params!: BlackholeParams;
 
-  constructor(cubeSize: number, maxSteps: number) {
+  constructor(cubeSize: number, maxSteps: number, reliefLite = false) {
     super();
     this.frame.scale.setScalar(WORLD_PER_RS);
     this.add(this.frame);
@@ -79,7 +79,7 @@ export class BlackholeObject extends THREE.Group {
       new THREE.ShaderMaterial({
         vertexShader: bhVertex,
         fragmentShader: bhFragment.replace('#include <noise>', noiseSrc).replace('#include <sky>', skySrc),
-        defines: { MAX_STEPS: maxSteps },
+        defines: { MAX_STEPS: maxSteps, ...(reliefLite ? { RELIEF_LITE: '' } : {}) },
         uniforms: {
           uSky: { value: this.cubeTarget.texture },
           uBlackbody: { value: blackbodyLut() },
@@ -131,15 +131,22 @@ export class BlackholeObject extends THREE.Group {
   useSky(uniforms: Record<string, THREE.IUniform>, live: boolean) {
     const m = this.mesh.material;
     Object.assign(m.uniforms, uniforms);
-    if (live === 'LIVE_SKY' in m.defines) return;
-    if (live) m.defines.LIVE_SKY = '';
-    else delete m.defines.LIVE_SKY;
+    this.setDefine('LIVE_SKY', live);
+  }
+
+  /** Ajoute ou retire un `#define` du shader (recompilé seulement s'il change). */
+  private setDefine(name: string, on: boolean) {
+    const m = this.mesh.material;
+    if (on === name in m.defines) return;
+    if (on) m.defines[name] = '';
+    else delete m.defines[name];
     m.needsUpdate = true;
   }
 
   /** Qualité : taille des faces de la cubemap du ciel et étapes par rayon. Recapturer le ciel ensuite. */
-  setQuality(cubeSize: number, maxSteps: number) {
+  setQuality(cubeSize: number, maxSteps: number, reliefLite = false) {
     if (this.cubeTarget.width !== cubeSize) this.createCube(cubeSize);
+    this.setDefine('RELIEF_LITE', reliefLite);
     const m = this.mesh.material;
     if (m.defines.MAX_STEPS !== maxSteps) {
       m.defines.MAX_STEPS = maxSteps;
@@ -162,6 +169,8 @@ export class BlackholeObject extends THREE.Group {
     u.uSpeed.value = p.disk.speed;
     // Relief tourmenté du disque, sur tout le disque ou une région (angle, distance entre bord intérieur et extérieur).
     u.uPert.value = p.disk.perturbation ?? 0;
+    // Code du relief compilé seulement s'il sert (variante du shader, voir `DISK_RELIEF`).
+    this.setDefine('DISK_RELIEF', u.uPert.value > 0);
     u.uPertSize.value = p.disk.perturbationSize ?? 1;
     u.uPertExtent.value = p.disk.perturbationExtent ?? 1;
     u.uPertAngle.value = THREE.MathUtils.degToRad(p.disk.perturbationAngle ?? 0);

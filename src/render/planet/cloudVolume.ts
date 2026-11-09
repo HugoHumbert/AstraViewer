@@ -32,7 +32,19 @@ uniform float uR0, uR1, uDensity, uFreq, uSunset, uCityIntensity, uCloudTurn, uA
 uniform mat4 uModel;
 varying vec3 vLocal;
 const float PI = 3.14159265359;
+// Variante allégée en qualité basse (\`VOLUME_LITE\`, petites machines) : moins de pas le long du rayon et
+// vers le soleil, moins d'octaves fines.
+#ifdef VOLUME_LITE
+const int MAX_STEPS = 32;
+const float MIN_STEPS = 16.0;
+const int LIGHT_STEPS = 2;
+const int VIEW_OCTAVES = 3;
+#else
 const int MAX_STEPS = 64;
+const float MIN_STEPS = 24.0;
+const int LIGHT_STEPS = 4;
+const int VIEW_OCTAVES = 5;
+#endif
 
 vec2 uvOfDir(vec3 d) {
   return vec2(fract(atan(d.z, -d.x) / 6.28318530718), 1.0 - acos(clamp(d.y, -1.0, 1.0)) / 3.14159265359);
@@ -102,7 +114,7 @@ void main() {
   if (ground.x > 0.0) t1 = min(t1, ground.x);
   float len = t1 - t0;
   if (len <= 0.0) discard;
-  int n = int(clamp(len / ((uR1 - uR0) / 16.0), 24.0, float(MAX_STEPS)));
+  int n = int(clamp(len / ((uR1 - uR0) / 16.0), MIN_STEPS, float(MAX_STEPS)));
   float dt = len / float(n);
   // Décalage par pixel (bruit entrelacé) : pas de strates.
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -118,7 +130,7 @@ void main() {
     vec3 d = normalize(p);
     float cov = coverage(d);
     if (cov < 0.08) continue;
-    float dens = density(p, cov, 5);
+    float dens = density(p, cov, VIEW_OCTAVES);
     if (dens <= 0.0) continue;
     float sigma = dens * uDensity;
     float up = dot(d, uSunL);
@@ -127,9 +139,9 @@ void main() {
     vec3 light = vec3(0.0);
     if (sunVis > 0.0) {
       // Pas vers le soleil, plus longs quand il est bas.
-      float ls = lightStep / max(up, 0.25);
+      float ls = lightStep / max(up, 0.25) * 4.0 / float(LIGHT_STEPS);
       float tau = 0.0;
-      for (int j = 0; j < 4; j++) {
+      for (int j = 0; j < LIGHT_STEPS; j++) {
         vec3 q = p + uSunL * ls * (float(j) + 0.5);
         tau += density(q, coverage(normalize(q)), 2) * ls;
       }
@@ -173,6 +185,15 @@ void main() {
 /** Nuages volumétriques d'une planète (à placer dans le repère de la couche des nuages). */
 export class CloudVolume extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
   private readonly inverse = new THREE.Matrix4();
+
+  /** Qualité basse : variante allégée du shader (recompilé seulement si elle change). */
+  setLite(on: boolean) {
+    const m = this.material;
+    if (on === 'VOLUME_LITE' in m.defines) return;
+    if (on) m.defines.VOLUME_LITE = '';
+    else delete m.defines.VOLUME_LITE;
+    m.needsUpdate = true;
+  }
 
   constructor(ring: RingShadowUniforms) {
     super(

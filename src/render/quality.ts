@@ -25,6 +25,10 @@ export interface DisplayProfile {
   /** Trou noir : nombre maximal d'étapes par rayon et taille des faces de la cubemap du ciel. */
   blackholeSteps: number;
   blackholeCube: number;
+  /** Trou noir : relief des disques perturbés allégé (moins d'octaves, pas plus longs). */
+  blackholeReliefLite: boolean;
+  /** Planètes : nuages volumétriques allégés (moins de pas, moins d'octaves). */
+  cloudVolumeLite: boolean;
   /** Astéroïdes : rochers affichés au plus ; détail (icosphère 1 à 5) des gros, moyens et petits rochers. */
   asteroidMax: number;
   asteroidDetail: [number, number, number];
@@ -48,21 +52,21 @@ export const DISPLAY_PROFILES: Record<QualityLevel, DisplayProfile> = {
   low: {
     level: 'low', maxPixelRatio: 1, msaa: 0, shadowMapSize: 1024,
     planetPreview: 1024, planetDraft: 512, planetMin: 1024, planetMax: 2048, skyLive: false, skyPanorama: 2048,
-    blackholeSteps: 200, blackholeCube: 1024,
+    blackholeSteps: 200, blackholeCube: 1024, blackholeReliefLite: true, cloudVolumeLite: true,
     asteroidMax: 3000, asteroidDetail: [3, 2, 1],
     galaxyMap: 1024, galaxySteps: 48, bloomScale: 0.5,
   },
   medium: {
     level: 'medium', maxPixelRatio: 1.5, msaa: 2, shadowMapSize: 2048,
     planetPreview: 2048, planetDraft: 512, planetMin: 1024, planetMax: 4096, skyLive: false, skyPanorama: 4096,
-    blackholeSteps: 320, blackholeCube: 1536,
+    blackholeSteps: 320, blackholeCube: 1536, blackholeReliefLite: false, cloudVolumeLite: false,
     asteroidMax: 8000, asteroidDetail: [4, 3, 1],
     galaxyMap: 2048, galaxySteps: 80, bloomScale: 0.5,
   },
   high: {
     level: 'high', maxPixelRatio: 2, msaa: 4, shadowMapSize: 2048,
     planetPreview: 4096, planetDraft: 1024, planetMin: 1024, planetMax: 8192, skyLive: true, skyPanorama: 4096,
-    blackholeSteps: 500, blackholeCube: 2048,
+    blackholeSteps: 500, blackholeCube: 2048, blackholeReliefLite: false, cloudVolumeLite: false,
     asteroidMax: 20000, asteroidDetail: [5, 4, 2],
     galaxyMap: 2048, galaxySteps: 128, bloomScale: 1,
   },

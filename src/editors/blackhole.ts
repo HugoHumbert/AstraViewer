@@ -25,7 +25,7 @@ export class BlackholeEditor implements Editor {
 
   constructor(private ctx: EditorContext) {
     const q = ctx.quality();
-    this.blackhole = new BlackholeObject(q.blackholeCube, q.blackholeSteps);
+    this.blackhole = new BlackholeObject(q.blackholeCube, q.blackholeSteps, q.blackholeReliefLite);
     this.blackhole.visible = false;
     ctx.viewer.scene.add(this.blackhole);
     ctx.viewer.onTick((dt) => this.blackhole.visible && this.blackhole.tick(dt, ctx.viewer.camera));
@@ -59,7 +59,7 @@ export class BlackholeEditor implements Editor {
 
   qualityChanged() {
     const q = this.ctx.quality();
-    this.blackhole.setQuality(q.blackholeCube, q.blackholeSteps);
+    this.blackhole.setQuality(q.blackholeCube, q.blackholeSteps, q.blackholeReliefLite);
     this.applySkyMode();
   }
 
