@@ -2,11 +2,12 @@
  * Application de bureau (Electron).
  *   npm run app            prépare `build/app` et lance l'application (essai) ; `prepare` : préparer seulement (tests)
  *   (`dir` : application empaquetée sans installeur, `release/win-unpacked`)
- *   npm run build:app      installeur Windows : `release/AstraViewer-Setup-<version>.exe`
+ *   npm run build:app      installeur Windows : `release/AstraViewer-Setup-<version>.exe` ; sous Linux, paquet
+ *                          `.deb` (Ubuntu, Debian, Mint…) et AppImage (toutes distributions), même commande
  *   npm run release        installeur publié sur GitHub (GitHub Actions, voir .github/workflows/release.yml)
  * Étapes : interface (vite build) → processus principal et serveur regroupés en un seul fichier
  * (esbuild) → dossier de l'application `build/app` (sans node_modules : tout est dans `main.cjs`)
- * → electron-builder (installeur NSIS, mises à jour par les versions GitHub).
+ * → electron-builder (installeur NSIS ou paquets Linux, mises à jour par les versions GitHub).
  */
 import { execSync, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,9 +52,23 @@ await bundle({
 });
 cpSync(join(ROOT, 'dist'), join(APP, 'dist'), { recursive: true });
 cpSync(join(ROOT, 'build', 'icon.ico'), join(APP, 'icon.ico'));
+cpSync(join(ROOT, 'build', 'icon.png'), join(APP, 'icon.png'));
 writeFileSync(
   join(APP, 'package.json'),
-  JSON.stringify({ name: 'astraviewer', productName: 'AstraViewer', version: pkg.version, description: 'AstraViewer', author: 'Hugo Humbert', main: 'main.cjs' }, null, 2),
+  // `author.email` et `homepage` : exigés par le paquet .deb (mainteneur, page du projet).
+  JSON.stringify(
+    {
+      name: 'astraviewer',
+      productName: 'AstraViewer',
+      version: pkg.version,
+      description: 'AstraViewer',
+      author: { name: 'Hugo Humbert', email: 'admin@astraviewer.com' },
+      homepage: 'https://astraviewer.com',
+      main: 'main.cjs',
+    },
+    null,
+    2,
+  ),
 );
 
 if (mode === 'prepare') {
@@ -67,10 +82,16 @@ if (mode === 'prepare') {
 } else {
   console.log('3/3 Installeur');
   const { build, Platform } = await import('electron-builder');
+  // Paquets construits pour le système où l'on est : Windows (NSIS) ou Linux (.deb + AppImage, machine
+  // Ubuntu de GitHub). electron-builder ne sait pas faire un .deb depuis Windows.
+  const linux = process.platform === 'linux';
+  const targets = linux
+    ? Platform.LINUX.createTarget(mode === 'dir' ? 'dir' : ['deb', 'AppImage'])
+    : Platform.WINDOWS.createTarget(mode === 'dir' ? 'dir' : 'nsis');
   await build({
     // Projet = `build/app` (sans dépendances) : sinon les node_modules du dépôt partent dans l'application.
     projectDir: APP,
-    targets: Platform.WINDOWS.createTarget(mode === 'dir' ? 'dir' : 'nsis'),
+    targets,
     publish: mode === 'publish' ? 'always' : 'never',
     config: {
       appId: 'io.github.hugohumbert.astraviewer',
@@ -83,6 +104,18 @@ if (mode === 'prepare') {
       directories: { output: join(ROOT, 'release'), buildResources: join(ROOT, 'build') },
       files: ['**/*'],
       win: { target: 'nsis', icon: join(ROOT, 'build', 'icon.ico') },
+      // Linux : `.deb` (double-clic ou `sudo apt install ./fichier.deb` ; installe aussi le profil AppArmor
+      // qu'Ubuntu 24.04 exige pour le bac à sable de Chromium) et AppImage (un seul fichier, toutes
+      // distributions). Les deux se mettent à jour d'eux-mêmes (electron-updater : latest-linux.yml).
+      linux: {
+        icon: join(ROOT, 'build', 'icon.png'),
+        executableName: 'astraviewer',
+        category: 'Graphics',
+        synopsis: 'Space scenery generator: planets, stars, black holes, galaxies',
+        description: 'Create planets, stars, black holes, galaxies, asteroid fields and skyboxes by prompt or by hand, and export them as images or 3D environments.',
+        artifactName: 'AstraViewer-${version}-${arch}.${ext}',
+      },
+      deb: { artifactName: 'astraviewer_${version}_${arch}.${ext}' },
       nsis: {
         // Installation pour l'utilisateur, sans droits administrateur ; quelques clics.
         oneClick: false,

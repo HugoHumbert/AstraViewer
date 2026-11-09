@@ -1,7 +1,7 @@
 /**
  * Icône de l'application (installeur, fenêtre, barre des tâches, favicon) : `npx tsx scripts/make-icon.ts`.
  * Le dessin (SVG) est rendu par le navigateur à chaque taille, puis assemblé en `build/icon.ico`
- * (images PNG dans le conteneur ICO, accepté par Windows depuis Vista).
+ * (images PNG dans le conteneur ICO, accepté par Windows depuis Vista), et en `build/icon.png` (512 px, Linux).
  */
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,6 +20,10 @@ for (const size of SIZES) {
   await page.setContent(`<html><body style="margin:0;background:transparent">${svg(size)}</body></html>`);
   images.push(await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } }));
 }
+// Linux (paquets .deb et AppImage, fenêtre) : une image PNG, au moins 256 px.
+await page.setViewportSize({ width: 512, height: 512 });
+await page.setContent(`<html><body style="margin:0;background:transparent">${svg(512)}</body></html>`);
+const png512 = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 512, height: 512 } });
 await browser.close();
 
 // Conteneur ICO : en-tête, une entrée de 16 octets par image, puis les PNG.
@@ -42,4 +46,5 @@ SIZES.forEach((size, i) => {
 });
 mkdirSync('build', { recursive: true });
 writeFileSync('build/icon.ico', Buffer.concat([header, ...entries, ...images]));
-console.log(`build/icon.ico : ${SIZES.join(', ')} px`);
+writeFileSync('build/icon.png', png512);
+console.log(`build/icon.ico : ${SIZES.join(', ')} px ; build/icon.png : 512 px`);

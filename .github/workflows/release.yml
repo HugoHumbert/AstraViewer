@@ -1,19 +1,44 @@
 # Publication d'une version : `npm version minor` (ou patch / major) puis `git push --follow-tags`.
-# GitHub construit l'installeur Windows sur l'une de ses machines et le publie dans le dépôt public
-# HugoHumbert/AstraViewer-releases (le code, lui, reste privé) ;
+# GitHub construit l'installeur Windows et les paquets Linux (.deb, AppImage) sur ses machines et les publie
+# dans le dépôt public HugoHumbert/AstraViewer-releases (le code, lui, reste privé) ;
 # les applications installées se mettent à jour d'elles-mêmes depuis cette page.
+# Lancé à la main (onglet Actions, « Run workflow ») ou sur une branche essai-linux… : paquets Linux construits
+# et essayés seulement, rien n'est publié (fichiers téléchargeables dans les « artifacts » de l'exécution).
 name: Release
 
 on:
   push:
     tags: ['v*']
+    # Branches d'essai des paquets Linux (rien n'est publié : la publication suit seulement un tag v*).
+    branches: ['essai-linux*']
+  workflow_dispatch:
 
 # Ce dépôt est seulement lu : la publication passe par RELEASES_TOKEN.
 permissions:
   contents: read
 
 jobs:
+  # Version créée d'abord en brouillon, complétée par electron-builder (Windows et Linux), puis publiée :
+  # sinon leurs envois simultanés tentaient chacun de la créer (erreur 422), et une version à moitié
+  # envoyée était visible. Jeton limité au dépôt public AstraViewer-releases (Contents : lecture et
+  # écriture) ; le jeton automatique de ce dépôt-ci ne peut pas écrire dans un autre dépôt.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version du tag = version du projet
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, mais package.json dit $v"; exit 1; }
+      - name: Brouillon de la version
+        run: gh release create "$GITHUB_REF_NAME" --repo HugoHumbert/AstraViewer-releases --draft --title "${GITHUB_REF_NAME#v}" --notes "AstraViewer ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+
   windows:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: draft
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,26 +47,62 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Version du tag = version du projet
-        shell: bash
-        run: |
-          v="$(node -p "require('./package.json').version")"
-          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, mais package.json dit $v"; exit 1; }
       - run: npx tsc --noEmit
       - run: npm test
-      # Version créée d'abord en brouillon, complétée par electron-builder, puis publiée : sinon ses envois
-      # simultanés tentaient chacun de la créer (erreur 422), et une version à moitié envoyée était visible.
-      # Jeton limité au dépôt public AstraViewer-releases (Contents : lecture et écriture) ; le jeton
-      # automatique de ce dépôt-ci ne peut pas écrire dans un autre dépôt.
-      - name: Brouillon de la version
-        run: gh release create "$GITHUB_REF_NAME" --repo HugoHumbert/AstraViewer-releases --draft --title "${GITHUB_REF_NAME#v}" --notes "AstraViewer ${GITHUB_REF_NAME#v}"
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
       - name: Installeur et envoi
         run: npm run release
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+
+  linux:
+    needs: draft
+    # Aussi lancé à la main (sans brouillon) : `needs` sauté ne doit pas l'empêcher de tourner.
+    if: always() && (!startsWith(github.ref, 'refs/tags/v') || needs.draft.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Paquets .deb et AppImage
+        run: npm run build:app
+      # Essai sur une vraie Ubuntu, sans écran (xvfb) : le paquet s'installe, l'application démarre et sert
+      # son interface ; même chose pour l'AppImage (extraite : pas de FUSE sur les machines de GitHub).
+      - name: Essai du .deb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          sudo apt-get install -y ./release/astraviewer_*_amd64.deb
+          bash scripts/linux-smoke.sh astraviewer
+          sudo apt-get remove -y astraviewer
+      - name: Essai de l'AppImage
+        run: |
+          chmod +x release/AstraViewer-*.AppImage
+          bash scripts/linux-smoke.sh "$(ls release/AstraViewer-*.AppImage)" --appimage-extract-and-run
+      - name: Envoi
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      - name: Paquets à télécharger (essai à la main)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: astraviewer-linux
+          path: |
+            release/*.deb
+            release/*.AppImage
+          retention-days: 7
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: windows-latest
+    steps:
       - name: Publication
         run: gh release edit "$GITHUB_REF_NAME" --repo HugoHumbert/AstraViewer-releases --draft=false --latest
         shell: bash

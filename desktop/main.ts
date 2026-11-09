@@ -63,7 +63,7 @@ function createWindow(url: string) {
     // Fond du thème (celui de `--bg`) avant que la page s'affiche.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#05070d' : '#eef1f6',
     title: 'AstraViewer',
-    icon: join(app.getAppPath(), 'icon.ico'),
+    icon: join(app.getAppPath(), process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: join(app.getAppPath(), 'preload.cjs') },
   });
   const external = (target: string) => !target.startsWith(url);
