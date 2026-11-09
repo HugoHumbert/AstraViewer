@@ -55,5 +55,23 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   nom de la carte graphique, bibliothèque, liens externes, une seule instance. `ASTRA_APP_EXE` =
   `release/win-unpacked/AstraViewer.exe` pour tester l'application empaquetée.
 - Versions retenues (au moins deux semaines d'âge) : Electron 43.8.3 (télécharge son binaire au premier lancement, plus à
-  l'installation), electron-builder 26.18.0, electron-updater 6.8.11 (2026-11-05). Non signé : avertissement SmartScreen à l'installation. Pas encore Mac ni Linux.
+  l'installation), electron-builder 26.18.0, electron-updater 6.8.11 (2026-11-05). Non signé : avertissement SmartScreen à l'installation. Pas encore Mac.
+- **Linux** (2026-11-09, demande d'Hugo : « le plus simplement possible ») : `npm run build:app` sous Linux fait un
+  **`.deb`** (`astraviewer_<v>_amd64.deb` : double-clic dans Logiciels / App Center ou `sudo apt install ./…` ;
+  installé dans `/opt/AstraViewer`, commande `astraviewer`, entrée du menu ; il installe le **profil AppArmor**
+  sans lequel Ubuntu 24.04 refuse le bac à sable de Chromium) et une **AppImage** (`AstraViewer-<v>-x86_64.AppImage`,
+  toutes distributions, un fichier à rendre exécutable ; environnement d'exécution statique, sans libfuse2). Les
+  deux se mettent à jour d'eux-mêmes (`latest-linux.yml` ; le .deb via `pkexec`, mot de passe demandé). electron-builder ne
+  fait pas de .deb depuis Windows : construits par GitHub (machine Ubuntu). Icône `build/icon.png` (512 px,
+  `make-icon.ts`, versionnée), aussi celle de la fenêtre hors Windows. Ollama n'est pas proposé à l'installation
+  (pas d'installeur assisté) : README, `curl -fsSL https://ollama.com/install.sh | sh`. **Piège possible non
+  vérifié** : sur Ubuntu 24.04, une AppImage d'Electron peut refuser de démarrer (bac à sable bloqué par AppArmor,
+  pas de profil pour elle) ; c'est pourquoi le .deb est conseillé pour Ubuntu et ses dérivées.
+- **Publication** (`release.yml`) : `draft` (vérifie tag = version, crée le brouillon) → `windows` et `linux` en
+  parallèle → `publish` (publie, puis winget). Le job `linux` **essaie** les paquets avant l'envoi
+  (`scripts/linux-smoke.sh` : sans écran avec xvfb, données temporaires, l'application doit servir l'interface et la
+  bibliothèque sur le port 5180 ; .deb installé avec apt puis retiré, AppImage avec `--appimage-extract-and-run`, pas
+  de FUSE chez GitHub). Lancé à la main (« Run workflow ») ou sur une branche `essai-linux…` : paquets construits et
+  essayés, téléchargeables dans les « artifacts », rien de publié (la publication suit seulement un tag `v*`).
+  Premier essai réussi le 2026-11-09 (Ubuntu 24.04 de GitHub, .deb et AppImage).
 - Icône : `scripts/make-icon.ts` → `build/icon.ico` (versionné), dessin lu dans `public/icon.svg`, aussi favicon.

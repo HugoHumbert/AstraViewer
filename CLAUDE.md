@@ -47,7 +47,7 @@ npm test           # tests unitaires (Vitest, tests/)
 npm run test:e2e   # bout en bout (Playwright, e2e/<thème>.spec.ts, aides dans e2e/helpers.ts) dans Edge avec le GPU
 npm run check      # TypeScript (aussi tests et scripts) + unitaires + bout en bout
 npm run app        # application de bureau (Electron) pour essayer ; npm run test:app la teste
-npm run build:app  # installeur Windows release/AstraViewer-Setup-<version>.exe (voir plus bas)
+npm run build:app  # installeur Windows release/AstraViewer-Setup-<version>.exe ; sous Linux, .deb et AppImage
 npm run demo       # démo pour invités : compile, serveur http://localhost:5175, tunnel cloudflared (docs/demo.md)
 npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, demo:link -- <id>, demo:revoke -- <id>
 npm run dev:service   # comme dev, en mode service en ligne (comptes et bibliothèque Supabase)
@@ -258,9 +258,10 @@ démo ou un compte ; le cloisonnement est testé). Ne pas s'en éloigner :
 - Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter
   par le serveur.
 
-## Application de bureau (Electron, installeur Windows)
+## Application de bureau (Electron, installeur Windows, paquets Linux)
 
-Electron, installeur Windows en un clic (NSIS, Ollama proposé), publié par GitHub Actions dans le dépôt public
+Electron, installeur Windows en un clic (NSIS, Ollama proposé) et, pour Linux, `.deb` + AppImage (construits et
+essayés sans écran par GitHub sur Ubuntu avant envoi), publiés par GitHub Actions dans le dépôt public
 `HugoHumbert/AstraViewer-releases` (tag `v*`), mises à jour automatiques, catalogue winget (`HugoHumbert.AstraViewer`,
 première fiche soumise, en attente chez Microsoft). **Piège** : le terminal de VS Code définit
 `ELECTRON_RUN_AS_NODE=1`. Détails : [docs/notes/bureau.md](docs/notes/bureau.md).

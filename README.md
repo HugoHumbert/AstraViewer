@@ -31,7 +31,20 @@ Apps → AstraViewer.
 - The app only accepts connections from your own computer.
 - Log file: `%APPDATA%\AstraViewer\logs\astraviewer.log`.
 
-Not available yet for macOS and Linux: use the sources (below).
+### Linux
+
+From the [latest release](https://github.com/HugoHumbert/AstraViewer-releases/releases/latest):
+
+- **Ubuntu, Debian, Linux Mint, Pop!_OS…**: download `astraviewer_<version>_amd64.deb` and open it (Software / App
+  Center), or in a terminal: `sudo apt install ./astraviewer_<version>_amd64.deb`. AstraViewer then appears in the
+  applications menu (`astraviewer` in a terminal).
+- **Any other distribution**: download `AstraViewer-<version>-x86_64.AppImage`, make it executable
+  (`chmod +x AstraViewer-*.AppImage`, or Properties → "Allow executing as a program") and run it.
+
+Both update themselves, like on Windows. Free local AI: install [Ollama](https://ollama.com/download/linux) with
+`curl -fsSL https://ollama.com/install.sh | sh`, then see "AI" below. Creations are stored in `~/Documents/AstraViewer/library`.
+
+Not available yet for macOS: use the sources (below).
 
 ### From the sources (any system)
 
@@ -161,7 +174,7 @@ npm run test:e2e   # end-to-end tests in Edge (Playwright)
 npm run check      # TypeScript + all tests
 npm run app        # desktop app (Electron), to try it
 npm run test:app   # end-to-end test of the desktop app
-npm run build:app  # Windows installer (release/AstraViewer-Setup-<version>.exe)
+npm run build:app  # Windows installer (release/AstraViewer-Setup-<version>.exe); on Linux, .deb and AppImage
 npm version minor  # then git push --follow-tags: GitHub builds and publishes the installer
 ```
 
