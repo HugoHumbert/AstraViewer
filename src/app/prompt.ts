@@ -1,5 +1,5 @@
 import { HISTORY_LENGTH, type LlmStatus, type SessionInfo } from '../../shared/registry.ts';
-import type { Params } from '../../shared/spec.ts';
+import { sanitize, type Params } from '../../shared/spec.ts';
 import { api, type HostedProvider, type KeyInfo } from '../api.ts';
 import { t } from '../i18n/index.ts';
 import { AiSetup, type InstallState } from '../ui/aiSetup.ts';
@@ -29,6 +29,8 @@ export class Prompt {
   private readonly modelSelect = $<HTMLSelectElement>('#model');
   private readonly input = $<HTMLTextAreaElement>('#prompt');
   private available = true;
+  /** Un prompt attend sa réponse. */
+  private running = false;
   private install: InstallState = null;
   private status: LlmStatus = { providers: [] };
   /** Source choisie (mémorisée) ; null au premier lancement. */
@@ -96,7 +98,7 @@ export class Prompt {
     for (const m of provider?.available ? provider.models : []) {
       this.modelSelect.add(new Option(m, `${source}:${m}`, false, saved ? saved === m : m === provider!.defaultModel));
     }
-    $<HTMLButtonElement>('#edit').disabled = !this.available;
+    $<HTMLButtonElement>('#edit').disabled = !this.available || this.running;
     const service = !!this.opts.session().accounts;
     // Service en ligne : l'IA fournie, éventuellement indisponible un moment (pas d'encart d'installation).
     $('.tab[data-tab="prompt"]').classList.toggle('no-ai', !this.available && !service);
@@ -154,26 +156,49 @@ export class Prompt {
   renderHistory() {
     const ol = $('#history');
     ol.replaceChildren();
-    for (const h of this.app.state().history) {
+    const s = this.app.state();
+    for (const h of s.history) {
       const li = document.createElement('li');
-      li.className = h.error ? 'err' : '';
+      li.className = h.error ? 'err' : h.undone ? 'undone' : '';
       li.append(Object.assign(document.createElement('b'), { textContent: h.prompt }), document.createElement('br'), h.result);
+      if (h.undone) li.append(' ', Object.assign(document.createElement('span'), { className: 'undone-tag', textContent: t('undo.undoneTag') }));
+      // Encore défaisable : on peut revenir à l'objet d'avant ce prompt (et ce qui a suivi), puis rétablir.
+      else if (!h.error && this.app.undo.has(s, h)) {
+        const back = Object.assign(document.createElement('button'), { className: 'small history-back', textContent: t('undo.beforePrompt') });
+        back.title = t('undo.beforePromptTitle');
+        back.addEventListener('click', () => this.app.undo.undo(this.app.state(), h));
+        li.append(back);
+      }
       ol.prepend(li);
     }
+  }
+
+  private setRunning(on: boolean) {
+    this.running = on;
+    $<HTMLButtonElement>('#edit').disabled = !this.available || on;
   }
 
   private async run() {
     const app = this.app;
     const prompt = this.input.value.trim();
     if (!prompt) return toast(t('panel.emptyPrompt'), true);
+    // Un seul prompt à la fois : un second (double Entrée) partirait de la même fiche et serait décompté pour rien.
+    if (this.running) return toast(t('panel.running'), true);
     const [provider, ...rest] = this.modelSelect.value.split(':');
     const model = rest.join(':');
     const type = app.editor.type;
     const ed = app.editors[type];
     const s = app.state();
-    const history = s.history.filter((h) => !h.error).slice(-HISTORY_LENGTH).map((h) => h.prompt);
+    // Les prompts défaits (Ctrl+Z) ne sont plus le contexte de l'objet.
+    const history = s.history.filter((h) => !h.error && !h.undone).slice(-HISTORY_LENGTH).map((h) => h.prompt);
+    // Pendant l'attente, l'utilisateur peut changer d'onglet ou d'objet (nouveau, chargement, dé, lune
+    // ouverte ou refermée). Le tableau `history` est remplacé à chaque changement d'objet : tant que
+    // c'est le même, l'objet de l'onglet est bien celui du prompt.
+    const entries = s.history;
+    const sameObject = () => app.states[type] === s && s.history === entries;
     const t0 = performance.now();
     let ok = false;
+    this.setRunning(true);
     try {
       const current = { name: s.name, params: s.params };
       const res = await busy(t('panel.editing', { model }), () =>
@@ -191,13 +216,35 @@ export class Prompt {
             }),
       );
       const secs = ((performance.now() - t0) / 1000).toFixed(0);
-      s.history.push({ prompt, result: t('panel.result', { name: res.name, secs }), error: false });
-      // L'utilisateur a pu changer d'onglet pendant l'attente : le résultat reste dans l'objet d'origine.
-      if (type === app.editor.type) app.setObject(s.id, res.name, res.params as Params, true);
-      this.input.value = '';
-      ok = true;
+      if (!sameObject()) {
+        // L'objet du prompt n'est plus là : l'appliquer écraserait celui qui l'a remplacé.
+        toast(t('panel.resultDropped'), true);
+      } else {
+        // Retouches faites pendant l'attente : une étape à elles, avant celle du prompt (Ctrl+Z).
+        app.undo.commit(s);
+        const entry = { prompt, result: t('panel.result', { name: res.name, secs }), error: false };
+        s.history.push(entry);
+        if (type === app.editor.type) {
+          app.setObject(s.id, res.name, res.params as Params, true);
+        } else {
+          // Autre onglet affiché : le résultat va dans l'objet d'origine, montré au retour sur son onglet.
+          s.name = res.name;
+          s.params = sanitize(ed.spec, res.params);
+          s.dirty = true;
+          s.rolled = false;
+          toast(t('panel.resultElsewhere', { name: res.name }));
+        }
+        app.undo.commit(s, { prompt: entry });
+        ok = true;
+      }
+      // La zone de texte est commune aux onglets : on ne la vide que si elle contient encore ce prompt.
+      if (this.input.value.trim() === prompt) this.input.value = '';
     } catch (e) {
-      s.history.push({ prompt, result: (e as Error).message, error: true });
+      const message = (e as Error).message;
+      if (sameObject()) s.history.push({ prompt, result: message, error: true });
+      else toast(message, true);
+    } finally {
+      this.setRunning(false);
     }
     if (type === app.editor.type) this.renderHistory();
     this.opts.done(type, ok);

@@ -32,10 +32,13 @@ test('application de bureau : fenêtre, rendu, bibliothèque, une seule instance
     const page = await app.firstWindow();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // Interface compilée servie avec la politique de contenu du serveur : rien ne doit être bloqué.
+    page.on('console', (m) => void (/Content Security Policy/i.test(m.text()) && errors.push(m.text())));
     await page.waitForFunction(() => (window as unknown as { astra?: { state?: unknown } }).astra?.state, null, { timeout: 60_000 });
     await page.waitForTimeout(1500);
 
     expect(page.url()).toBe(`http://127.0.0.1:${PORT}/`);
+    expect(await page.evaluate(() => fetch('/').then((r) => r.headers.get('content-security-policy')))).toContain("script-src 'self'");
     expect(await page.title()).toBe('AstraViewer');
     // Pas de barre de menus ; la carte graphique est nommée (la détection de qualité s'en sert).
     const gpu = await page.evaluate(() => {

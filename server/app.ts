@@ -19,6 +19,8 @@ import { MemoryViewCredits } from './viewCredits.ts';
 import { fail, httpError } from './http.ts';
 import { Lifecycle } from './lifecycle.ts';
 import { demoPolicy, localPolicy, servicePolicy, type Policy, type ServiceOptions } from './policy.ts';
+import { installSecurity, originOf } from './security.ts';
+import { RateLimiter, Serial } from './rateLimit.ts';
 
 export type { ServiceOptions } from './policy.ts';
 
@@ -39,7 +41,21 @@ function checkPrompt(prompt: unknown) {
   if (prompt.length > MAX_PROMPT) throw fail(400, 'promptTooLong', `Prompt trop long (${MAX_PROMPT} caractères au plus)`);
 }
 
+/** Taille maximale d'une vignette (256 × 256 : 150 Ko au plus en pratique). */
+export const MAX_THUMBNAIL = 1024 * 1024;
+const PNG_PREFIX = 'data:image/png;base64,';
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** Vignette envoyée par le client : un vrai PNG (signature vérifiée) de taille raisonnable, sinon aucune. */
+function thumbnailOf(dataUrl: unknown): Buffer | undefined {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_PREFIX)) return undefined;
+  const png = Buffer.from(dataUrl.slice(PNG_PREFIX.length), 'base64');
+  return png.length <= MAX_THUMBNAIL && png.subarray(0, 8).equals(PNG_SIGNATURE) ? png : undefined;
+}
+
 export const DEMO_COOKIE = 'astra_demo';
+
+/** Requêtes à l'API par minute et par adresse, en démo et sur le service en ligne (voir `rateLimit.ts`). */
+export const DEFAULT_RATE_LIMIT = 1200;
 
 function cookie(req: express.Request, name: string): string | undefined {
   for (const part of (req.headers.cookie ?? '').split(';')) {
@@ -77,6 +93,17 @@ export interface AppOptions {
   service?: ServiceOptions;
   /** Vérification d'état (`/healthz`) et arrêt propre (service hébergé) ; toujours prêt par défaut. */
   lifecycle?: Lifecycle;
+  /**
+   * Requêtes à l'API par minute et par adresse, au-delà desquelles on répond 429 (démo et service en
+   * ligne ; `DEFAULT_RATE_LIMIT` par défaut, 0 = aucune limite). Jamais dans l'application locale.
+   */
+  rateLimit?: number;
+  /**
+   * Service en ligne : nombre de relais de confiance devant le serveur (réglage `trust proxy`
+   * d'Express), pour lire l'adresse du visiteur dans `X-Forwarded-For`. La démo fait confiance au
+   * tunnel local.
+   */
+  trustProxy?: number;
 }
 
 export function createApp(store: LibraryStore, options: AppOptions = {}) {
@@ -85,8 +112,40 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   const local = !demo && !accounts;
   const queue = options.queue ?? new AiQueue();
   const app = express();
-  // En démo, une fiche et sa vignette suffisent : pas de quoi remplir le disque de l'hôte.
-  app.use(express.json({ limit: demo ? '2mb' : '20mb' }));
+  // Service en ligne : le navigateur parle aussi à Supabase (connexion, vignettes en liens signés).
+  installSecurity(app, { origins: accounts ? originOf(accounts.client.url) : [], hsts: !!accounts });
+  // Derrière un relais (tunnel de la démo, hébergeur du service), l'adresse du visiteur et le protocole
+  // se lisent dans les en-têtes X-Forwarded-*.
+  if (demo) app.set('trust proxy', 'loopback');
+  else if (accounts && options.trustProxy) app.set('trust proxy', options.trustProxy);
+  if (accounts && options.trustProxy !== undefined) {
+    // Une fois, au premier appel : de quoi vérifier le réglage après un déploiement. Trop peu de relais
+    // de confiance et tous les visiteurs partagent une adresse (donc une limite de débit) ; trop, et
+    // l'adresse peut être falsifiée.
+    let told = false;
+    app.use('/api', (req, _res, next) => {
+      if (!told) {
+        told = true;
+        const hops = String(req.headers['x-forwarded-for'] ?? '').split(',').filter((a) => a.trim()).length;
+        console.log(`Relais : X-Forwarded-For porte ${hops} adresse(s), ${options.trustProxy} relais de confiance (TRUST_PROXY).`);
+      }
+      next();
+    });
+  }
+  // Avant la lecture du corps : une requête refusée ne coûte rien. L'application locale n'a pas de limite.
+  const rate = local ? 0 : (options.rateLimit ?? DEFAULT_RATE_LIMIT);
+  if (rate > 0) {
+    const limiter = new RateLimiter(rate);
+    app.use(['/api', '/join'], (req, res, next) => {
+      const wait = limiter.hit(req.ip ?? '');
+      if (!wait) return next();
+      res.set('retry-after', String(wait));
+      throw fail(429, 'tooManyRequests', 'Trop de requêtes, réessayez dans un instant');
+    });
+  }
+  // Démo et service en ligne : une fiche et sa vignette suffisent (une vue complète pèse 0,2 Mo), pas de
+  // quoi remplir le disque de l'hôte ni occuper la mémoire du serveur avant même la connexion.
+  app.use(express.json({ limit: local ? '20mb' : '2mb' }));
   (options.lifecycle ?? new Lifecycle()).install(app);
 
   // ---------------------------------------------------------------- mode démo
@@ -122,9 +181,6 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
   }
 
   if (demo) {
-    // Derrière le tunnel (cloudflared, en local), `req.secure` suit l'en-tête X-Forwarded-Proto.
-    app.set('trust proxy', 'loopback');
-
     // Lien d'invitation : le jeton devient un cookie de session, puis retour à l'application.
     app.get('/join/:token', (req, res) => {
       const { status, invite } = demo.check(req.params.token);
@@ -302,12 +358,14 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     await policy.force(body);
     const user = userOf(req);
     // Catalogue de la bibliothèque de l'utilisateur (50 objets récents par type au plus).
+    // Lus ensemble, sans les vignettes (en ligne : une requête par type, à la suite, plus les liens signés).
+    const types = [...VIEW_ELEMENT_TYPES, 'skybox'];
+    const lists = await Promise.all(types.map((type) => store.list(user, type, false)));
     const catalog: Catalog = {};
-    for (const type of [...VIEW_ELEMENT_TYPES, 'skybox']) {
-      const items = await store.list(user, type);
-      items.sort((x, y) => y.item.updatedAt.localeCompare(x.item.updatedAt));
+    types.forEach((type, i) => {
+      const items = lists[i].sort((x, y) => y.item.updatedAt.localeCompare(x.item.updatedAt));
       catalog[type] = items.slice(0, 50).map(({ item }) => ({ id: item.id, name: item.name }));
-    }
+    });
     const load = async (type: string, id: string) => {
       const item = await store.get(user, type, id);
       return item ? { name: item.name, params: sanitize(specs[type], item.params), updatedAt: item.updatedAt } : null;
@@ -359,11 +417,21 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
     res.type('png').send(png);
   });
 
+  /**
+   * Enregistrements d'un même utilisateur l'un après l'autre : la limite de créations se vérifie puis
+   * s'écrit, et des envois simultanés passaient tous la vérification (un seul conteneur ; à plusieurs,
+   * il faudrait une contrainte en base).
+   */
+  const saves = new Serial();
   app.put('/api/library/:type/:id', async (req, res) => {
     const { type, id } = req.params;
     checkType(type);
     checkId(id);
     const user = userOf(req);
+    res.json(await saves.run(user, () => save(req, user, type, id)));
+  });
+
+  async function save(req: express.Request, user: string, type: string, id: string): Promise<LibraryItem> {
     const { name, params, thumbnail } = (req.body ?? {}) as { name: string; params: unknown; thumbnail?: string };
     const prev = await store.get(user, type, id);
     const { maxItems } = policy;
@@ -380,7 +448,7 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       createdAt: prev?.createdAt ?? now,
       updatedAt: now,
     };
-    const png = thumbnail?.startsWith('data:image/png;base64,') ? Buffer.from(thumbnail.split(',')[1], 'base64') : undefined;
+    const png = thumbnailOf(thumbnail);
     // Objet créé par un prompt de vue, enregistré tel quel : il coûte maintenant son prompt.
     const owed = !!service && (await credits.claim(user, type, item.params));
     let refund: (() => Promise<void>) | undefined;
@@ -393,8 +461,8 @@ export function createApp(store: LibraryStore, options: AppOptions = {}) {
       await refund?.();
       throw e;
     }
-    res.json(item);
-  });
+    return item;
+  }
 
   app.delete('/api/library/:type/:id', async (req, res) => {
     const { type, id } = req.params;

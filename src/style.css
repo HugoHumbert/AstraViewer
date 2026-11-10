@@ -92,8 +92,15 @@ button.icon { padding: 2px 8px; }
 .brand { font-weight: 700; letter-spacing: 0.06em; font-size: 16px; }
 .brand span { color: var(--accent); font-weight: 400; }
 .modes { display: flex; gap: 4px; }
-.modes button { background: none; border-color: transparent; }
+/* Un onglet reste sur une ligne (« Trous noirs » se coupait en deux à 1280 px). */
+.modes button { background: none; border-color: transparent; white-space: nowrap; }
 .modes button.active { background: var(--panel-2); border-color: var(--line); color: var(--accent-2); }
+/* Écran moyen : onglets plus serrés, la barre tient sur une ligne dès 1200 px (1100 px en anglais). */
+@media (min-width: 901px) and (max-width: 1320px) {
+  .topbar { gap: 10px; }
+  .modes { gap: 2px; }
+  .modes button { padding-left: 8px; padding-right: 8px; }
+}
 /* Écran moyen : les boutons passent à la ligne plutôt que de sortir de l'écran. */
 .doc { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 /* Nom de l'objet : un vrai champ (bordure, fond) avec un crayon, plus marqué au survol et à la saisie. */
@@ -193,7 +200,8 @@ button.icon { padding: 2px 8px; }
 #library-list .empty { color: var(--muted); cursor: default; display: block; font-size: 13px; }
 /* Recherche par nom et sélection multiple. */
 .lib-tools { display: flex; gap: 6px; margin-bottom: 8px; }
-.lib-tools input { flex: 1; min-width: 0; }
+.lib-tools input { flex: 1; min-width: 0; padding: 3px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.lib-tools input:focus { outline: none; border-color: var(--accent); }
 .lib-tools button.active { border-color: var(--accent); color: var(--accent); }
 .lib-selection { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
 .lib-selection[hidden] { display: none; }
@@ -267,10 +275,65 @@ button.icon { padding: 2px 8px; }
 }
 #viewport.picking-focus canvas { cursor: crosshair; }
 .light label { display: grid; grid-template-columns: 80px 140px; align-items: center; margin-top: 6px; }
-.bg-picker {
+/* En haut à gauche de la vue : fond, annuler / rétablir, avant / après (passent à la ligne au besoin). */
+.stage-top {
   position: absolute;
   left: 10px;
   top: 10px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  /* Laisse la place au dé, en haut à droite. */
+  max-width: calc(100% - 150px);
+}
+.undo-tools {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--overlay);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.undo-tools button { background: transparent; border-color: transparent; padding: 4px 7px; }
+.undo-tools button .icon { vertical-align: -3px; }
+.undo-tools button:disabled { opacity: 0.35; }
+#compare { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#compare .icon { margin-right: 5px; }
+#compare.active { background: var(--panel-2); color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent); }
+/* « Avant » : pastille en bas au centre pendant la comparaison (en haut : outils, dé, bandeau d'une lune). */
+#compare-badge {
+  position: absolute;
+  bottom: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: min(420px, calc(100% - 32px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 5px 12px;
+  font-size: 13px;
+  pointer-events: none;
+}
+#compare-badge[hidden] { display: none; }
+/* Zone de rendu étroite : boutons en icônes seules (libellé dans l'infobulle), et le bandeau d'une lune
+   sous la barre, qui passe alors sur deux lignes. */
+.stage { container: stage / inline-size; }
+@container stage (max-width: 760px) {
+  #compare > span { display: none; }
+  #compare .icon { margin-right: 0; }
+}
+@container stage (max-width: 520px) {
+  .stage #moon-banner { top: 96px; }
+}
+.bg-picker {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -309,6 +372,10 @@ button.icon { padding: 2px 8px; }
   position: absolute;
   right: 10px;
   bottom: 10px;
+  /* Laisse la place aux panneaux Lumière et Photo, en bas à gauche (l'aide passe sur deux lignes au besoin). */
+  max-width: calc(100% - 230px);
+  text-align: right;
+  text-wrap: balance;
   display: none;
   background: var(--overlay);
   border: 1px solid var(--line);
@@ -592,6 +659,11 @@ select {
 #history { padding-left: 18px; margin: 0; display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 #history li b { color: var(--text); font-weight: 500; }
 #history li.err { color: var(--danger); }
+/* Prompt défait (Ctrl+Z) : barré, plus envoyé à l'IA. */
+#history li.undone { opacity: 0.6; }
+#history li.undone b { text-decoration: line-through; color: var(--muted); }
+#history .undone-tag { font-size: 12px; font-style: italic; }
+#history .history-back { margin-left: 6px; padding: 1px 6px; font-size: 12px; }
 
 .controls details { border-bottom: 1px solid var(--line); padding: 4px 0 8px; }
 .controls summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--accent-2); }

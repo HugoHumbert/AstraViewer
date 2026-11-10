@@ -101,6 +101,44 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
 - Tests : `tests/accounts.test.ts` (comptes simulés), `tests/service.test.ts` (IA fournie, quotas et prompt de vue, Claude
   simulé), `tests/supabase.live.test.ts` (vrai projet, comptes
   jetables supprimés), e2e « service en ligne » (Supabase simulé par `page.route`).
+- **Ne jamais croire le client** (passe du 2026-11-10 ; tests dans `tests/server.test.ts` et `accounts.test.ts`) :
+  la fiche envoyée avec un prompt passe par `trustedRequest` (`server/llm.ts` : `sanitize`, nom ramené à 80
+  caractères sur une ligne) **avant** d'entrer dans le prompt ; avant, elle y entrait telle quelle (texte
+  quelconque, taille quelconque, donc jetons payés par le service). La vue actuelle d'un prompt de vue passe par
+  `trustedCurrent` (`server/compose.ts` : 8 éléments au plus, types connus, positions bornées, couleur en `#rrggbb` ;
+  avant, une position non numérique donnait une erreur 500). Vignette : PNG seulement (signature vérifiée),
+  1 Mo au plus (`thumbnailOf`, `MAX_THUMBNAIL` dans `server/app.ts`), sinon ignorée (la fiche est enregistrée).
+  Corps de requête : 2 Mo en démo et en service, 20 Mo dans l'application locale (grosses vues importées).
+  Catalogue d'une vue : les six types lus en parallèle, sans vignettes (`store.list(user, type, false)` : pas de
+  liens signés Supabase pour rien). Reste à décider : cache de prompt de Claude.
+- **En-têtes de sécurité** (2026-11-10, `server/security.ts`, installés en premier dans `createApp` : toutes les
+  réponses les portent, erreurs comprises ; tous les modes) : politique de contenu (CSP) « tout vient du serveur »
+  (`script-src 'self'`, pas de script ni de style en ligne, `connect-src 'self'` : une faille d'injection ne
+  pourrait rien envoyer ailleurs ; `style-src-attr 'unsafe-inline'` pour quelques attributs `style` ; images
+  `data:` et `blob:` pour les vignettes ; `frame-ancestors 'none'`), `nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy`, `Permissions-Policy` (caméra, micro… refusés),
+  plus d'`X-Powered-By`. Service : l'origine du projet Supabase est ajoutée à `connect-src` et `img-src` (client
+  de connexion, vignettes en liens signés) et `Strict-Transport-Security` (HTTPS imposé, jamais en local).
+  **En développement la page vient de Vite** : la CSP ne s'y applique pas. Elle se vérifie sur l'interface
+  compilée : `npm run test:app` (Electron ; toute violation fait échouer l'essai) et `scripts/docker-smoke.sh`
+  (en-têtes de l'image). Parcours complet fait le 2026-11-10 (7 onglets, réglages, enregistrement, exports PNG /
+  HDR, pages légales, écran de connexion du service) : aucune violation. Tout nouveau script, style en ligne ou
+  service externe appelé depuis la page doit passer par là.
+- **Limite de débit par adresse** (`server/rateLimit.ts`, `RateLimiter` : fenêtre fixe d'une minute en mémoire,
+  purge des adresses parties) sur `/api` et `/join`, avant la lecture du corps et la vérification du jeton :
+  démo et service seulement, jamais l'application locale. `RATE_LIMIT_PER_MINUTE` (1200 par défaut, 0 = aucune) :
+  large, car les vignettes de la démo passent par `/api` et plusieurs invités peuvent partager une adresse ; ce
+  n'est qu'un garde-fou contre un script, les quotas restent ceux de `policy.ts`. Au-delà : 429, `Retry-After`,
+  code `tooManyRequests` (traduit). L'adresse vient de `req.ip` : `trust proxy` vaut `loopback` en démo (tunnel
+  cloudflared local) et `TRUST_PROXY` en service (1 par défaut = un relais devant le conteneur). **À vérifier au
+  premier déploiement Scaleway** : le journal écrit une fois « Relais : X-Forwarded-For porte N adresse(s), n
+  relais de confiance (TRUST_PROXY) » ; si N dépasse 1 (relais en chaîne), régler `TRUST_PROXY` = N, sinon tous
+  les visiteurs partageraient l'adresse du relais (et la limite).
+- **Enregistrements simultanés** : « compter puis écrire » (nombre de créations) n'était pas atomique : 10
+  enregistrements envoyés ensemble passaient tous une limite de 3 (vérifié par un test). `Serial`
+  (`server/rateLimit.ts`) fait passer les enregistrements d'un même utilisateur l'un après l'autre (les autres
+  utilisateurs en parallèle). Limite connue : vaut pour un conteneur ; avec plusieurs, il faudra une vérification
+  en base (comme `consume_prompt`).
 - **Bêta sur invitation** (choix d'Hugo du 2026-11-05 : liste d'adresses plutôt que codes d'invitation, qui
   circulent). Table `beta_invites` (migration `20261105130000`, adresses en minuscules, note facultative), gérée
   par `npm run beta:invite -- adresse [--note "…"]`, `beta:list`, `beta:revoke -- adresse` (`scripts/beta.ts`,

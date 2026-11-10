@@ -251,14 +251,47 @@ const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'nu
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 /**
+ * Vue actuelle telle que le client la décrit, ramenée à une forme sûre : types connus, nombres bornés,
+ * textes courts, nombre d'éléments limité. Le client n'est jamais cru sur parole : une position qui
+ * n'était pas un nombre faisait échouer la route, et des noms sans limite allaient jusqu'au prompt.
+ */
+export function trustedCurrent(input: unknown): ComposeRequest['current'] {
+  if (!input || typeof input !== 'object') return undefined;
+  const c = input as Record<string, unknown>;
+  const id = (v: unknown) => str(v).slice(0, 80) || null;
+  const elements = (Array.isArray(c.elements) ? c.elements : [])
+    .slice(0, VIEW_LIMITS.elements)
+    .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && VIEW_ELEMENT_TYPES.includes(e.type))
+    .map((e) => ({
+      type: e.type as string,
+      name: str(e.name).slice(0, 80),
+      x: num(e.x, -VIEW_LIMITS.x, VIEW_LIMITS.x, 0),
+      y: num(e.y, -VIEW_LIMITS.y, VIEW_LIMITS.y, 0),
+      size: num(e.size, VIEW_LIMITS.sizeMin, VIEW_LIMITS.sizeMax, 0.3),
+      sourceId: id(e.sourceId),
+    }));
+  const l = (c.light && typeof c.light === 'object' ? c.light : null) as Record<string, unknown> | null;
+  return {
+    name: str(c.name).slice(0, 80),
+    skybox: str(c.skybox).slice(0, 80),
+    skyboxSourceId: id(c.skyboxSourceId),
+    elements,
+    lightFrom: Math.round(num(c.lightFrom, -1, elements.length - 1, -1)),
+    fov: num(c.fov, 15, 100, 45),
+    ...(l ? { light: { azimuth: num(l.azimuth, -180, 180, 60), elevation: num(l.elevation, -80, 80, 15), ...(HEX_COLOR.test(String(l.color)) ? { color: String(l.color) } : {}) } } : {}),
+  };
+}
+
+/**
  * Compose une vue : l'IA choisit les objets (bibliothèque, existants ou à créer) et leur
  * placement ; les objets de la bibliothèque sont chargés ici, ceux à créer sont laissés au client.
  */
 export async function composeView(
-  req: ComposeRequest,
+  request: ComposeRequest,
   catalog: Catalog,
   load: (type: string, id: string) => Promise<{ name: string; params: Record<string, unknown>; updatedAt: string } | null>,
 ): Promise<ComposeResponse> {
+  const req: ComposeRequest = { ...request, current: trustedCurrent(request.current) };
   const raw = (await llmChat(req.provider, req.model, SYSTEM, userMessage(req, catalog), SCHEMA, req.current ? 0.3 : 0.7)) as Record<string, any>;
   const known = (type: string, id: string) => catalog[type]?.some((i) => i.id === id);
 

@@ -153,10 +153,22 @@ function visibleParams(spec: ObjectSpec, params: Record<string, unknown>) {
   return rest;
 }
 
+/**
+ * Demande dont la fiche actuelle est validée et le nom borné. Le client n'est jamais cru sur parole :
+ * une fiche brute portait n'importe quel texte, de n'importe quelle taille, jusqu'au prompt (et, sur le
+ * service en ligne, jusqu'à la facture de l'IA fournie). Validée, elle a la forme et la taille de sa spécification.
+ */
+export function trustedRequest(spec: ObjectSpec, req: GenerateRequest): GenerateRequest {
+  const c = req.current as { name?: unknown; params?: unknown } | undefined;
+  if (!c || typeof c !== 'object') return { ...req, current: undefined };
+  const name = typeof c.name === 'string' ? c.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+  return { ...req, current: { name: name || spec.label, params: sanitize(spec, c.params) } };
+}
+
 /** Lunes actuelles telles que l'IA les voit : nom, aspect, rayon. */
 function moonsText(spec: ObjectSpec, req: GenerateRequest): string {
   if (spec.type !== 'planet' || !req.current) return '';
-  const moons = (sanitize(spec, req.current.params) as unknown as PlanetParams).moons;
+  const moons = (req.current.params as unknown as PlanetParams).moons;
   const list = moons.map((m) => ({ name: m.name, style: m.style ?? 'barren', radiusKm: m.params.radiusKm }));
   return `Current moons: ${list.length ? JSON.stringify(list) : 'none'}\n`;
 }
@@ -287,15 +299,16 @@ export function keepMissing(answer: unknown, current: unknown): unknown {
   return out;
 }
 
-export async function generate(spec: ObjectSpec, req: GenerateRequest): Promise<GenerateResponse> {
+export async function generate(spec: ObjectSpec, request: GenerateRequest): Promise<GenerateResponse> {
+  const req = trustedRequest(spec, request);
   const raw = (await llmChat(req.provider, req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8)) as {
     name?: unknown;
     params?: unknown;
     moons?: unknown;
   };
-  const params = sanitize(spec, req.current ? keepMissing(raw.params, sanitize(spec, req.current.params)) : raw.params);
+  const params = sanitize(spec, req.current ? keepMissing(raw.params, req.current.params) : raw.params);
   // La donnée hors curseurs n'est pas dans la fiche de l'IA : on garde celle de l'objet modifié.
-  if (spec.extra && req.current) params[spec.extra.key] = sanitize(spec, req.current.params)[spec.extra.key];
+  if (spec.extra && req.current) params[spec.extra.key] = req.current.params[spec.extra.key] as Params[string];
   // Les modèles choisissent presque toujours les mêmes graines : on en tire une vraie pour un nouvel objet.
   if ((!req.current || req.randomizeSeed) && 'seed' in params) params.seed = Math.floor(Math.random() * 100000);
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : (req.current?.name ?? spec.label);

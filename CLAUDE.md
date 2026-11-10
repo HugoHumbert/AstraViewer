@@ -163,6 +163,13 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   `HISTORY_LENGTH` (4) derniers prompts réussis de l'objet (`history`, aussi pour les vues), pour « encore plus »,
   « l'inverse ». Formulation testée sur qwen3:8b : l'historique sert seulement à comprendre la nouvelle demande, avec un
   exemple ; une consigne du type « réapplique » faisait refaire la première demande au lieu de la nouvelle.
+- **Prompt en attente** : un seul à la fois ; le résultat ne va qu'à l'objet du prompt, reconnu à son tableau
+  `history`, **remplacé à chaque changement d'objet** (à respecter pour toute nouvelle façon de changer d'objet).
+  Détails : [docs/notes/interface.md](docs/notes/interface.md).
+- **Annuler / rétablir** (Ctrl+Z, Ctrl+Maj+Z / Ctrl+Y, boutons ↶ ↷) et **avant / après** (maintenir C) :
+  `src/app/undo.ts`. La pile d'un objet est rangée sous son tableau `history` (même règle) ; tout passe par
+  `markDirty` → `Undo.touched`. Un changement qui n'est pas une retouche (reprise automatique) passe par
+  `undo.untracked` ; un prompt annulé n'est plus envoyé à l'IA. Détails : [docs/notes/interface.md](docs/notes/interface.md).
 - Le premier prompt sur un objet vierge tire une graine aléatoire (`randomizeSeed`), sinon toutes les créations
   auraient la même géographie. Les modifications gardent la graine.
 - Nom de l'objet (en-tête) : allure d'un vrai champ (bordure, fond) avec un crayon ; avant, transparent jusqu'au survol,
@@ -251,8 +258,12 @@ démo ou un compte ; le cloisonnement est testé). Ne pas s'en éloigner :
 - **Le rendu reste dans le navigateur** (GPU du visiteur) : le serveur ne fait que stocker et appeler l'IA, ce qui
   garde l'hébergement peu coûteux. Éviter tout rendu côté serveur.
 - **Un objet = une petite fiche JSON** (+ vignette) : facile à stocker en base. Le serveur valide toujours avec
-  `sanitize` (ne jamais faire confiance au client).
+  `sanitize` (ne jamais faire confiance au client), y compris la fiche jointe à un prompt (`trustedRequest`,
+  `trustedCurrent`) ; vignette PNG de 1 Mo au plus, corps de 2 Mo hors application locale.
 - Ne jamais accéder à la bibliothèque hors de `store.ts` / `supabaseStore.ts`.
+- En-têtes de sécurité et CSP stricte (`server/security.ts`, vérifiée sur l'interface compilée : `npm run test:app`),
+  limite de débit par adresse en démo et en service (`RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY` à vérifier au premier
+  déploiement), enregistrements d'un même compte l'un après l'autre (`Serial`). Détails : [docs/notes/service.md](docs/notes/service.md).
 - L'IA locale (Ollama) ne convient pas à un service public : il faudra un fournisseur hébergé (Claude), avec la clé
   côté serveur uniquement, et des quotas par compte.
 - Les gros fichiers d'export sont générés dans le navigateur et téléchargés directement : ne pas les faire transiter

@@ -30,6 +30,8 @@ import { GalaxyEditor } from './editors/galaxy.ts';
 import { AsteroidsEditor } from './editors/asteroids.ts';
 import { ViewEditor } from './editors/view.ts';
 import type { App, State } from './app/types.ts';
+import { Undo } from './app/undo.ts';
+import { applyIcons } from './ui/icons.ts';
 import { Children } from './app/children.ts';
 import { Library } from './app/library.ts';
 import { Background } from './app/background.ts';
@@ -165,16 +167,62 @@ function flushBake() {
   bakeQueued = null;
   const d = pendingDraft;
   pendingDraft = true;
+  // Comparaison en cours : l'« avant » reste affiché ; l'objet revient à la fin de la comparaison.
+  if (comparing) return;
   editor.update(state().params, d);
 }
 
 const nameInput = $<HTMLInputElement>('#name');
 
+// ---------------------------------------------------------------- annuler / rétablir, comparer
+
+const undo = new Undo({
+  apply: (_s, name, params, dirty) => setObject(state().id, name, params, dirty),
+  changed: () => renderUndo(),
+});
+const undoButton = $<HTMLButtonElement>('#undo');
+const redoButton = $<HTMLButtonElement>('#redo');
+const compareButton = $<HTMLButtonElement>('#compare');
+const compareBadge = $('#compare-badge');
+applyIcons($('#undo-tools'));
+
+/** Boutons ↶ ↷ et « Avant / après », historique (prompts annulés, « revenir avant ce prompt »). */
+function renderUndo() {
+  const s = state();
+  undoButton.disabled = !undo.canUndo(s);
+  redoButton.disabled = !undo.canRedo(s);
+  compareButton.disabled = !undo.canCompare(s);
+  prompt.renderHistory();
+}
+
+/** Comparaison avant / après : l'objet d'avant le dernier prompt est affiché tant qu'on maintient. */
+let comparing = false;
+function startCompare() {
+  if (comparing) return;
+  const ref = undo.reference(state());
+  if (!ref) return;
+  comparing = true;
+  editor.update(sanitize(editor.spec, ref.params), false);
+  compareBadge.textContent = ref.prompt ? t('undo.beforeThis', { prompt: ref.prompt }) : t('undo.before');
+  compareBadge.hidden = false;
+  compareButton.classList.add('active');
+}
+function endCompare() {
+  if (!comparing) return;
+  comparing = false;
+  compareBadge.hidden = true;
+  compareButton.classList.remove('active');
+  editor.update(state().params, false);
+}
+
 function markDirty(on = true) {
+  // Toute retouche met fin à la comparaison (on retouche l'objet, pas son « avant »).
+  endCompare();
   state().dirty = on;
   // Toute modification (curseur, prompt, nom, chargement) fait de l'objet tiré un objet à soi.
   state().rolled = false;
   $('#dirty').classList.toggle('on', on);
+  undo.touched(state());
 }
 
 function setObject(id: string | null, name: string, params: Params, dirty: boolean) {
@@ -189,6 +237,7 @@ function setObject(id: string | null, name: string, params: Params, dirty: boole
   scheduleBake(false);
   library.highlight();
   scene.render();
+  renderUndo();
 }
 
 function confirmDiscard(type = editor.type) {
@@ -200,6 +249,8 @@ function confirmDiscard(type = editor.type) {
 }
 
 function resetHistory() {
+  // Les retouches en attente vont dans la pile de l'objet qu'on quitte (le dé peut y revenir).
+  undo.commit(state());
   state().history = [];
   prompt.renderHistory();
 }
@@ -236,6 +287,7 @@ function switchEditor(type: string) {
   // empêchait d'en ouvrir un autre ailleurs : « Modifier » une lune était sans effet (signalé par Hugo).
   if (children.current && type !== children.current.childType) children.close();
   if (type === editor.type) return;
+  endCompare();
   editor.deactivate();
   editor = editors[type];
   showEditorUi();
@@ -283,6 +335,7 @@ const app: App = {
   libraryChanged,
   refreshLibrary: () => library.refresh(),
   save: () => library.save(),
+  undo,
 };
 
 // ---------------------------------------------------------------- modules
@@ -333,6 +386,8 @@ for (const e of Object.values(editors)) {
   panels[e.type] = new ControlsPanel(e.spec, (params, kind: ChangeKind) => {
     states[e.type].params = e.type === 'view' ? keepViewPhoto(params) : params;
     markDirty();
+    // Curseur relâché, case cochée, liste choisie : une étape de Ctrl+Z tout de suite.
+    if (kind === 'commit') undo.commit(states[e.type]);
     // Pendant un glissement de curseur : rendu allégé, puis complet 300 ms après le dernier mouvement.
     clearTimeout(draftTimer);
     if (kind === 'input') {
@@ -343,6 +398,7 @@ for (const e of Object.values(editors)) {
 }
 // Objet d'une vue déplacé à la souris : comme un curseur des réglages.
 viewEditor.onEdited = (params) => {
+  if (comparing) return;
   states.view.params = keepViewPhoto(params);
   markDirty();
   panels.view.set(params);
@@ -379,10 +435,55 @@ $('#randomize').addEventListener('click', () => {
   }
   if (editor.type === 'view' || (!rolled && !confirmDiscard())) return;
   // Nouvel objet (non enregistré) : il ne remplace pas l'objet de la bibliothèque d'où l'on vient.
-  resetHistory();
-  setObject(null, editor.texts.newName, randomize(editor.spec, Math.random, { name: editor.texts.newName }), true);
-  state().rolled = true;
+  // Ctrl+Z rend pourtant l'objet d'avant le tirage, tel quel (identifiant, prompts) : la pile le suit.
+  undo.replace(state(), () => {
+    resetHistory();
+    setObject(null, editor.texts.newName, randomize(editor.spec, Math.random, { name: editor.texts.newName }), true);
+    state().rolled = true;
+  });
 });
+
+// Annuler / rétablir : Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y (lettres selon la disposition du clavier). Dans une
+// zone de saisie, le navigateur garde ces raccourcis pour le texte.
+const textEntry = (el: EventTarget | null) =>
+  el instanceof HTMLTextAreaElement ||
+  (el instanceof HTMLElement && el.isContentEditable) ||
+  (el instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'color', 'button', 'submit'].includes(el.type));
+const doUndo = () => undo.undo(state());
+const doRedo = () => undo.redo(state());
+undoButton.addEventListener('click', doUndo);
+redoButton.addEventListener('click', doRedo);
+window.addEventListener('keydown', (e) => {
+  // Boîte de dialogue ouverte (« Enregistrer d'abord ? »…) : l'objet ne change pas pendant qu'on choisit.
+  if (textEntry(e.target) || e.altKey || document.querySelector('dialog[open]')) return;
+  const key = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (key === 'z' || key === 'y') {
+      e.preventDefault();
+      if (key === 'y' || e.shiftKey) doRedo();
+      else doUndo();
+    }
+    return;
+  }
+  // Maintenir C : l'objet d'avant le dernier prompt.
+  if (key === 'c' && !e.shiftKey && !e.repeat && !(e.target instanceof HTMLSelectElement)) startCompare();
+});
+window.addEventListener('keyup', (e) => e.key.toLowerCase() === 'c' && endCompare());
+window.addEventListener('blur', endCompare);
+// Bouton « Avant / après » : maintenu (souris, doigt, Espace ou Entrée).
+compareButton.addEventListener('pointerdown', (e) => {
+  compareButton.setPointerCapture(e.pointerId);
+  startCompare();
+});
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) compareButton.addEventListener(ev, endCompare);
+compareButton.addEventListener('contextmenu', (e) => e.preventDefault());
+compareButton.addEventListener('keydown', (e) => {
+  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+    e.preventDefault();
+    startCompare();
+  }
+});
+compareButton.addEventListener('keyup', (e) => (e.key === ' ' || e.key === 'Enter') && endCompare());
 
 window.addEventListener('beforeunload', (e) => {
   if (Object.values(states).some((s) => s.dirty) || children.current?.parent.dirty) e.preventDefault();
@@ -406,7 +507,8 @@ languageSelect.addEventListener('change', () => {
   setLocale(languageSelect.value as Locale);
   for (const e of Object.values(editors)) {
     const s = states[e.type];
-    if (s.name === oldNames[e.type]) s.name = e.texts.newName;
+    // Pas une retouche : Ctrl+Z ne remet pas le nom de l'autre langue.
+    if (s.name === oldNames[e.type]) undo.untracked(s, () => (s.name = e.texts.newName));
   }
   nameInput.value = state().name;
 });
@@ -534,6 +636,9 @@ Object.assign(window, {
     openChild: (kind: 'moon' | 'companion', i: number) => children.open(kind, i),
     closeChild: () => children.close(),
     setParams: (p: Params) => setObject(state().id, state().name, p, true),
+    undo,
+    compare: (on: boolean) => (on ? startCompare() : endCompare()),
+    get comparing() { return comparing; },
     switchEditor,
     refreshCatalog: () => scene.refreshCatalog(),
     quality: () => ({ choice: qualityChoice, detected: detectedLevel, gpu: device.gpu, gpuKnown, benchMs, display, exports: viewer.exportProfile, render: viewer.renderInfo }),

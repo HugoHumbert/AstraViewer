@@ -2,7 +2,7 @@ import type { ComposeRequest, ComposeResponse, GenerateRequest, GenerateResponse
 import { t, type MessageKey } from './i18n/index.ts';
 
 /** Causes d'erreur connues du serveur (`code`), traduites dans la langue de l'interface. */
-const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable', 'signIn', 'saveQuota', 'notInvited', 'aiUnavailable'];
+const ERROR_CODES = ['keyInvalid', 'keyFromEnv', 'quota', 'busy', 'invite', 'libraryFull', 'promptTooLong', 'aiOffline', 'forbidden', 'noKey', 'providerAuth', 'providerRateLimit', 'providerFailed', 'refused', 'folderInvalid', 'folderNested', 'folderUnwritable', 'signIn', 'saveQuota', 'notInvited', 'aiUnavailable', 'tooManyRequests'];
 
 /** Service en ligne : jeton de la session, et ce qu'on fait quand le serveur ne la reconnaît plus. */
 let sessionToken: (() => Promise<string | null>) | null = null;

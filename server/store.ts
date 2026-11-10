@@ -9,8 +9,11 @@ import type { LibraryItem } from '../shared/registry.ts';
  * stockage d'objets de Supabase (`SupabaseStore`).
  */
 export interface LibraryStore {
-  /** `thumbUrl` : adresse directe de la vignette (stockage en ligne) ; sinon, l'API la sert. */
-  list(user: string, type: string): Promise<{ item: LibrarySummary; hasThumbnail: boolean; thumbUrl?: string }[]>;
+  /**
+   * `thumbUrl` : adresse directe de la vignette (stockage en ligne) ; sinon, l'API la sert.
+   * `thumbnails` faux : seulement les noms (catalogue d'une vue), sans préparer les vignettes.
+   */
+  list(user: string, type: string, thumbnails?: boolean): Promise<{ item: LibrarySummary; hasThumbnail: boolean; thumbUrl?: string }[]>;
   /** Nombre de créations de l'utilisateur, tous types confondus. */
   count(user: string, types: string[]): Promise<number>;
   get(user: string, type: string, id: string): Promise<LibraryItem | null>;

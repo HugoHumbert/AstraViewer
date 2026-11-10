@@ -26,6 +26,8 @@ Apps → AstraViewer.
 - Your creations are stored in `Documents\AstraViewer\library`. You can pick another folder at the bottom of the
   library column ("Creations folder" → "Change…"), and move your creations there or leave them where they are.
 - To start from an existing object without overwriting it: arrow next to "Save" → "Save a copy…" (Ctrl+Shift+S).
+- Undo / redo: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, or the arrows at the top left of the view (sliders, prompts, the
+  dice). Hold C (or the "Before / after" button) to see the object as it was before the last prompt.
 - The library column has a search box (by name) and a "Select" mode to delete several objects at once
   (Shift+click selects a range).
 - The app only accepts connections from your own computer.
@@ -148,7 +150,7 @@ tunnel, local AI only). Guide (in French): [docs/demo.md](docs/demo.md).
 
 The same code also runs as an online service with accounts (sign-in with a code received by email, creations
 stored online, available on every device). The AI is provided (Claude Haiku, with the server's key), with
-per-account quotas: `SERVICE_PROMPTS_PER_DAY` (10) and `SERVICE_MAX_ITEMS` (50). It uses [Supabase](https://supabase.com) for accounts, database and
+per-account quotas: `SERVICE_PROMPTS_PER_DAY` (10) and `SERVICE_MAX_ITEMS` (50). Every response carries strict security headers (content security policy, HSTS), and requests are rate-limited per address (`RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY`). It uses [Supabase](https://supabase.com) for accounts, database and
 thumbnails: `SUPABASE_*` in `.env` (see [.env.example](.env.example)), tables in
 [supabase/migrations/](supabase/migrations/). Notes (in French) in [docs/notes/service.md](docs/notes/service.md).
 

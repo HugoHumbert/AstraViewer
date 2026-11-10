@@ -127,8 +127,9 @@ export class Scene {
     });
     if (updated.length) {
       // Reprise automatique, pas une retouche : la vue garde son état « enregistrée » (rechargée, elle
-      // reprendrait de même les originaux).
-      this.apply(next, this.app.states.view.dirty);
+      // reprendrait de même les originaux). Pas une étape de Ctrl+Z non plus.
+      const s = this.app.states.view;
+      this.app.undo.untracked(s, () => this.apply(next, s.dirty));
       toast(t('scene.updated', { names: updated.join(', ') }));
     } else this.render();
   }
@@ -211,7 +212,7 @@ export class Scene {
     if (!this.original(type, item.sourceId) || !app.confirmDiscard(type)) return;
     // La copie est confiée à l'onglet : elle sera reprise automatiquement si l'original y est enregistré.
     item.sourceHash = paramsHash(item.params);
-    app.states.view.params = view as unknown as Params;
+    app.undo.untracked(app.states.view, () => (app.states.view.params = view as unknown as Params));
     const differs = this.statusOf({ ...item, type }) !== 'linked';
     app.states[type].history = [];
     app.switchEditor(type);

@@ -25,6 +25,11 @@ const PATHS = {
   add: '<path d="M8 3v10M3 8h10"/>',
   // Silhouette : le compte.
   account: '<circle cx="8" cy="5.5" r="3"/><path d="M2.5 14.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/>',
+  // Flèche qui revient en arrière : annuler ; son miroir : rétablir.
+  undo: '<path d="M5.5 3.5 2 7l3.5 3.5"/><path d="M2 7h7.5a4 4 0 0 1 0 8H7"/>',
+  redo: '<path d="M10.5 3.5 14 7l-3.5 3.5"/><path d="M14 7H6.5a4 4 0 0 0 0 8H9"/>',
+  // Cadre coupé en deux, une moitié pleine : avant / après.
+  compare: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M8 1v14"/><path d="M8 2.5h5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H8z" fill="currentColor" stroke="none" opacity="0.45"/>',
   // Viseur : le point de netteté.
   focus: '<circle cx="8" cy="8" r="4.5"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/>',
 } as const;

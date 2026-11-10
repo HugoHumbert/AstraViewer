@@ -46,10 +46,10 @@ export class SupabaseStore implements LibraryStore {
     return `${user}/${type}/${id}.png`;
   }
 
-  async list(user: string, type: string) {
+  async list(user: string, type: string, thumbnails = true) {
     const rows = check(await this.db.from('items').select(SUMMARY).eq('user_id', user).eq('type', type).order('updated_at', { ascending: false }), 'list') as Row[];
     // Liens signés en une seule requête pour toutes les vignettes de la liste.
-    const withThumb = rows.filter((r) => r.has_thumbnail);
+    const withThumb = thumbnails ? rows.filter((r) => r.has_thumbnail) : [];
     const links = new Map<string, string>();
     if (withThumb.length) {
       const signed = check(await this.db.storage.from(BUCKET).createSignedUrls(withThumb.map((r) => this.path(user, type, r.id)), THUMB_LINK_SECONDS), 'vignettes');

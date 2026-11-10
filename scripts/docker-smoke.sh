@@ -19,6 +19,8 @@ for i in $(seq 1 30); do curl -s -o /dev/null "http://localhost:$PORT/healthz" &
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/healthz")" = 503 ] || fail "/healthz devrait répondre 503 sans base"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/api/library/star")" = 401 ] || fail "l'API devrait exiger une connexion"
 curl -sI "http://localhost:$PORT/" | grep -qi '^cache-control: no-cache' || fail "index.html devrait être en no-cache"
+curl -sI "http://localhost:$PORT/" | grep -qi "^content-security-policy: .*script-src 'self'" || fail "la politique de contenu manque"
+curl -sI "http://localhost:$PORT/" | grep -qi '^strict-transport-security: ' || fail "HSTS manque"
 ASSET=$(curl -s "http://localhost:$PORT/" | grep -o '/assets/[^"]*\.js' | head -1)
 [ -n "$ASSET" ] || fail "aucun fichier compilé dans index.html"
 curl -sI "http://localhost:$PORT$ASSET" | grep -qi 'immutable' || fail "$ASSET devrait être gardé en cache"

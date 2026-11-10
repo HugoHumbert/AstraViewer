@@ -101,6 +101,8 @@ export class Children {
     }
     // Une lune est une planète ; un compagnon, une étoile ou un trou noir.
     const childType = kind === 'moon' ? 'planet' : child.kind!;
+    // Retouches du parent encore en attente : une étape de sa pile (retrouvée au retour).
+    app.undo.commit(s);
     const cam = app.viewer.camera.position;
     this.current = {
       kind,

@@ -96,6 +96,12 @@ describe('service en ligne : comptes', () => {
     }
   });
 
+  it('refuse un corps de requête démesuré (2 Mo au plus hors application locale)', async () => {
+    const r = await call('PUT', '/api/library/planet/enorme', 'jeton-alice', { name: 'Énorme', params: {}, thumbnail: 'x'.repeat(3 * 1024 * 1024) });
+    expect(r.status).toBe(413);
+    expect((await call('GET', '/api/library/planet/enorme', 'jeton-alice')).status).toBe(404);
+  });
+
   it('supprime le compte avec toutes ses créations, sans toucher aux autres', async () => {
     const thumbnail = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     await call('PUT', '/api/library/planet/terra', 'jeton-alice', { name: 'Terra', params: {}, thumbnail });

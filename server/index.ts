@@ -2,7 +2,7 @@
 import './env.ts';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createApp, ROOT } from './app.ts';
+import { createApp, DEFAULT_RATE_LIMIT, ROOT } from './app.ts';
 import { DemoInvites } from './demo.ts';
 import { FileStore } from './store.ts';
 import { LibraryFolder, libraryRoot } from './libraryFolder.ts';
@@ -54,7 +54,14 @@ if (service) {
     announceMs: seconds('SHUTDOWN_ANNOUNCE_SECONDS', 5),
     graceMs: seconds('SHUTDOWN_GRACE_SECONDS', 60),
   });
-  const app = createApp(new SupabaseStore(url, secret), { accounts: new SupabaseAccounts(url, publishable, secret), service: options, lifecycle });
+  const app = createApp(new SupabaseStore(url, secret), {
+    accounts: new SupabaseAccounts(url, publishable, secret),
+    service: options,
+    lifecycle,
+    // Un relais devant le conteneur (celui de l'hébergeur) ; limite de débit par adresse, 0 pour l'enlever.
+    trustProxy: limit('TRUST_PROXY', 1),
+    rateLimit: limit('RATE_LIMIT_PER_MINUTE', DEFAULT_RATE_LIMIT),
+  });
   lifecycle.listen(app, PORT, () =>
     console.log(
       `Service AstraViewer sur http://localhost:${PORT} (comptes : ${new URL(url).host} ; IA : ${options.model}, ${options.promptsPerDay} prompts par jour, ${options.maxItems} créations${options.invites ? ' ; bêta sur invitation' : ''})`,

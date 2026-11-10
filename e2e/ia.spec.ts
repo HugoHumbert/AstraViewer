@@ -91,6 +91,60 @@ test('démo avec invitation : prompts restants, quota atteint expliqué, pas d�
   await expect(box.getByRole('link', { name: 'Télécharger Ollama' })).toHaveCount(0);
 });
 
+test('prompt en attente : un seul à la fois, et le résultat va au bon objet', async ({ page }) => {
+  // Chaque appel attend qu'on le libère : on agit sur l'interface pendant l'attente.
+  const waiting: (() => void)[] = [];
+  let calls = 0;
+  await page.route('**/api/llm/generate', async (r) => {
+    const n = ++calls;
+    const body = r.request().postDataJSON();
+    await new Promise<void>((done) => waiting.push(done));
+    await r.fulfill({ json: { name: `Réponse ${n}`, params: body.current.params } });
+  });
+  const release = async () => {
+    await expect.poll(() => waiting.length).toBe(1);
+    waiting.shift()!();
+  };
+  await open(page);
+  const name = page.locator('#name');
+  const toast = page.locator('#toast');
+
+  // Double Entrée : un seul appel (un second serait décompté pour rien).
+  await page.fill('#prompt', 'une planète rouge');
+  await page.press('#prompt', 'Enter');
+  await page.press('#prompt', 'Enter');
+  await expect(page.locator('#edit')).toBeDisabled();
+  await expect(toast).toContainText('déjà en cours');
+
+  // Changement d'onglet pendant l'attente : le résultat va dans la planète, pas dans l'étoile affichée,
+  // et le texte tapé entretemps pour l'étoile reste.
+  await page.click('.modes button[data-type="star"]');
+  await page.fill('#prompt', 'pour l’étoile');
+  await release();
+  await expect(toast).toContainText('« Réponse 1 » est prêt dans son onglet');
+  expect(calls).toBe(1);
+  await expect(page.locator('#edit')).toBeEnabled();
+  await expect(page.locator('#prompt')).toHaveValue('pour l’étoile');
+  await expect(name).toHaveValue('Nouvelle étoile');
+  await expect(page.locator('#history li')).toHaveCount(0);
+  await page.click('.modes button[data-type="planet"]');
+  await expect(name).toHaveValue('Réponse 1');
+  await expect(page.locator('#dirty')).toHaveClass(/on/);
+  await expect(page.locator('#history li')).toHaveCount(1);
+
+  // « Nouveau » pendant l'attente : le résultat n'écrase pas l'objet qui a remplacé celui du prompt.
+  await page.fill('#prompt', 'plus de nuages');
+  await page.press('#prompt', 'Enter');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#new');
+  await expect(name).toHaveValue('Nouvelle planète');
+  await release();
+  await expect(toast).toContainText('non appliqué');
+  await expect(name).toHaveValue('Nouvelle planète');
+  await expect(page.locator('#history li')).toHaveCount(0);
+  await expect(page.locator('#edit')).toBeEnabled();
+});
+
 test('source de l’IA : Local, Claude ou ChatGPT, une seule à la fois', async ({ page }) => {
   let claude = { source: null as string | null, hint: null as string | null };
   await page.route('**/api/llm/status', (r) =>

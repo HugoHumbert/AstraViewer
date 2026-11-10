@@ -2,8 +2,15 @@ import type { LibraryItem } from '../../shared/registry.ts';
 import type { Params } from '../../shared/spec.ts';
 import type { Editor } from '../editors/types.ts';
 import type { Viewer } from '../render/viewer.ts';
+import type { Undo } from './undo.ts';
 
-export interface HistoryEntry { prompt: string; result: string; error: boolean }
+export interface HistoryEntry {
+  prompt: string;
+  result: string;
+  error: boolean;
+  /** Prompt défait (Ctrl+Z) : grisé, et plus envoyé à l'IA comme contexte. */
+  undone?: boolean;
+}
 
 /** Objet en cours dans un onglet (un par type). */
 export interface State {
@@ -48,4 +55,6 @@ export interface App {
   refreshLibrary(): Promise<void>;
   /** Enregistre l'objet affiché ; vrai si c'est fait. */
   save(): Promise<boolean>;
+  /** Annuler / rétablir (`undo.ts`) : étapes de l'objet `s`, prompts, reprises automatiques. */
+  readonly undo: Undo;
 }

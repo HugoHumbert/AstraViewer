@@ -350,3 +350,91 @@ test('taille réelle : un « ? » donne l’aide au survol et l’affiche d’un
     await expect(page.locator('.help-mark').first()).toBeVisible();
   }
 });
+
+test('annuler / rétablir et avant / après : curseurs, prompts, dé', async ({ page }) => {
+  const errors = collectErrors(page);
+  const contexts: string[][] = [];
+  await page.route('**/api/llm/generate', (route) => {
+    const req = route.request().postDataJSON();
+    contexts.push(req.history);
+    route.fulfill({ json: { name: 'Géante', params: { ...req.current.params, seed: 4242 } } });
+  });
+  await open(page);
+  const params = () => page.evaluate(() => JSON.stringify(window.astra.state.params));
+  const seed = () => page.evaluate(() => window.astra.state.params.seed);
+  const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(page.locator('#undo')).toBeDisabled();
+  await expect(page.locator('#compare')).toBeDisabled();
+
+  // Curseur relâché : une étape ; Ctrl+Z et Ctrl+Maj+Z, curseur compris.
+  const start = await params();
+  await page.click('.tabs button[data-tab="manual"]');
+  const range = page.locator('.controls details').first().locator('input[type=range]').nth(1);
+  await range.fill('20000');
+  await range.dispatchEvent('change');
+  const moved = await params();
+  expect(moved).not.toBe(start);
+  await expect(page.locator('#undo')).toBeEnabled();
+  await page.keyboard.press('Control+z');
+  expect(await params()).toBe(start);
+  await expect(page.locator('#dirty')).not.toHaveClass(/on/);
+  await expect(page.locator('#redo')).toBeEnabled();
+  await page.keyboard.press('Control+Shift+z');
+  expect(await params()).toBe(moved);
+  await expect(range).toHaveValue('20000');
+
+  // Un prompt : étape à lui, comparaison maintenue (touche C, puis bouton).
+  await page.click('.tabs button[data-tab="prompt"]');
+  await page.fill('#prompt', 'plus grande');
+  await page.press('#prompt', 'Enter');
+  await expect(page.locator('#history li')).toHaveCount(1);
+  expect(await seed()).toBe(4242);
+  await blur();
+  await page.keyboard.down('c');
+  await expect(page.locator('#compare-badge')).toHaveText('Avant « plus grande »');
+  expect(await page.evaluate(() => window.astra.comparing)).toBe(true);
+  await page.keyboard.up('c');
+  await expect(page.locator('#compare-badge')).toBeHidden();
+  const box = (await page.locator('#compare').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('#compare-badge')).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator('#compare-badge')).toBeHidden();
+  // Comparer ne change pas l'objet.
+  expect(await seed()).toBe(4242);
+
+  // « Revenir avant » ce prompt : barré, plus envoyé comme contexte ; rétablissable.
+  await page.locator('#history .history-back').click();
+  expect(await params()).toBe(moved);
+  await expect(page.locator('#history li.undone')).toHaveCount(1);
+  await page.fill('#prompt', 'bleue');
+  await page.press('#prompt', 'Enter');
+  await expect(page.locator('#history li')).toHaveCount(2);
+  expect(contexts).toEqual([[], []]);
+  await blur();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#history li.undone')).toHaveCount(2);
+  await page.keyboard.press('Control+y');
+  await expect(page.locator('#history li.undone')).toHaveCount(1);
+
+  // Dé : Ctrl+Z rend l'objet d'avant (nom, prompts), Ctrl+Y le tirage.
+  const named = await page.evaluate(() => window.astra.state.name);
+  // Objet modifié : le dé demande confirmation.
+  page.once('dialog', (d) => d.accept());
+  await page.click('#randomize');
+  await expect(page.locator('#history li')).toHaveCount(0);
+  const rolled = await params();
+  await blur();
+  await page.keyboard.press('Control+z');
+  expect(await page.evaluate(() => window.astra.state.name)).toBe(named);
+  await expect(page.locator('#history li')).toHaveCount(2);
+  await page.keyboard.press('Control+y');
+  expect(await params()).toBe(rolled);
+
+  // Dans la zone de texte, Ctrl+Z reste celui du texte.
+  await page.fill('#prompt', 'abc');
+  await page.press('#prompt', 'Control+z');
+  expect(await params()).toBe(rolled);
+  expect(errors).toEqual([]);
+});

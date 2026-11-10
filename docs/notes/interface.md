@@ -5,6 +5,48 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
 - **Onglets du panneau** : « Prompt » et « Mode manuel » (« Manual mode » ; `panel.manual`). Il s'appelait
   « Réglages » / « Settings », jugé inadapté par Hugo (2026-11-08) : confusion avec le menu Paramètres.
 
+- **Prompt en attente** (passe du 2026-11-10 ; `Prompt.run`, `src/app/prompt.ts`) : un seul prompt à la fois
+  (`running` : « Valider » désactivé, une seconde Entrée affiche « déjà en cours » ; avant, deux appels partaient,
+  donc deux prompts décomptés en service). Pendant l'attente on peut changer d'onglet ou d'objet : le résultat
+  ne va qu'à l'objet du prompt. Critère : `app.states[type]` est le même objet **et** son tableau `history`
+  est le même (il est remplacé à chaque changement d'objet : nouveau, chargement, dé, import, lune ou compagnon
+  ouvert ou refermé ; **à garder vrai** pour toute nouvelle façon de changer d'objet). Autre onglet affiché :
+  écrit dans l'objet d'origine (`sanitize`, `dirty`), message « prêt dans son onglet », montré au retour
+  (`switchEditor`). Objet remplacé : rien n'est appliqué, message. La zone de texte, commune aux onglets, n'est
+  vidée que si elle contient encore le prompt envoyé. Avant : résultat perdu alors que l'historique disait
+  « réussi », texte tapé pour l'autre onglet effacé, « Nouveau » pendant l'attente écrasé par le résultat.
+  Essai : `e2e/ia.spec.ts` (« prompt en attente »).
+- **Annuler / rétablir et avant / après** (demande d'Hugo du 2026-11-10 ; `src/app/undo.ts`, testé dans
+  `tests/undo.test.ts` et `e2e/interface.spec.ts`). Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y (lettres selon la disposition du
+  clavier ; dans une zone de texte, le navigateur les garde pour le texte) et boutons ↶ ↷ en haut à gauche de la
+  vue (`.stage-top`, avec le fond). Une étape = nom et fiche d'avant un changement, 50 par objet.
+  - **Rien à faire pour ceux qui modifient l'objet** : tout passe par `markDirty`, qui appelle `Undo.touched` ;
+    l'état est comparé au dernier validé après 500 ms de calme (un glissement de curseur, un nom tapé = une étape),
+    tout de suite pour un curseur relâché (`'commit'`) et autour d'un prompt. Un changement qui n'est pas une
+    retouche passe par `undo.untracked` : reprise automatique des originaux d'une vue (`Scene.sync`, `Scene.open`),
+    nom par défaut changé avec la langue (sinon Ctrl+Z remettait l'autre langue).
+  - **La pile suit l'objet** : rangée sous son tableau `history` (comme le prompt en attente, voir plus haut : à
+    garder vrai). Nouveau, chargement, import : pile neuve, non annulable. Lune ou compagnon : sa pile, et celle
+    du parent revient au retour (l'édition de l'enfant y devient une étape). Seul le **dé** garde la pile
+    (`undo.replace`) : Ctrl+Z rend l'objet d'avant le tirage tel quel (identifiant, prompts, enregistré ou non),
+    Ctrl+Y le tirage.
+  - « Non enregistré » suit l'état enregistré : revenir à celui-ci efface le point.
+  - **Prompts** : chaque prompt qui change l'objet est une étape. Annulé, il est barré « (annulé) » et **n'est
+    plus envoyé à l'IA comme contexte** (sinon « encore plus » repartait du prompt défait) ; rétabli, il revient.
+    Bouton « Revenir avant » sur chaque prompt encore défaisable : défait ce prompt et tout ce qui a suivi, en
+    une fois, rétablissable. Un prompt qui n'a rien changé n'a pas d'étape.
+  - **Avant / après** : maintenir la touche C ou le bouton (souris, doigt, Espace) montre l'objet d'avant le
+    dernier prompt encore appliqué (sinon d'avant la plus ancienne retouche), sans le changer : `editor.update`
+    seul, pastille « Avant « prompt » » en bas au centre. Toute retouche, un changement d'onglet ou la perte du
+    focus y mettent fin ; pendant la comparaison, `flushBake` et le déplacement d'objets d'une vue sont ignorés.
+  - Zone de rendu étroite (requête de conteneur `stage`) : boutons en icônes seules sous 760 px, bandeau d'une
+    lune descendu sous la barre sous 520 px (il la recouvrait). Captures faites sur ordinateur, fenêtre étroite,
+    téléphone, vue et lune ouverte.
+- **Barre du haut** : un onglet de type reste sur une ligne (`nowrap`) ; de 901 à 1320 px les onglets sont plus
+  serrés, la barre tient sur une ligne dès 1200 px en français (1100 px en anglais ; avant : « Trous noirs » sur
+  deux lignes à 1280 px). L'aide de vol (`.fly-hint`, `.move-hint`) laisse 230 px aux panneaux Lumière et Photo
+  (elle recouvrait « Photo » dans une vue à 1280 px) et passe sur deux lignes au besoin.
+
 - **Sans IA** : l'encart `src/ui/aiSetup.ts` remplace le prompt (classe `no-ai` sur l'onglet) et en donne la cause
   d'après `LlmStatus.reason` : `offline` (lien ollama.com/download, Réessayer), `noModel` (bouton « Installer
   <modèle> » : `POST /api/llm/pull`, progression en NDJSON, **seul `RECOMMENDED_MODEL` peut être installé**, réglable
