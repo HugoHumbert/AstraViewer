@@ -379,16 +379,21 @@ Surface terrestrial(vec3 dir, vec2 hm) {
   if ((uOutput == 0 || uOutput == 2) && uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
     float base = cityRegions(dir, h, ice, s.lava);
     float urban = urbanArea(dir, base);
+    float dense = cityLights(dir, base).a; // même motif que les lumières de nuit
+    // Marque graduée comme les lumières (demande d'Hugo : elle était tout ou rien) : cœurs et métropoles très
+    // marqués, périphéries un peu, en fondu vers le bord de la région ; villages épars à peine.
+    float metro = smoothstep(0.6, 0.92, fbm(dir * 22.0 + uSeed * 1.3, 4) * 0.5 + 0.5);
+    float sprawl = fbm(dir * 90.0 + uSeed * 3.1, 3) * 0.5 + 0.5;
+    float density = clamp(gCityCore + base * (0.3 + 0.7 * metro) * (0.6 + 0.8 * sprawl) + 0.6 * dense, 0.0, 1.0);
     // Marque forte : l'emprise devient continue (toute la région) et couvre entièrement le sol ;
     // à 1, plus rien de la couleur du terrain ne transparaît.
-    float area = mix(urban, max(base, urban), uCityDay);
+    float area = mix(density, max(base, density), smoothstep(0.7, 1.0, uCityDay));
     float cover = smoothstep(0.0, mix(1.0, 0.25, uCityDay), area) * uCityDay;
     s.urban = cover;
     // Nuances : quartiers plus ou moins denses, cœurs plus sombres. La part ajoutée garde des
     // variations même avec une couleur noire (quartiers, avenues), comme les lumières de nuit.
     float blocks = fbm(dir * 220.0 + uSeed, 3) * 0.5 + 0.5;
     float streets = fbm(dir * 640.0 + uSeed * 1.9, 2) * 0.5 + 0.5;
-    float dense = cityLights(dir, base).a; // même motif que les lumières de nuit
     float shade = (0.55 + 0.9 * blocks - 0.25 * urban) * (0.7 + 0.7 * dense);
     vec3 city = uCityDayColor * shade + vec3(max(0.06 * (blocks - 0.3) + 0.05 * (streets - 0.5) + 0.14 * dense, 0.0));
     s.albedo = mix(s.albedo, city, cover);

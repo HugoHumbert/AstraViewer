@@ -45,7 +45,9 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   (deux à 0,005, une dizaine vers 0,1), puis son rayon grandit avec l'urbanisation, jusqu'à couvrir les continents à 1
   (les reliefs deviennent habitables aussi) ; villages épars hors des agglomérations (`rural`, croît comme u²).
   Curseur **Métropoles** (`cities.metro`, demande d'Hugo : centres trop intenses) : taille et éclat des cœurs denses
-  (`gCityCore`) et des grandes taches (`metro`). **Marque de jour à 1** : emprise continue (toute la région) qui
+  (`gCityCore`) et des grandes taches (`metro`). **Marque de jour graduée** (Hugo, 2026-11-12 : elle était tout
+  ou rien) : elle suit la densité de nuit (cœurs, métropoles, région en fondu vers son bord, lumières elles-mêmes) ;
+  très dense = très marqué, périphérie et villages = un peu. **Marque de jour à 1** : emprise continue (toute la région) qui
   couvre entièrement le sol ; nuances fortes (quartiers, avenues, motif des lumières) même en noir.
   **Villes de près** (demande d'Hugo : floues au zoom) : `CITY_FINE` / `cityFine` (`ringShadow.ts`), au rendu,
   sous les motifs précalculés : quartiers de Voronoï (`CITY_DISTRICT` = 0,008 rad) ayant chacun sa trame de rues
