@@ -100,7 +100,7 @@ export class PlanetEditor implements Editor {
     this.drafting = draft;
     // Premier affichage : palier d'après le cadrage actuel (sans attendre un premier calcul inutile).
     if (!this.lodWidth) this.lodWidth = planetLodWidth(this.diameterPx(), q.planetPreview, ...this.lodRange());
-    this.planet.update(this.params, draft ? q.planetDraft : this.lodWidth);
+    this.planet.update(this.params, draft ? q.planetDraft : this.lodWidth, this.lodWidth);
     this.ctx.viewer.setShadowExtent(this.planet.extent);
     if (this.params.moons.length > before) this.frameMoons();
   }

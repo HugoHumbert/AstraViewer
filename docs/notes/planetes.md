@@ -195,3 +195,20 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   située derrière un anneau (`ringTransmit` dans `RING_GLSL`, `ringShadow.ts`, partagé avec la surface) ; les anneaux
   sont dessinés **avant** elle (ordre 2, atmosphère 3) : un anneau derrière la planète reste sous le halo. Avant,
   l'ombre des anneaux disparaissait sous une atmosphère dense et l'anneau du fond coupait le halo.
+- **Forêts** (demande d'Hugo, 2026-11-12) : couleur `land.forest` (vert sombre `#1e3518` par défaut) et curseur
+  `land.forests` (étendue, 0,5 par défaut) dans « Couleurs du sol ». Massifs (bruit à l'échelle 9) dans les plaines
+  humides seulement (`wet` du motif d'humidité, nulles dès les plateaux) ; l'étendue abaisse le seuil du motif (0,25 :
+  quelques massifs, 0,5 : une Terre, 1 : presque toutes les plaines humides). Planètes enregistrées avant et lunes :
+  `forests` = 0 (une planète extraterrestre ne verdit pas toute seule). Pour juger : carte à plat sans nuages.
+  Pendant un glissement de curseur (textures réduites, `planetDraft`), le relief fin reste réglé sur la largeur du
+  rendu complet (`PlanetObject.update(p, width, detailWidth)`) : réglé sur les textures réduites, il s'allumait
+  partout (touffes très visibles sur les forêts) et s'éteignait au relâchement (signalé par Hugo).
+- **Transition autour des calottes** (demande d'Hugo, 2026-11-12 : passage aux pôles trop brutal) : curseur
+  `ice.transition` (0,5 par défaut ; planètes enregistrées avant : 0, bord franc). Bande centrée sur le bord
+  (`capApproach`, largeur `CAP_FADE_WIDTH` × transition, dans `caps.glsl`) : la glace y devient un motif seuillé au
+  lieu du bord net d'`iceAt` ; sur terre, sol pâli et terne (toundra) puis névés, sur les hauteurs d'abord ; en
+  mer, eau pâlie et banquise en plaques (deux échelles), glace un peu grise loin de la calotte. Premier essai avec
+  la bande seulement à l'extérieur : la calotte grandissait avec le curseur ; glaçons trop fins : de la poussière.
+  **Dégradé de couleur** (Hugo : « pas seulement des patchs de blanc ») : `capGradient`, plus large que la bande des
+  plaques (de -1,8 à +1 largeur) : le sol se désature et pâlit vers la glace, l'eau tend vers la couleur de la glace
+  (pas vers son propre gris : l'eau profonde est si sombre qu'elle devenait plus foncée). Les plaques viennent dessus.

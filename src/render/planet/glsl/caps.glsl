@@ -24,14 +24,45 @@ float capDepth(vec3 dir) {
   return max(north, south);
 }
 
-/** Part de glace polaire au point (0 à 1) : bord net, morcelé sur une bande qui s'élargit avec l'irrégularité. */
-float iceAmount(vec3 dir) {
+/**
+ * Part de glace polaire au point (0 à 1) : bord net, morcelé sur une bande qui s'élargit avec l'irrégularité.
+ * `t` : `capDepth(dir)`, calculé une fois par l'appelant.
+ */
+float iceAt(vec3 dir, float t) {
   if (uCaps <= 0.0) return 0.0;
-  float t = capDepth(dir);
   float band = 0.004 + 0.03 * uCapsEdge;
   if (t < -2.0 * band) return 0.0;
   float fringe = fbm(dir * 40.0 + uSeed * 0.7 + 2.0, 4);
   return smoothstep(-0.006, 0.006, t + band * fringe);
+}
+
+float iceAmount(vec3 dir) {
+  return uCaps > 0.0 ? iceAt(dir, capDepth(dir)) : 0.0;
+}
+
+uniform float uCapsFade; // transition autour des calottes : 0 = bord franc, 1 = bande très large
+
+/**
+ * Transition autour du bord d'une calotte (0 loin dehors, 1 dans la calotte franche) : la glace y devient un
+ * motif seuillé (névés sur terre, banquise morcelée en mer, surface.frag) au lieu du bord net d'`iceAt`. La
+ * bande est centrée sur le bord (0,5 au bord : la glace y couvre à peu près la moitié du sol) : la calotte se
+ * morcelle dedans comme dehors, elle ne grandit pas avec la transition. Nulle sans transition.
+ */
+const float CAP_FADE_WIDTH = 0.18;
+float capApproach(float t) {
+  if (uCaps <= 0.0 || uCapsFade <= 0.0) return 0.0;
+  float w = CAP_FADE_WIDTH * uCapsFade;
+  return smoothstep(-w, w, t);
+}
+
+/**
+ * Dégradé de couleur vers la glace (0 loin, 1 au bord intérieur de la bande) : commence un peu avant les
+ * plaques, pour que le sol et la mer changent de teinte progressivement, pas seulement par taches blanches.
+ */
+float capGradient(float t) {
+  if (uCaps <= 0.0 || uCapsFade <= 0.0) return 0.0;
+  float w = CAP_FADE_WIDTH * uCapsFade;
+  return smoothstep(-1.8 * w, w, t);
 }
 
 /** Part de calotte au bord élargi et doux (relief : érosion et cratères effacés dessous). */

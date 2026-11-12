@@ -213,3 +213,11 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   seconde : 15 prompts et 100 lectures, **aucun échec**, dont un prompt à cheval sur la bascule. Bascule vue
   ~27 s et ~39 s après la demande (démarrage de l'action GitHub compris). Comptes et invitations de test
   supprimés à la fin.
+  **Piège (2026-11-12)** : modifier un réglage du conteneur dans la console Scaleway (ici une variable
+  d'environnement) a **remis l'ancienne image**, celle que le formulaire de la console avait gardée (le site servait
+  de nouveau `8ddaea7`, sans en-têtes de sécurité). Après tout changement dans la console : relancer le
+  déploiement (`gh workflow run deploy.yml`, il ne change que l'image et garde les variables), puis vérifier
+  (`version.json`, en-tête `content-security-policy`).
+- **Adresse des visiteurs** (2026-11-12) : derrière Scaleway, `X-Forwarded-For` porte **3 adresses** (le visiteur
+  puis deux relais internes) : `TRUST_PROXY=3` sur le conteneur (avec 1, tous les visiteurs partageaient la limite
+  de débit d'un relais interne). À reprendre pour le conteneur de production.

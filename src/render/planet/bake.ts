@@ -74,10 +74,10 @@ export class PlanetBaker {
       },
     });
     this.surfaceUniforms = Object.fromEntries(
-        ['uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uDry', 'uHighland',
+        ['uHeight', 'uTexel', 'uSeed', 'uSea', 'uDeep', 'uShallow', 'uLowland', 'uForest', 'uForests', 'uDry', 'uHighland',
           'uRock', 'uSnow', 'uMoisture', 'uSnowLine', 'uCaps', 'uIce', 'uLava', 'uVolcanoes', 'uLavaColor', 'uBands', 'uTurbulence',
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
-          'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCapsEdge', 'uCloudEquator', 'uCloudBands', 'uCyclones',
+          'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCapsEdge', 'uCapsFade', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCirrus', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
           'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro', 'uVolcanoSites'].map((k) => [k, { value: null as unknown }]),
     );
@@ -194,6 +194,8 @@ export class PlanetBaker {
     set('uDeep', color(p.ocean.deep));
     set('uShallow', color(p.ocean.shallow));
     set('uLowland', color(p.land.lowland));
+    set('uForest', color(p.land.forest));
+    set('uForests', p.land.forests);
     set('uDry', color(p.land.dry));
     set('uHighland', color(p.land.highland));
     set('uRock', color(p.land.rock));
@@ -227,6 +229,7 @@ export class PlanetBaker {
     set('uCloudColor', color(p.clouds.color));
     set('uCapsBalance', p.ice.balance);
     set('uCapsEdge', p.ice.edge);
+    set('uCapsFade', p.ice.transition);
     set('uCities', p.cities.amount);
     set('uCityColor', color(p.cities.color));
     set('uCityDayColor', color(p.cities.dayColor));

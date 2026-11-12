@@ -15,8 +15,9 @@ const HINTS: Record<string, string> = {
   planet: `Art direction hints:
 - Realism first: natural, slightly desaturated tones and dark deep oceans, unless the user asks for vivid or alien colors.
 - Only use features the description implies: no craters, lava or rings unless asked or typical for that kind of world.
-- Earth-like: terrestrial, ocean.level ~0.6, blue atmosphere, clouds coverage ~0.5, green/brown land, small polar caps.
-- Desert world: ocean.level 0, sand/ochre colors for lowland, dry, highland; moisture low; thin orange or pale atmosphere; few clouds.
+- Earth-like: terrestrial, ocean.level ~0.6, blue atmosphere, clouds coverage ~0.5, green/brown land, land.forests ~0.5 with a dark green land.forest, small polar caps.
+- Forests: land.forests 0.8-1 for jungle or forest worlds; 0 for deserts, ice, lava, barren or airless worlds.
+- Desert world: ocean.level 0, sand/ochre colors for lowland, dry, highland; moisture low; land.forests 0; thin orange or pale atmosphere; few clouds.
 - Ice world: ice.caps 0.8-1, pale blue/white colors, thin pale atmosphere.
 - Lava / volcanic world: lava.amount 0.5-0.9, very dark rock colors (near black, dark grey, dark red), ocean.level 0 or low, thin reddish or no atmosphere, clouds low and greyish (ash).
 - Moon or airless rock: craters 0.4-0.9, ocean.level 0, atmosphere disabled, clouds coverage 0, greys or browns, ice.caps 0.
@@ -26,6 +27,7 @@ const HINTS: Record<string, string> = {
 - Land distribution: terrain.north (+1 north, -1 south) and terrain.equator (+1 equatorial belt, -1 polar continents) when the user describes where continents are.
 - Clouds: clouds.equator (+1 equatorial, -1 polar) and clouds.bands (Earth-like latitude bands ~0.3-0.6). Storms: storms.count 1-3 for a few hurricanes, 6-12 for a stormy world; storms.latitude 10-30 tropical, 60-80 polar; storms need some cloud coverage to show well.
 - Asymmetric ice: ice.balance (+1 only north cap, -1 only south cap).
+- Cap edges: ice.transition 0.4-0.7 for a natural fade (tundra, snow patches, pack ice), 0 for a sharp alien edge.
 - Inhabited worlds: cities.amount 0.2-0.5 (Earth ~0.3), up to 1 for a city-planet; uninhabited: 0. cities.metro for the weight of the big metropolises.
 - Gas giants: cities.amount 0 unless the user asks for floating cities (then 0.2-0.6: scattered glowing clusters drifting in the clouds).
 - Craters: terrain.craters with terrain.craterSize (0.3 small pits, 3 giant basins).

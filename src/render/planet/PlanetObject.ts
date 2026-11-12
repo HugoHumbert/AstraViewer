@@ -113,8 +113,13 @@ export class PlanetObject extends THREE.Group {
     this.add(this.atmosphereDepth);
   }
 
-  /** Recalcule les textures (largeur de l'équirectangulaire) et met à jour les matériaux. */
-  update(p: PlanetParams, width: number) {
+  /**
+   * Recalcule les textures (largeur de l'équirectangulaire) et met à jour les matériaux. `detailWidth` :
+   * largeur d'après laquelle le relief fin se règle ; pendant un glissement de curseur (textures réduites),
+   * celle du rendu complet. Réglé sur les textures réduites, il s'allumait partout et s'éteignait au
+   * relâchement du curseur (signalé par Hugo).
+   */
+  update(p: PlanetParams, width: number, detailWidth = width) {
     this.params = p;
     // Textures refaites seulement si ce qu'elles dessinent a changé : l'atmosphère, les anneaux,
     // l'orientation ou une lune se retouchent sans tout recalculer (avant : 4096 px à chaque curseur).
@@ -139,7 +144,7 @@ export class PlanetObject extends THREE.Group {
     this.ringUniforms.uCityMap.value = cities ? b.texture('cities') : null;
     this.ringUniforms.uCityIntensity.value = cities ? p.cities.intensity * 1.5 : 0;
     // Relief fin de près (voir ringShadow.ts) : sol des planètes telluriques seulement.
-    this.ringUniforms.uDetailTexel.value = (2 * Math.PI) / width;
+    this.ringUniforms.uDetailTexel.value = (2 * Math.PI) / detailWidth;
     this.ringUniforms.uDetail.value = p.kind === 'terrestrial' ? Math.min(p.terrain.relief, 2) : 0;
     this.ringUniforms.uCityDetail.value = p.kind === 'gas' && p.cities.amount > 0 ? Math.min(1, p.cities.day * 2.5) : 0;
     this.ringUniforms.uCityFine.value = p.kind === 'terrestrial' && cities ? 1 : 0;
@@ -184,7 +189,7 @@ export class PlanetObject extends THREE.Group {
 
     this.updateAtmosphere(p);
     this.updateRings(p);
-    this.updateMoons(p, width);
+    this.updateMoons(p, width, detailWidth);
     // L'ombre portée ne sert qu'aux anneaux (la planète et ses lunes s'y projettent) : sans anneaux, pas
     // de rendu de la carte d'ombre à chaque image (environ 10 % d'une image sur une petite machine).
     this.surface.castShadow = p.rings.enabled;
@@ -193,7 +198,7 @@ export class PlanetObject extends THREE.Group {
     this.tilt.rotation.set(0, THREE.MathUtils.degToRad(p.orientation.azimuth), THREE.MathUtils.degToRad(p.orientation.tilt));
   }
 
-  private updateMoons(p: PlanetParams, width: number) {
+  private updateMoons(p: PlanetParams, width: number, detailWidth: number) {
     const moons = p.moons ?? [];
     while (this.moons.length > moons.length) {
       const m = this.moons.pop()!;
@@ -211,11 +216,13 @@ export class PlanetObject extends THREE.Group {
       }
       entry.radius = radius;
       // Résolution selon la taille de la lune par rapport à la planète (au moins 256 px).
-      const w = Math.min(width, Math.max(256, 2 ** Math.ceil(Math.log2(width * radius * 2))));
+      const widthFor = (planet: number) => Math.min(planet, Math.max(256, 2 ** Math.ceil(Math.log2(planet * radius * 2))));
+      const w = widthFor(width);
+      const dw = widthFor(detailWidth);
       // Le rayon (en km) ne change pas les textures : il n'entre pas dans la clé.
-      const key = JSON.stringify({ ...moon.params, radiusKm: 0 }) + w;
+      const key = JSON.stringify({ ...moon.params, radiusKm: 0 }) + w + ':' + dw;
       if (key !== entry.key) {
-        entry.object.update(moon.params, w);
+        entry.object.update(moon.params, w, dw);
         entry.key = key;
       }
       entry.object.name = `lune_${i + 1}`;

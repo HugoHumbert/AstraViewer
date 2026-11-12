@@ -18,8 +18,8 @@ uniform vec3 uSeed;
 
 uniform float uSea;
 uniform vec3 uDeep, uShallow;
-uniform vec3 uLowland, uDry, uHighland, uRock, uSnow;
-uniform float uMoisture, uSnowLine;
+uniform vec3 uLowland, uForest, uDry, uHighland, uRock, uSnow;
+uniform float uMoisture, uSnowLine, uForests;
 uniform vec3 uIce;
 #include <caps>
 #include <flake>
@@ -304,14 +304,37 @@ Surface terrestrial(vec3 dir, vec2 hm) {
   float h = hm.x;
   Surface s;
   s.urban = 0.0;
+  // Calottes : profondeur (> 0 dedans) et transition autour du bord (`near`, 1 dans la calotte franche).
+  // Avec une transition, la glace de la bande est un motif seuillé (`bandIce`) au lieu du bord net.
+  float capT = uCaps > 0.0 ? capDepth(dir) : -1.0;
+  float near = capApproach(capT);
+  float coldTint = capGradient(capT);
+  float bandIce = 0.0;
   if (h < gSea) {
     float depth = clamp((gSea - h) / 0.3, 0.0, 1.0);
     s.albedo = mix(uShallow, uDeep, pow(depth, 0.5));
     s.rough = 0.16;
+    // Eau froide : plus pâle et plus grise en approchant de la banquise (glace mince, neige fondue).
+    if (coldTint > 0.0) {
+      // L'eau profonde est très sombre : on la mène vers la couleur de la glace (pas vers son propre gris).
+      s.albedo = mix(s.albedo, uIce * 0.75, 0.6 * coldTint);
+    }
+    if (near > 0.0) {
+      // Banquise : plaques de plus en plus serrées jusqu'à la glace continue.
+      float floes = fbm(dir * 14.0 + uSeed * 1.9 + 31.0, 4) * 0.7 + fbm(dir * 40.0 + uSeed * 2.3 + 5.0, 3) * 0.3;
+      float thr = mix(0.5, -0.7, near);
+      bandIce = smoothstep(thr, thr + 0.03, floes);
+    }
   } else {
     float t = landT(h);
     float wet = smoothstep(-0.35, 0.35, hm.y + (uMoisture - 0.5) * 2.2);
     vec3 low = mix(uDry, uLowland, wet);
+    // Forêts : massifs dans les plaines humides, ni en altitude ni dans les zones sèches ; l'étendue abaisse
+    // le seuil du motif (0 = aucune, 1 = presque toutes les plaines humides).
+    float grow = wet * (1.0 - smoothstep(0.06, 0.32, t));
+    float patches = fbm(dir * 9.0 + uSeed * 3.1 + 70.0, 5) * 0.5 + 0.5;
+    float forest = smoothstep(0.0, 0.18, grow * (0.35 + patches) - (1.0 - uForests) * 0.9) * smoothstep(0.0, 0.05, uForests);
+    low = mix(low, uForest, forest);
     vec3 c = mix(low, uHighland, smoothstep(0.12, 0.5, t));
     c = mix(c, uRock, smoothstep(0.4, 0.8, t));
     // Limite des neiges : progressive et découpée à deux échelles (névés, coulées dans les creux) ; avant,
@@ -324,15 +347,29 @@ Surface terrestrial(vec3 dir, vec2 hm) {
     c = mix(c, uSnow, snow);
     // Légère variation de teinte pour casser l'uniformité.
     c *= 0.9 + 0.2 * (fbm(dir * 12.0 + uSeed * 2.0, 4) * 0.5 + 0.5);
-    s.albedo = c;
     s.rough = 0.85;
+    // Approche de la calotte : sol de plus en plus terne et pâle (toundra, givre), en dégradé vers la glace.
+    if (coldTint > 0.0) {
+      vec3 tundra = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))) * 1.2, uIce * 0.8, coldTint);
+      c = mix(c, tundra, 0.85 * coldTint);
+    }
+    if (near > 0.0) {
+      // Puis névés de plus en plus nombreux, sur les hauteurs d'abord, jusqu'à la glace continue.
+      float patchy = fbm(dir * 18.0 + uSeed * 0.9 + 11.0, 4) * 0.5 + 0.5 + 0.35 * t;
+      float thr = mix(0.95, 0.0, near);
+      bandIce = smoothstep(thr, thr + 0.08, patchy);
+    }
+    s.albedo = c;
   }
 
   // Cratères visibles dans les couleurs : fond assombri, rebord et éjectas éclaircis.
   if (h >= gSea && gCrater != 0.0) s.albedo *= clamp(1.0 + (gCrater < 0.0 ? 1.1 : 2.5) * gCrater, 0.55, 1.35);
 
-  float ice = iceAmount(dir);
-  s.albedo = mix(s.albedo, uIce, ice);
+  // Au fond de la bande, dans la calotte : glace continue (le motif seuillé y laisserait des trous).
+  if (near > 0.0) bandIce = max(bandIce, smoothstep(0.6, 1.0, capT / (CAP_FADE_WIDTH * uCapsFade)));
+  float ice = near > 0.0 ? bandIce : iceAt(dir, capT);
+  // Glace de la bande un peu grise loin de la calotte (glace mince, neige tassée).
+  s.albedo = mix(s.albedo, near > 0.0 ? uIce * mix(0.8, 1.0, near) : uIce, ice);
   s.rough = mix(s.rough, 0.45, ice);
   s.lava = lavaMask(dir, h);
 

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { randomize } from '../shared/randomize.ts';
 import { defaults, jsonSchema, sanitize } from '../shared/spec.ts';
 import { specs } from '../shared/registry.ts';
-import { CITY_PATTERNS } from '../shared/planet.ts';
+import { CITY_PATTERNS, type PlanetParams } from '../shared/planet.ts';
+import { MOON_STYLES, newMoon } from '../shared/moons.ts';
 
 describe.each(Object.values(specs))('spécification $type', (spec) => {
   it('les valeurs par défaut sont valides', () => {
@@ -126,6 +127,26 @@ describe('nuages en couches', () => {
     expect(old.clouds.thickness).toBe(0.5);
     const fresh = sanitize(specs.planet, {}) as { clouds: { cirrus: number } };
     expect(fresh.clouds.cirrus).toBeGreaterThan(0);
+  });
+});
+
+describe('forêts', () => {
+  it('une planète enregistrée avant les forêts n’en reçoit pas ; une nouvelle en a, les lunes non', () => {
+    const old = sanitize(specs.planet, { land: { lowland: '#7a3fa0' } }) as unknown as PlanetParams;
+    expect(old.land.forests).toBe(0);
+    expect(old.land.lowland).toBe('#7a3fa0');
+    const fresh = sanitize(specs.planet, {}) as unknown as PlanetParams;
+    expect(fresh.land.forests).toBeGreaterThan(0);
+    const base = defaults(specs.planet) as unknown as PlanetParams;
+    for (const style of MOON_STYLES) expect(newMoon(base, base, 'Lune', 1, { style, radiusKm: 1700 }).params.land.forests).toBe(0);
+  });
+});
+
+describe('transition autour des calottes', () => {
+  it('une planète enregistrée avant garde le bord franc ; une nouvelle a une transition', () => {
+    const old = sanitize(specs.planet, { ice: { caps: 0.3 } }) as unknown as PlanetParams;
+    expect([old.ice.caps, old.ice.transition]).toEqual([0.3, 0]);
+    expect((sanitize(specs.planet, {}) as unknown as PlanetParams).ice.transition).toBeGreaterThan(0);
   });
 });
 

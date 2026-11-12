@@ -29,6 +29,12 @@ export const planetSpec: ObjectSpec = {
     // Planète enregistrée avant les voiles d'altitude : aucun ne lui est ajouté.
     const clouds = src.clouds as Record<string, unknown> | undefined;
     if (clouds && typeof clouds === 'object' && clouds.cirrus === undefined) src = { ...src, clouds: { ...clouds, cirrus: 0 } };
+    // Planète enregistrée avant les forêts : elle garde ses couleurs (une planète extraterrestre ne verdit pas).
+    const land = src.land as Record<string, unknown> | undefined;
+    if (land && typeof land === 'object' && land.forests === undefined) src = { ...src, land: { ...land, forests: 0 } };
+    // Planète enregistrée avant la transition autour des calottes : elle garde leur bord franc.
+    const ice = src.ice as Record<string, unknown> | undefined;
+    if (ice && typeof ice === 'object' && ice.transition === undefined) src = { ...src, ice: { ...ice, transition: 0 } };
     // Lunes d'abord en groupe de curseurs (nombre, taille…) : converties en liste.
     if (src.moons && typeof src.moons === 'object' && !Array.isArray(src.moons)) {
       const base = defaults(planetSpec) as unknown as PlanetParams;
@@ -88,6 +94,8 @@ export const planetSpec: ObjectSpec = {
       key: 'land', label: 'Couleurs du sol', visibleIf: isRocky, category: 'surface',
       fields: [
         { type: 'color', key: 'lowland', label: 'Plaines', default: '#3f5f2a', doc: 'Low altitude color (vegetation, sand, basalt...)' },
+        { type: 'color', key: 'forest', label: 'Forêts', default: '#1e3518', doc: 'Forest color, in patches over the humid lowlands (Earth: dark green #1e3518; alien: dark teal, purple, rust...)' },
+        { type: 'number', key: 'forests', label: 'Étendue des forêts', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Forest cover of the humid lowlands: 0 = none (deserts, ice, lava, barren and airless worlds), 0.5 = Earth-like, 1 = jungle world' },
         { type: 'color', key: 'dry', label: 'Zones sèches', default: '#a68b5b', doc: 'Arid regions color, mixed with lowland by a moisture pattern' },
         { type: 'color', key: 'highland', label: 'Plateaux', default: '#6b5a44', doc: 'Mid altitude color' },
         { type: 'color', key: 'rock', label: 'Roche', default: '#77716b', doc: 'High altitude bare rock color' },
@@ -102,6 +110,7 @@ export const planetSpec: ObjectSpec = {
         { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.12, doc: 'Polar ice caps extent: 0.1-0.15 = Earth-like small caps, 0.3 = large caps, 1 = fully frozen world' },
         { type: 'number', key: 'balance', label: 'Calotte nord / sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Cap asymmetry: 1 = only a north cap (double size), -1 = only a south cap, 0 = equal caps' },
         { type: 'number', key: 'edge', label: 'Déformation du bord', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Irregularity of the ice cap edge: 0 = smooth regular edge, 0.5 = natural lobes, bays and scattered ice floes, 1 = very ragged, broken edge' },
+        { type: 'number', key: 'transition', label: 'Transition', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Soft transition around the caps: paler tundra and growing snow patches on land, broken sea ice (pack ice) on the oceans; 0 = sharp edge, 0.5 = natural, 1 = very wide' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#e6eef7', doc: 'Ice color' },
       ],
     },
@@ -234,8 +243,8 @@ export interface PlanetParams {
     tectonics: number;
     plates: number; size: number; detail: number; warp: number; mountains: number; ridges: number; erosion: number; craters: number; craterSize: number; north: number; equator: number; relief: number };
   ocean: { level: number; deep: string; shallow: string };
-  land: { lowland: string; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
-  ice: { caps: number; balance: number; edge: number; color: string };
+  land: { lowland: string; forest: string; forests: number; dry: string; highland: string; rock: string; snow: string; moisture: number; snowLine: number };
+  ice: { caps: number; balance: number; edge: number; transition: number; color: string };
   lava: { amount: number; volcanoes: number; color: string; intensity: number };
   cities: { amount: number; metro: number; color: string; intensity: number; day: number; dayColor: string; pattern: CityPattern; blockSize: number };
   gas: { bands: number; turbulence: number; contrast: number; color1: string; color2: string; color3: string };
