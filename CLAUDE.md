@@ -51,12 +51,12 @@ npm run build:app  # installeur Windows release/AstraViewer-Setup-<version>.exe 
 npm run demo       # démo pour invités : compile, serveur http://localhost:5175, tunnel cloudflared (docs/demo.md)
 npm run demo:invite -- "Prénom" [--days 7] [--prompts 60]   # aussi demo:list, demo:link -- <id>, demo:revoke -- <id>
 npm run dev:service   # comme dev, en mode service en ligne (comptes et bibliothèque Supabase)
-npm run db:migrate    # applique supabase/migrations/ (SUPABASE_DB_URL) ; -- --dry-run pour voir
+npm run db:migrate    # applique supabase/migrations/ (SUPABASE_DB_URL) ; -- --dry-run pour voir, -- --prod pour la production
 npm run test:supabase # essai contre le vrai projet Supabase d'essai (jamais dans npm test)
 npm run dev:code -- adresse@exemple.fr   # code de connexion sans e-mail (projet d'essai)
 npm run beta:invite -- adresse@exemple.fr [--note "…"]   # bêta sur invitation ; aussi beta:list, beta:revoke -- adresse
 npm run build:server  # serveur du service en un fichier (build/server/index.mjs) + build/dist/, pour l'image Docker
-gh workflow run deploy.yml   # déploie sur Scaleway l'image du dernier commit de main (voir docs/notes/service.md)
+gh workflow run deploy.yml [-f target=production]   # déploie sur Scaleway (essai par défaut) l'image du dernier commit de main (voir docs/notes/service.md)
 ```
 
 IA : Ollama local (`OLLAMA_URL`, `OLLAMA_MODEL` ; **qwen3:8b recommandé**, `RECOMMENDED_MODEL`) ou IA hébergées payantes,

@@ -39,12 +39,21 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   ensuite, « ça fait malhonnête » ; donner envie par des images). L'écran de connexion renvoie vers l'installeur
   pour qui ne veut pas de compte.
 - **Supabase** (organisation AstraViewer, projet `astraviewer-dev`, Irlande `eu-west-1`, offre gratuite ; un
-  projet distinct viendra pour la production). Choisi pour comptes + Postgres standard + stockage en un, code ouvert,
+  projet distinct pour la production, voir ci-dessous). Choisi pour comptes + Postgres standard + stockage en un, code ouvert,
   Europe. Le navigateur ne parle **jamais** à la base : table `items` (RLS sans règle, droits retirés à `anon` et
   `authenticated`) et stockage privé `thumbnails` (`<utilisateur>/<type>/<id>.png`), atteints par le serveur avec la
   clé secrète. Scripts dans `supabase/migrations/`, appliqués par `npm run db:migrate` (outil `supabase@3.0.0` figé,
   `SUPABASE_DB_URL` = chaîne « Session pooler », IPv4 ; mot de passe avec `&` : ne pas sourcer `.env` dans bash,
   `process.loadEnvFile`). Le MCP de Supabase n'est pas branché (accès à tout le compte).
+- **Projet Supabase de production** (2026-11-18) : `astraviewer`, organisation « AstraViewer Production » en offre
+  Pro (l'organisation d'essai reste gratuite), Irlande, calcul Micro. Création : Data API gardée (le serveur passe
+  par elle), accès automatique des nouvelles tables **décoché**, RLS automatique coché. Réglé comme l'essai : SMTP
+  Resend (clé dédiée « supabase-prod »), modèle `code.html` dans les deux modèles, sujet « Your AstraViewer code »,
+  code à 6 chiffres. Clés dans `.env` sous `SUPABASE_PROD_*` (fichier rangé par blocs : essai, production, IA).
+  Migrations : `npm run db:migrate -- --prod [--dry-run]` ; l'outil exige `--yes` hors terminal interactif (à ne
+  passer qu'avec l'accord d'Hugo). Mot de passe avec `?` : **encodé** dans l'adresse (`%3F`), sinon l'outil ne la
+  lit pas. Vérifié après coup : les 5 tables refusent la clé publique (401) et répondent à la clé secrète, stockage
+  `thumbnails` privé (PNG, 2 Mo).
 - Serveur : `createApp(store, { accounts })` (`server/accounts.ts`, `SupabaseAccounts.verify` : `getClaims`, jeton
   `authenticated` non anonyme) ; `Authorization: Bearer` exigé sur toute l'API sauf `/api/session` (401 `signIn`),
   qui renvoie `accounts` (adresse et clé publique). Hors application locale (`local` = ni démo ni comptes) : clés,
@@ -220,4 +229,12 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   (`version.json`, en-tête `content-security-policy`).
 - **Adresse des visiteurs** (2026-11-12) : derrière Scaleway, `X-Forwarded-For` porte **3 adresses** (le visiteur
   puis deux relais internes) : `TRUST_PROXY=3` sur le conteneur (avec 1, tous les visiteurs partageaient la limite
-  de débit d'un relais interne). À reprendre pour le conteneur de production.
+  de débit d'un relais interne). Repris sur le conteneur de production.
+- **Conteneur de production** `astraviewer-prod` (2026-11-18) : même espace de conteneurs, 512 Mo et 500 mVCPU,
+  de 0 à 1 instance (à relever au lancement public), délai 300 s, `/healthz`. Variables : `SUPABASE_URL`,
+  `SUPABASE_PUBLISHABLE_KEY` (du projet de production : mêmes noms que l'essai, **valeurs** de production),
+  `SERVICE_INVITE_ONLY=1`, `TRUST_PROXY=3` ; secrets `SUPABASE_SECRET_KEY` et `ANTHROPIC_API_KEY` (clé
+  `astraviewer-prod`, espace de travail Anthropic « Production » limité à 20 $ par mois, expire dans un an : la
+  remplacer avant). Variables du dépôt `SCW_CONTAINER_PROD`, `SERVICE_URL_PROD` ; déploiement
+  `gh workflow run deploy.yml -f target=production` (environnement GitHub `production`), sans repli possible sur le
+  conteneur d'essai. Vérifié à la création : `/api/session` donne l'adresse et la clé publique de la production.

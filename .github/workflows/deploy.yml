@@ -3,7 +3,9 @@
 # L'image est celle qu'a construite et essayée la CI pour ce commit (`ci.yml`, registre `astraviewer`) :
 # rien n'est reconstruit ici. Scaleway démarre la nouvelle version, n'y envoie les visiteurs qu'une fois
 # `/healthz` prêt, puis arrête l'ancienne (SIGTERM : les requêtes en cours se terminent, voir lifecycle.ts).
-# Variables du dépôt (pas des secrets) : SCW_CONTAINER_ESSAI (identifiant du conteneur), SERVICE_URL_ESSAI.
+# Variables du dépôt (pas des secrets), par conteneur : SCW_CONTAINER_ESSAI et SERVICE_URL_ESSAI (essai, projet
+# Supabase d'essai), SCW_CONTAINER_PROD et SERVICE_URL_PROD (production). Chaque cible a son environnement GitHub
+# (`essai`, `production`) : la production peut y exiger une validation manuelle.
 name: Déploiement
 
 on:
@@ -12,7 +14,7 @@ on:
       target:
         description: Conteneur à mettre à jour
         type: choice
-        options: [essai]
+        options: [essai, production]
         default: essai
       commit:
         description: Commit à déployer (12 premiers caractères ; vide = celui de la branche choisie)
@@ -40,12 +42,22 @@ jobs:
         id: version
         env:
           COMMIT: ${{ inputs.commit }}
-          CONTAINER: ${{ vars.SCW_CONTAINER_ESSAI }}
-          URL: ${{ vars.SERVICE_URL_ESSAI }}
+          TARGET: ${{ inputs.target }}
+          CONTAINER_ESSAI: ${{ vars.SCW_CONTAINER_ESSAI }}
+          URL_ESSAI: ${{ vars.SERVICE_URL_ESSAI }}
+          CONTAINER_PROD: ${{ vars.SCW_CONTAINER_PROD }}
+          URL_PROD: ${{ vars.SERVICE_URL_PROD }}
         run: |
+          # Pas de repli d'une cible sur l'autre : une variable manquante arrête tout.
+          case "$TARGET" in
+            essai) CONTAINER="$CONTAINER_ESSAI"; URL="$URL_ESSAI" ;;
+            production) CONTAINER="$CONTAINER_PROD"; URL="$URL_PROD" ;;
+            *) echo "::error::Cible inconnue : $TARGET"; exit 1 ;;
+          esac
+          [ "$TARGET" = essai ] || [ "$CONTAINER" != "$CONTAINER_ESSAI" ] || { echo "::error::Même conteneur que l'essai"; exit 1; }
           TAG="${COMMIT:-${GITHUB_SHA::12}}"
           TAG="${TAG::12}"
-          [ -n "$CONTAINER" ] && [ -n "$URL" ] || { echo "::error::Variables SCW_CONTAINER_ESSAI et SERVICE_URL_ESSAI à définir"; exit 1; }
+          [ -n "$CONTAINER" ] && [ -n "$URL" ] || { echo "::error::Variables SCW_CONTAINER_* et SERVICE_URL_* de ${{ inputs.target }} à définir"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "container=$CONTAINER" >> "$GITHUB_OUTPUT"
           echo "url=${URL%/}" >> "$GITHUB_OUTPUT"
