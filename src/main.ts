@@ -13,7 +13,7 @@ import type { ViewParams } from '../shared/view.ts';
 import { Viewer, readDeviceInfo, sanitizePixels, type LightSettings } from './render/viewer.ts';
 import { DISPLAY_PROFILES, QUALITY_LEVELS, exportProfile, gpuLabel, gpuNameRecognized, resolveLevel, type QualityLevel } from './render/quality.ts';
 import { benchmarkGpu } from './render/benchmark.ts';
-import { ControlsPanel, type ChangeKind } from './ui/controls.ts';
+import { ControlsPanel, type ChangeKind, type PaintHooks } from './ui/controls.ts';
 import { moonsSection } from './ui/moonsPanel.ts';
 import { companionsSection } from './ui/companionsPanel.ts';
 import { sceneControlsSection } from './ui/sceneControls.ts';
@@ -33,6 +33,8 @@ import type { App, State } from './app/types.ts';
 import { Undo } from './app/undo.ts';
 import { applyIcons } from './ui/icons.ts';
 import { Children } from './app/children.ts';
+import { PaintTool } from './app/paint.ts';
+import type { PaintLayer } from '../shared/paint.ts';
 import { Library } from './app/library.ts';
 import { Background } from './app/background.ts';
 import { Scene } from './app/scene.ts';
@@ -149,6 +151,8 @@ const states: Record<string, State> = Object.fromEntries(
   Object.values(editors).map((e) => [e.type, { id: null, name: e.texts.newName, params: defaults(e.spec), dirty: false, history: [] }]),
 );
 let editor: Editor = editors.planet;
+/** Pinceau sur les planètes (créé avec les modules, plus bas). */
+let paintTool: PaintTool | null = null;
 const state = () => states[editor.type];
 
 let bakeQueued: number | null = null;
@@ -238,6 +242,7 @@ function setObject(id: string | null, name: string, params: Params, dirty: boole
   library.highlight();
   scene.render();
   renderUndo();
+  paintTool?.objectChanged();
 }
 
 function confirmDiscard(type = editor.type) {
@@ -288,6 +293,7 @@ function switchEditor(type: string) {
   if (children.current && type !== children.current.childType) children.close();
   if (type === editor.type) return;
   endCompare();
+  paintTool?.stop();
   editor.deactivate();
   editor = editors[type];
   showEditorUi();
@@ -379,6 +385,15 @@ const sections: Record<string, ReturnType<typeof moonsSection>> = {
   }),
   view: sceneControlsSection(() => panels.view),
 };
+// Pinceau sur les planètes telluriques : icône des curseurs peignables, ligne des retouches.
+const paintHooks: PaintHooks = {
+  available: (params) => (params as unknown as PlanetParams).kind === 'terrestrial',
+  active: () => paintTool?.layer ?? null,
+  start: (layer) => paintTool?.start(layer as PaintLayer),
+  info: (params, layer) => paintTool?.info(params, layer as PaintLayer) ?? null,
+  toggle: (layer) => paintTool?.toggle(layer as PaintLayer),
+  clear: (layer) => paintTool?.clear(layer as PaintLayer),
+};
 let draftTimer: number | undefined;
 for (const e of Object.values(editors)) {
   const section = sections[e.type];
@@ -394,8 +409,10 @@ for (const e of Object.values(editors)) {
       scheduleBake(true);
       draftTimer = window.setTimeout(() => scheduleBake(false), 300);
     } else scheduleBake(false);
-  }, extra);
+  }, extra, e.type === 'planet' ? paintHooks : undefined);
 }
+paintTool = new PaintTool(app, planetEditor);
+paintTool.onChange = () => panels.planet.refresh();
 // Objet d'une vue déplacé à la souris : comme un curseur des réglages.
 viewEditor.onEdited = (params) => {
   if (comparing) return;

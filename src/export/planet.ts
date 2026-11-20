@@ -43,7 +43,7 @@ export async function toGlb(root: THREE.Object3D): Promise<Blob> {
  */
 export function buildPlanetExport(planet: PlanetObject, name: string, width: number): { root: THREE.Group; dispose: () => void } {
   const p: PlanetParams = planet.params;
-  planet.baker.bake(p, width);
+  planet.bakeFor(width);
   // Le précalculateur est maintenant à la résolution de l'export : le prochain aperçu le refera.
   planet.forgetBake();
   const created: THREE.Texture[] = [];
@@ -104,7 +104,7 @@ export function buildPlanetExport(planet: PlanetObject, name: string, width: num
 
   // Villes : coque émissive juste au-dessus du sol (le glTF ne sait pas les limiter à la nuit :
   // elle est séparée pour être masquée ou pilotée par la lumière dans Blender ou Unreal).
-  if (p.cities.amount > 0) {
+  if (planet.hasCities) {
     const cityTex = tex('cities', true);
     // Couleur de base = couleur de jour des villes (déjà dans le sol) : la coque n'assombrit pas la
     // face éclairée ; seule son émission (à n'afficher que la nuit) ajoute la lumière.

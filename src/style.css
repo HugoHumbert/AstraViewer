@@ -806,3 +806,63 @@ dialog.choose p { margin: 0 0 12px; line-height: 1.45; }
   background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: 8px 10px 8px 14px; max-width: calc(100% - 32px);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.4); }
 #update-banner[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- pinceau (src/app/paint.ts) */
+/* Icône pinceau des curseurs peignables : au survol de la ligne (toujours visible sur écran tactile). */
+.row:has(.paint-start) { grid-template-columns: 110px 1fr 58px 26px; }
+/* Pas la classe « icon » sur le bouton : elle fixe 16 px de large (celle de l'icône), l'icône débordait. */
+.row .paint-start { opacity: 0; color: var(--muted); background: transparent; border-color: transparent; padding: 3px; width: 26px; height: 26px; display: grid; place-items: center; }
+.row:hover .paint-start, .row .paint-start:focus-visible { opacity: 1; }
+.row .paint-start:hover { color: var(--accent); }
+.row .paint-start.active { opacity: 1; color: var(--warn); border-color: var(--warn-line); }
+@media (hover: none) { .row .paint-start { opacity: 0.75; } }
+/* Ligne des retouches d'une couche, sous son curseur. */
+.paint-info { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: -2px 0 6px; font-size: 11.5px; color: var(--warn); }
+.paint-info span { margin-right: auto; padding-left: 118px; }
+.paint-info.off span { color: var(--muted); text-decoration: line-through; }
+.paint-info .paint-btn { background: transparent; border-color: transparent; padding: 2px 5px; color: var(--muted); display: grid; place-items: center; }
+.paint-info .paint-btn:hover { color: var(--accent); }
+/* Mode peinture : bordure très visible autour de la vue, barre flottante en bas. */
+/* Par-dessus le rendu (une ombre intérieure du conteneur serait sous le canvas). */
+#viewport.painting::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--warn); pointer-events: none; z-index: 5; }
+#viewport.painting canvas { cursor: crosshair !important; }
+#paint-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  background: var(--overlay);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  font-size: 13px;
+  box-shadow: 0 4px 18px var(--shadow);
+  backdrop-filter: blur(6px);
+}
+#paint-bar[hidden] { display: none; }
+#paint-bar .paint-title { display: flex; align-items: center; gap: 6px; color: var(--warn); font-weight: 600; }
+#paint-bar .paint-tool { display: flex; align-items: center; gap: 5px; }
+#paint-bar .paint-tool.active { border-color: var(--warn); color: var(--warn); background: var(--panel-2); }
+#paint-bar .paint-size-row { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+#paint-bar .paint-size { width: 110px; accent-color: var(--warn); }
+#paint-bar .paint-hint { flex-basis: 100%; text-align: center; font-size: 11.5px; color: var(--muted); }
+#paint-bar .paint-hint-touch { display: none; flex-basis: 100%; text-align: center; font-size: 11.5px; color: var(--muted); }
+@media (hover: none) { #paint-bar .paint-hint { display: none; } #paint-bar .paint-hint-touch { display: block; } }
+/* Vue étroite (téléphone) : barre basse et compacte, outils en icônes seules (libellé dans l'infobulle). */
+@container stage (max-width: 620px) {
+  #paint-bar { bottom: 8px; padding: 6px 8px; gap: 6px; flex-wrap: wrap; width: max-content; }
+  #paint-bar .paint-title { flex-basis: 100%; justify-content: center; font-size: 12.5px; }
+  #paint-bar .paint-tool span, #paint-bar .paint-size-row span { display: none; }
+  #paint-bar .paint-tool { padding: 7px 10px; }
+  #paint-bar .paint-tool .icon { width: 18px; height: 18px; }
+  #paint-bar .paint-size { width: 96px; }
+  #paint-bar .paint-done { padding: 7px 14px; }
+  #paint-bar .paint-hint, #paint-bar .paint-hint-touch { font-size: 11px; }
+}

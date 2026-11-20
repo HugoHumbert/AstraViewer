@@ -12,10 +12,11 @@
  * `visibleIf` : contrôle affiché seulement si la condition est vraie (la valeur reste dans la fiche).
  * `random` : plage du dé pour un nombre, plus étroite que celle du curseur (réglages qui éclaircissent l'image :
  *   tirés ensemble dans toute leur plage, ils la saturaient de blanc). Curseurs et IA gardent `min` / `max`.
+ * `paint` : couche que le pinceau peut retoucher sur l'objet (`shared/paint.ts`) ; icône pinceau à côté du curseur.
  * `initial` : couleur d'un objet neuf (`defaults`), quand elle diffère de `default`, valeur de repli de la
  *   validation et base du dé (teinte dorée de l'étoile neuve, blanc = couleur physique pour le reste).
  */
-export type Field = { note?: string; help?: string; readout?: 'solarMassLog10'; visibleIf?: (p: Params) => boolean } & (
+export type Field = { note?: string; help?: string; readout?: 'solarMassLog10'; visibleIf?: (p: Params) => boolean; paint?: string } & (
   | { type: 'number'; key: string; label: string; doc: string; min: number; max: number; step?: number; default: number; random?: [number, number] }
   | { type: 'int'; key: string; label: string; doc: string; min: number; max: number; default: number }
   | { type: 'color'; key: string; label: string; doc: string; default: string; initial?: string }
@@ -66,6 +67,11 @@ export interface ObjectSpec {
     /** Tirage aléatoire (bouton dé) d'après la fiche déjà tirée et son nom ; sans lui, la valeur par défaut. */
     random?: (p: Params, rand: () => number, name: string) => unknown;
   };
+  /**
+   * Données structurées cachées (retouches peintes d'une planète) : rangées sous `key`, validées par
+   * `sanitize`, jamais montrées à l'IA (un prompt les garde telles quelles), remises à zéro par le dé.
+   */
+  data?: { key: string; default: () => unknown; sanitize: (v: unknown) => unknown }[];
   /** Conversion d'une fiche d'une version antérieure (avant validation). */
   migrate?: (input: Record<string, unknown>) => Record<string, unknown>;
   /** Contraintes entre champs à faire respecter après un tirage aléatoire. */
@@ -83,6 +89,7 @@ export function defaults(spec: ObjectSpec): Params {
   for (const f of spec.root) p[f.key] = start(f);
   for (const g of spec.groups) p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, start(f)]));
   if (spec.extra) p[spec.extra.key] = spec.extra.default() as Value;
+  for (const d of spec.data ?? []) p[d.key] = d.default() as Value;
   return p;
 }
 
@@ -120,6 +127,7 @@ export function sanitize(spec: ObjectSpec, input: unknown): Params {
     p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, coerce(f, gs[f.key])]));
   }
   if (spec.extra) p[spec.extra.key] = spec.extra.sanitize(src[spec.extra.key], src) as Value;
+  for (const d of spec.data ?? []) p[d.key] = d.sanitize(src[d.key]) as Value;
   return p;
 }
 

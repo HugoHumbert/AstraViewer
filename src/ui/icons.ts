@@ -32,6 +32,14 @@ const PATHS = {
   compare: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M8 1v14"/><path d="M8 2.5h5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H8z" fill="currentColor" stroke="none" opacity="0.45"/>',
   // Viseur : le point de netteté.
   focus: '<circle cx="8" cy="8" r="4.5"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/>',
+  // Pinceau (manche en biais, touffe en bas) : peindre une couche.
+  brush: '<path d="M14.5 1.5 7.5 8.5"/><path d="M7.5 8.5 9 10 14.5 3"/><path d="M6.5 9.5c-2 0-3 1.2-3 2.8 0 1-.8 1.7-2 1.7 1.2 1.2 3 1.5 4.4 1 1.5-.5 2.4-2 2.1-3.5z" fill="currentColor" stroke="none"/>',
+  // Gomme : bloc incliné, moitié pleine.
+  eraser: '<path d="M9.5 2.5 14 7l-6.5 6.5H4L1.8 11.3a1.2 1.2 0 0 1 0-1.7z"/><path d="M5.5 6.5 10 11" /><path d="M7 14.5h7"/>',
+  // Œil ouvert / barré : retouches affichées ou masquées.
+  eye: '<path d="M1 8s2.6-4.5 7-4.5S15 8 15 8s-2.6 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/>',
+  eyeOff: '<path d="M1 8s2.6-4.5 7-4.5S15 8 15 8s-2.6 4.5-7 4.5S1 8 1 8z" opacity="0.5"/><path d="M2 14 14 2"/>',
+  close: '<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

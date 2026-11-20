@@ -40,6 +40,7 @@ export function randomize(spec: ObjectSpec, rand: () => number = Math.random, op
     p[g.key] = Object.fromEntries(g.fields.map((f) => [f.key, field(f, shift)]));
   }
   if (spec.extra) p[spec.extra.key] = spec.extra.default() as Value;
+  for (const d of spec.data ?? []) p[d.key] = d.default() as Value;
   spec.constrain?.(p, rand);
   // Après les contraintes : les lunes se placent d'après les anneaux et le rayon définitifs.
   if (spec.extra?.random && !options.child) p[spec.extra.key] = spec.extra.random(p, rand, options.name ?? '') as Value;

@@ -10,7 +10,8 @@ import { hostedSchema } from '../server/hostedSchema.ts';
 import { forgetKeys } from '../server/aiKeys.ts';
 import { keepMissing } from '../server/llm.ts';
 import { existsSync, readFileSync } from 'node:fs';
-import { jsonSchema } from '../shared/spec.ts';
+import { defaults, jsonSchema } from '../shared/spec.ts';
+import { encodePoints } from '../shared/paint.ts';
 import { planetSpec } from '../shared/planet.ts';
 
 const realFetch = globalThis.fetch;
@@ -127,6 +128,20 @@ describe('Claude et ChatGPT (réponses simulées)', () => {
     expect(sent).toEqual([]);
     // La clé ne sort jamais vers le navigateur.
     expect(JSON.stringify(st)).not.toContain('sk-test');
+  });
+
+  it("retouches peintes : jamais envoyées à l'IA, gardées dans la réponse", async () => {
+    stubFetch();
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    reply = () => claudeMessage([{ type: 'text', text: JSON.stringify({ name: 'Ardent', params: { kind: 'terrestrial' }, moons: { action: 'keep', list: [] } }) }]);
+    const points = encodePoints([{ lat: 0.1, lon: 0.2 }, { lat: 0.12, lon: 0.25 }]);
+    const paint = { strokes: [{ layer: 'cities', erase: false, size: 0.05, strength: 1, points }], base: {}, hidden: [] };
+    const current = { name: 'Terre', params: { ...defaults(planetSpec), paint } };
+    const r = await call(base, 'POST', '/api/llm/generate', { type: 'planet', prompt: 'plus de nuages', provider: 'claude', model: 'claude-haiku-5-5', current });
+    expect(r.status).toBe(200);
+    expect(r.body.params.paint).toEqual(paint);
+    expect(JSON.stringify(sent[0].body)).not.toContain(points);
+    expect(JSON.stringify(sent[0].body)).not.toContain('"paint"');
   });
 
   it('Claude : sortie JSON imposée, repli en cas de refus, pas de température', async () => {

@@ -45,6 +45,9 @@ uniform vec3 uCloudColor;
 uniform float uCloudEquator;  // -1 : nuages vers les pôles, 1 : à l'équateur
 uniform float uCloudBands;    // organisation en bandes de latitude
 uniform float uCirrus;        // voiles d'altitude (cirrus)
+// Retouches peintes (PaintMask) : R villes, G forêts, B glace ; 0,5 = rien, 1 = peint, 0 = gommé.
+uniform sampler2D uPaint;
+uniform float uPainted;
 uniform int uCyclones;
 uniform float uCycloneSize, uCycloneLatitude;
 
@@ -59,6 +62,15 @@ struct Surface { vec3 albedo; float rough; float lava; float urban; };
 float gSea;
 // Signal des cratères au texel courant (< 0 : fond, > 0 : rebord).
 float gCrater;
+// Retouche au texel courant, par couche (x villes, y forêts, z glace) : > 0 peint (présence forcée),
+// < 0 gommé (absence forcée), 0 = le curseur seul décide.
+vec3 gPaint;
+
+
+/** Glace polaire du texel (`ice`) avec les retouches : la glace peinte s'ajoute, la gommée s'efface. */
+float paintedIce(float ice) {
+  return max(ice * (1.0 - max(-gPaint.z, 0.0)), max(gPaint.z, 0.0));
+}
 
 // Altitude relative des terres : comptée depuis le plus haut des deux niveaux, pour qu'une terre
 // qui émerge grâce à la répartition commence en plaine, et qu'une côte déplacée reste basse.
@@ -74,6 +86,20 @@ float landT(float h) {
 // Coordonnée de texture d'une direction (inverse de dirFromUv).
 vec2 uvFromDir(vec3 d) {
   return vec2(fract(atan(d.z, -d.x) / (2.0 * PI)), 1.0 - acos(clamp(d.y, -1.0, 1.0)) / PI);
+}
+
+/**
+ * Retouches au texel. Bord naturel, pas la forme du pinceau : la carte est lue en un point déplacé par un bruit
+ * (baies, caps : ≈ 0,03 rad, quelle que soit la taille du pinceau), puis un second bruit déplace le seuil
+ * (découpe moyenne et frange fine). Lecture sans dérivées (textureLod) : appelée hors de toute branche.
+ */
+vec3 paintAt(vec3 dir) {
+  if (uPainted <= 0.0) return vec3(0.0);
+  vec3 p = dir * 11.0 + uSeed * 1.3 + 40.0;
+  vec3 warp = vec3(fbm(p, 3), fbm(p + 17.0, 3), fbm(p + 31.0, 3));
+  vec3 m = textureLod(uPaint, uvFromDir(normalize(dir + 0.035 * warp)), 0.0).rgb * 2.0 - 1.0;
+  float rag = 0.16 * fbm(dir * 30.0 + uSeed * 1.7 + 90.0, 3) + 0.07 * snoise(dir * 110.0 + uSeed);
+  return sign(m) * smoothstep(0.35, 0.65, abs(m) + rag);
 }
 
 // Sites des volcans (directions), dans leur ordre de naissance (`volcanoSites` dans bake.ts).
@@ -167,13 +193,20 @@ float gCityHabitable;
  */
 float cityRegions(vec3 dir, float h, float ice, float lava) {
   gCityCore = 0.0;
-  gCityHabitable = 0.0;
-  if (uCities <= 0.0 || h < gSea) return 0.0;
+  // Villes peintes : partout, même en mer (villes flottantes), sauf sous la glace et la lave ; la gomme
+  // efface celles du curseur.
+  float painted = max(gPaint.x, 0.0) * (1.0 - ice) * (1.0 - lava);
+  float cut = 1.0 - max(-gPaint.x, 0.0);
+  gCityHabitable = painted;
+  if (uCities <= 0.0 || h < gSea) {
+    gCityCore = painted * 0.45 * smoothstep(-0.3, 0.6, fbm(dir * 16.0 + uSeed * 2.7 + 5.0, 3));
+    return painted;
+  }
   float t = landT(h);
   // Les reliefs se peuplent aussi quand l'urbanisation est forte.
   float habitable = (1.0 - smoothstep(0.3 + 0.35 * uCities, 0.6 + 0.4 * uCities, t)) * (1.0 - ice) * (1.0 - lava);
-  gCityHabitable = habitable;
-  if (habitable <= 0.0) return 0.0;
+  gCityHabitable = max(habitable * cut, painted);
+  if (habitable <= 0.0) return painted;
   // Contours irréguliers : la distance au centre est déformée par un bruit.
   float warp = 1.0 + 0.45 * fbm(dir * 7.0 + uSeed + 60.0, 4);
   float sea = max(uSea, LOWEST_SEA);
@@ -199,8 +232,10 @@ float cityRegions(vec3 dir, float h, float ice, float lava) {
     float dc = length(dir - c) / ((0.008 + 0.03 * uCityMetro) * (1.0 + 2.0 * min(grow, 0.5))) * warp;
     gCityCore = max(gCityCore, 1.0 - smoothstep(0.0, 1.0, dc));
   }
-  gCityCore *= habitable;
-  return habitable * region;
+  gCityCore *= habitable * cut;
+  // Villes peintes : des quartiers denses par endroits (sinon, de jour, un semis clairsemé peu visible).
+  gCityCore = max(gCityCore, painted * 0.45 * smoothstep(-0.3, 0.6, fbm(dir * 16.0 + uSeed * 2.7 + 5.0, 3)));
+  return max(habitable * region * cut, painted);
 }
 
 /** Lumières des villes : cœurs des agglomérations, métropoles, semis de petites villes et routes ténues. */
@@ -334,9 +369,13 @@ Surface terrestrial(vec3 dir, vec2 hm) {
     float grow = wet * (1.0 - smoothstep(0.06, 0.32, t));
     float patches = fbm(dir * 9.0 + uSeed * 3.1 + 70.0, 5) * 0.5 + 0.5;
     float forest = smoothstep(0.0, 0.18, grow * (0.35 + patches) - (1.0 - uForests) * 0.9) * smoothstep(0.0, 0.05, uForests);
+    // Gomme : les forêts du curseur disparaissent.
+    forest *= 1.0 - max(-gPaint.y, 0.0);
     low = mix(low, uForest, forest);
     vec3 c = mix(low, uHighland, smoothstep(0.12, 0.5, t));
     c = mix(c, uRock, smoothstep(0.4, 0.8, t));
+    // Forêts peintes : partout sur les terres, même en altitude ou dans le sec (la neige vient dessus).
+    c = mix(c, uForest * (0.85 + 0.3 * patches), max(gPaint.y, 0.0));
     // Limite des neiges : progressive et découpée à deux échelles (névés, coulées dans les creux) ; avant,
     // une marge de 0,06 donnait de grandes taches blanches au bord franc.
     float jag = fbm(dir * 30.0 + uSeed, 4) * 0.07 + fbm(dir * 110.0 + uSeed * 1.3, 3) * 0.05;
@@ -367,7 +406,7 @@ Surface terrestrial(vec3 dir, vec2 hm) {
 
   // Au fond de la bande, dans la calotte : glace continue (le motif seuillé y laisserait des trous).
   if (near > 0.0) bandIce = max(bandIce, smoothstep(0.6, 1.0, capT / (CAP_FADE_WIDTH * uCapsFade)));
-  float ice = near > 0.0 ? bandIce : iceAt(dir, capT);
+  float ice = paintedIce(near > 0.0 ? bandIce : iceAt(dir, capT));
   // Glace de la bande un peu grise loin de la calotte (glace mince, neige tassée).
   s.albedo = mix(s.albedo, near > 0.0 ? uIce * mix(0.8, 1.0, near) : uIce, ice);
   s.rough = mix(s.rough, 0.45, ice);
@@ -376,7 +415,7 @@ Surface terrestrial(vec3 dir, vec2 hm) {
   // Villes vues de jour : taches grises (béton, toits) qui suivent le motif des lumières de nuit,
   // plus denses au cœur des agglomérations.
   // Pour la couleur, et pour la rugosité dont l'alpha porte l'emprise (détail des villes de près).
-  if ((uOutput == 0 || uOutput == 2) && uCities > 0.0 && uCityDay > 0.0 && h >= gSea) {
+  if ((uOutput == 0 || uOutput == 2) && (uCities > 0.0 || gPaint.x > 0.0) && uCityDay > 0.0) {
     float base = cityRegions(dir, h, ice, s.lava);
     float urban = urbanArea(dir, base);
     float dense = cityLights(dir, base).a; // même motif que les lumières de nuit
@@ -397,6 +436,8 @@ Surface terrestrial(vec3 dir, vec2 hm) {
     float shade = (0.55 + 0.9 * blocks - 0.25 * urban) * (0.7 + 0.7 * dense);
     vec3 city = uCityDayColor * shade + vec3(max(0.06 * (blocks - 0.3) + 0.05 * (streets - 0.5) + 0.14 * dense, 0.0));
     s.albedo = mix(s.albedo, city, cover);
+    // Ville flottante (peinte en mer) : plateformes mates, pas le reflet de l'eau.
+    if (h < gSea) s.rough = mix(s.rough, 0.7, cover);
   }
 
   s.albedo = mix(s.albedo, s.albedo * 0.18, s.lava);
@@ -417,7 +458,7 @@ vec3 terrainNormal(vec3 dir) {
   float east = (hE - hW) / (2.0 * uTexel.x * 2.0 * PI * coslat);
   float north = (hN - hS) / (2.0 * uTexel.y * PI);
   // Relief exagéré, ajusté ensuite par normalScale ; adouci sous les calottes (la glace l'enfouit sous des dômes lisses).
-  float amplitude = 0.06 * (1.0 - 0.9 * iceAmount(dir));
+  float amplitude = 0.06 * (1.0 - 0.9 * paintedIce(iceAmount(dir)));
   vec3 n = normalize(vec3(-east * amplitude, -north * amplitude, 1.0));
   return n * 0.5 + 0.5;
 }
@@ -599,7 +640,8 @@ void main() {
   vec2 hm = hb.rg;
   gSea = uSea - hb.b;
   gCrater = hb.a;
-  if (uOutput == 5) { outColor = cityLights(dir, cityRegions(dir, hm.x, iceAmount(dir), lavaMask(dir, hm.x))); return; }
+  gPaint = paintAt(dir);
+  if (uOutput == 5) { outColor = cityLights(dir, cityRegions(dir, hm.x, paintedIce(iceAmount(dir)), lavaMask(dir, hm.x))); return; }
   if (uOutput == 1) { outColor = vec4(terrainNormal(dir), 1.0); return; }
   Surface s = terrestrial(dir, hm);
   if (uOutput == 0) outColor = vec4(s.albedo, 1.0);

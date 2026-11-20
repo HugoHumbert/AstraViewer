@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { planetSpec, type PlanetParams } from '../../shared/planet.ts';
 import { moonPlacement } from '../../shared/moons.ts';
 import type { Params } from '../../shared/spec.ts';
+import type { LatLon, PaintLayer, Stroke } from '../../shared/paint.ts';
 import { PlanetObject } from '../render/planet/PlanetObject.ts';
 import { planetLodWidth } from '../render/quality.ts';
 import { exportPlanetGlb, fileName } from '../export/planet.ts';
@@ -117,14 +118,63 @@ export class PlanetEditor implements Editor {
     if (this.lodWidth) this.lodWidth = Math.min(max, Math.max(min, this.lodWidth));
   }
 
-  /** Lune sous un point de l'écran (coordonnées de la page), ou -1. */
-  moonAt(clientX: number, clientY: number): number {
-    if (!this.planet.visible || !this.params?.moons.length) return -1;
+  /** Rayon de la caméra sous un point de l'écran (coordonnées de la page). */
+  private rayAt(clientX: number, clientY: number): THREE.Ray {
     const rect = this.ctx.viewer.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.ctx.viewer.camera);
-    return this.planet.pickMoon(ray.ray);
+    return ray.ray;
+  }
+
+  // ---------------------------------------------------------------- peinture (src/app/paint.ts)
+
+  /** Point de la surface sous un point de l'écran, ou null (à côté de la planète). */
+  surfaceAt(clientX: number, clientY: number): LatLon | null {
+    return this.planet.visible ? this.planet.surfacePoint(this.rayAt(clientX, clientY)) : null;
+  }
+
+  setPainting(on: boolean) {
+    this.planet.setPainting(on);
+  }
+
+  showBrush(at: LatLon | null, size: number, erase: boolean) {
+    this.planet.showBrush(at, size, erase);
+  }
+
+  private repaintQueued = 0;
+  beginStroke(layer: PaintLayer, erase: boolean, size: number) {
+    this.planet.paint.begin(layer, erase, size);
+  }
+
+  /** Prolonge le coup : textures refaites (réduites) à la prochaine image. */
+  extendStroke(p: LatLon) {
+    this.planet.paint.extend(p);
+    if (this.repaintQueued) return;
+    this.repaintQueued = requestAnimationFrame(() => {
+      this.repaintQueued = 0;
+      this.planet.repaint(this.ctx.quality().planetDraft, this.lodWidth);
+    });
+  }
+
+  /** Fin du coup ; l'appelant range le coup dans la fiche (le rendu complet suit, comme après un curseur). */
+  endStroke(): Stroke | null {
+    cancelAnimationFrame(this.repaintQueued);
+    this.repaintQueued = 0;
+    return this.planet.paint.end();
+  }
+
+  cancelStroke() {
+    cancelAnimationFrame(this.repaintQueued);
+    this.repaintQueued = 0;
+    this.planet.paint.cancel();
+    if (this.params) this.planet.repaint(this.lodWidth || this.ctx.quality().planetDraft, this.lodWidth);
+  }
+
+  /** Lune sous un point de l'écran (coordonnées de la page), ou -1. */
+  moonAt(clientX: number, clientY: number): number {
+    if (!this.planet.visible || !this.params?.moons.length) return -1;
+    return this.planet.pickMoon(this.rayAt(clientX, clientY));
   }
 
   /** Des lunes viennent d'apparaître : on recule la caméra, si besoin, pour qu'elles tiennent dans l'image. */

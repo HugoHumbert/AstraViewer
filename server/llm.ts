@@ -148,11 +148,13 @@ export function historyText(history: unknown): string {
     : '';
 }
 
-/** Fiche envoyée à l'IA : sans la donnée hors curseurs (les lunes d'une planète), qu'elle ne modifie pas. */
-function visibleParams(spec: ObjectSpec, params: Record<string, unknown>) {
-  if (!spec.extra) return params;
-  const { [spec.extra.key]: _hidden, ...rest } = params;
-  return rest;
+/**
+ * Fiche envoyée à l'IA : sans la donnée hors curseurs (les lunes d'une planète) ni les données cachées
+ * (retouches peintes : des milliers de nombres, payés à chaque prompt), qu'elle ne modifie pas.
+ */
+export function visibleParams(spec: ObjectSpec, params: Record<string, unknown>) {
+  const hidden = new Set([...(spec.extra ? [spec.extra.key] : []), ...(spec.data ?? []).map((d) => d.key)]);
+  return Object.fromEntries(Object.entries(params).filter(([k]) => !hidden.has(k)));
 }
 
 /**
@@ -311,6 +313,8 @@ export async function generate(spec: ObjectSpec, request: GenerateRequest): Prom
   const params = sanitize(spec, req.current ? keepMissing(raw.params, req.current.params) : raw.params);
   // La donnée hors curseurs n'est pas dans la fiche de l'IA : on garde celle de l'objet modifié.
   if (spec.extra && req.current) params[spec.extra.key] = req.current.params[spec.extra.key] as Params[string];
+  // Données cachées (retouches peintes) : celles de l'objet modifié ; un nouvel objet n'en a pas.
+  for (const d of spec.data ?? []) if (req.current) params[d.key] = req.current.params[d.key] as Params[string];
   // Les modèles choisissent presque toujours les mêmes graines : on en tire une vraie pour un nouvel objet.
   if ((!req.current || req.randomizeSeed) && 'seed' in params) params.seed = Math.floor(Math.random() * 100000);
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : (req.current?.name ?? spec.label);

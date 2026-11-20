@@ -90,7 +90,11 @@ You can also put the keys in a `.env` file (copy `.env.example`): `ANTHROPIC_API
 ## What you can create
 
 - **Planets**: terrain, oceans, clouds, cyclones, ice caps, city lights, craters, gas giants with storms, rings,
-  atmosphere, and up to 5 nearby moons (each one a full planet you can edit).
+  atmosphere, and up to 5 nearby moons (each one a full planet you can edit). **Brush and eraser**: paint cities,
+  forests or ice right onto the planet (brush icon next to their slider in Settings): left click or one finger
+  paints, right click erases, middle click rotates the view, Ctrl + wheel or `[` `]` change the size, Esc or "Done"
+  leaves. The slider keeps
+  setting the random part; your touch-ups stay on top (eye icon to hide them, × to clear them).
 - **Stars**: animated surface, solar flares (3D plasma arcs), corona and lens glow, colour from temperature;
   binary or triple systems (companion stars or black holes orbiting the centre of mass).
 - **Black holes**: gravitational lensing of the background, accretion disc (tilt and pitch, rough churning relief on all

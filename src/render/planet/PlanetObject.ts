@@ -7,6 +7,8 @@ import { addRingShadow, cloudLayerMaterial, createRingShadowUniforms, RING_GLSL 
 import atmosphereSrc from './glsl/atmosphere.glsl?raw';
 import { depthProxy } from '../depthProxy.ts';
 import { CloudVolume } from './cloudVolume.ts';
+import { PaintMask } from './paintMask.ts';
+import type { LatLon } from '../../../shared/paint.ts';
 
 const [atmVertex, atmFragment] = atmosphereSrc.split('//#fragment');
 
@@ -46,6 +48,12 @@ export class PlanetObject extends THREE.Group {
   private bakeKey = '';
   private readonly inverseWorld = new THREE.Matrix4();
   private readonly sunRadiance = new THREE.Color(SUN_LIGHT, SUN_LIGHT, SUN_LIGHT);
+  /** Retouches peintes (pinceau, gomme), lues par le précalcul. */
+  readonly paint = new PaintMask();
+  /** Mode peinture : rotation arrêtée, nuages masqués (on voit le sol qu'on peint), cercle du pinceau. */
+  private painting = false;
+  private cloudsShown = false;
+  private brush: THREE.LineLoop<THREE.BufferGeometry, THREE.LineBasicMaterial> | null = null;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     super();
@@ -123,9 +131,10 @@ export class PlanetObject extends THREE.Group {
     this.params = p;
     // Textures refaites seulement si ce qu'elles dessinent a changé : l'atmosphère, les anneaux,
     // l'orientation ou une lune se retouchent sans tout recalculer (avant : 4096 px à chaque curseur).
-    const bakeKey = JSON.stringify([width, p.seed, p.kind, p.terrain, p.ocean, p.land, p.ice, p.lava, p.clouds, p.storms, p.gas, p.gasStorms, p.cities]);
+    this.paint.sync(p.paint);
+    const bakeKey = JSON.stringify([width, p.seed, p.kind, p.terrain, p.ocean, p.land, p.ice, p.lava, p.clouds, p.storms, p.gas, p.gasStorms, p.cities, this.paint.key]);
     if (bakeKey !== this.bakeKey) {
-      this.baker.bake(p, width);
+      this.bakeFor(width);
       this.bakeKey = bakeKey;
     }
     const b = this.baker;
@@ -140,7 +149,7 @@ export class PlanetObject extends THREE.Group {
     m.emissiveMap = lava ? b.texture('emissive') : null;
     m.emissive.set(lava ? 0xffffff : 0x000000);
     m.emissiveIntensity = p.lava.intensity;
-    const cities = p.cities.amount > 0;
+    const cities = this.hasCities;
     this.ringUniforms.uCityMap.value = cities ? b.texture('cities') : null;
     this.ringUniforms.uCityIntensity.value = cities ? p.cities.intensity * 1.5 : 0;
     // Relief fin de près (voir ringShadow.ts) : sol des planètes telluriques seulement.
@@ -170,7 +179,8 @@ export class PlanetObject extends THREE.Group {
     }
     // La couche des nuages porte les deux autres (elles tournent avec elle) : elle reste affichée, vide, pour les
     // voiles seuls (sa carte est alors transparente).
-    this.clouds.visible = low || high;
+    this.cloudsShown = low || high;
+    this.clouds.visible = this.cloudsShown && !this.painting;
     // Nuages volumétriques : la couche des nuages ne fait plus que porter les autres (matériau masqué).
     const volumetric = low && p.clouds.volumetric;
     this.clouds.material.visible = !volumetric;
@@ -182,7 +192,7 @@ export class PlanetObject extends THREE.Group {
     const ru = this.ringUniforms;
     ru.uCloudMap.value = b.texture('clouds');
     ru.uCirrusMap.value = b.texture('cirrus');
-    ru.uCloudShadow.value = low || high ? p.clouds.shadows : 0;
+    ru.uCloudShadow.value = (low || high) && !this.painting ? p.clouds.shadows : 0;
     ru.uCloudThick.value = p.clouds.thickness;
     // Couchant rougi seulement avec une atmosphère (d'autant plus qu'elle est dense).
     ru.uSunset.value = p.atmosphere.enabled ? Math.min(1, p.atmosphere.density * 0.8) : 0;
@@ -262,6 +272,84 @@ export class PlanetObject extends THREE.Group {
   /** Lunes exportables, avec leur placement (repère de l'équateur, planète de rayon 1). */
   get moonParts() {
     return this.moons.map((m) => ({ object: m.object, radius: m.radius }));
+  }
+
+  /** Précalcul des textures à cette largeur, retouches peintes comprises (aperçu, export). */
+  bakeFor(width: number) {
+    const p = this.params;
+    this.baker.bake(p, width, { texture: this.paint.texture, painted: this.paint.painted, cities: this.paint.shows('cities') });
+  }
+
+  /** La planète a des villes : par le curseur, ou peintes (planète tellurique). */
+  get hasCities(): boolean {
+    const p = this.params;
+    return p.cities.amount > 0 || (p.kind === 'terrestrial' && this.paint.shows('cities'));
+  }
+
+  /**
+   * Coup de pinceau en cours : textures refaites tout de suite à cette largeur (réduite pendant le tracé),
+   * sans attendre que la fiche change (le coup n'y entre qu'au relâchement).
+   */
+  repaint(width: number, detailWidth = width) {
+    // Tout le chemin d'`update` : à une autre largeur, le précalcul a de nouvelles cibles, que les matériaux
+    // doivent reprendre (avant, ils gardaient les anciennes, libérées : il ne restait que l'océan).
+    this.bakeKey = '';
+    this.update(this.params, width, detailWidth);
+    // Le rendu complet suivra (relâchement) : il devra refaire les textures.
+    this.bakeKey = '';
+  }
+
+  /** Point de la surface sous un rayon (coordonnées du monde), en latitude et longitude ; null hors de la planète. */
+  surfacePoint(ray: THREE.Ray): LatLon | null {
+    this.surface.updateWorldMatrix(true, false);
+    const local = ray.clone().applyMatrix4(this.inverseWorld.copy(this.surface.matrixWorld).invert());
+    const hit = local.intersectSphere(new THREE.Sphere(new THREE.Vector3(), 1), new THREE.Vector3());
+    if (!hit) return null;
+    hit.normalize();
+    return { lat: Math.asin(THREE.MathUtils.clamp(hit.y, -1, 1)), lon: Math.atan2(hit.z, -hit.x) };
+  }
+
+  /** Mode peinture : la planète ne tourne plus et ses nuages s'effacent, le temps de peindre. */
+  setPainting(on: boolean) {
+    this.painting = on;
+    // Les couches de nuages sont enfants de `clouds` : la masquer suffit (voir `update`).
+    if (this.params) {
+      this.clouds.visible = !on && this.cloudsShown;
+      // Ni les nuages, ni leurs ombres sur le sol.
+      this.ringUniforms.uCloudShadow.value = !on && this.cloudsShown ? this.params.clouds.shadows : 0;
+    }
+    if (!on) this.showBrush(null, 0, false);
+  }
+
+  /** Cercle du pinceau sur la surface (null : caché) ; rouge pour la gomme. */
+  showBrush(at: LatLon | null, size: number, erase: boolean) {
+    if (!at) {
+      if (this.brush) this.brush.visible = false;
+      return;
+    }
+    if (!this.brush) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(96 * 3), 3));
+      this.brush = new THREE.LineLoop(geometry, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, fog: false }));
+      this.brush.renderOrder = 10;
+      this.brush.frustumCulled = false;
+      this.spin.add(this.brush);
+    }
+    const c = new THREE.Vector3(-Math.cos(at.lon) * Math.cos(at.lat), Math.sin(at.lat), Math.sin(at.lon) * Math.cos(at.lat));
+    const e1 = new THREE.Vector3(0, 1, 0).cross(c);
+    if (e1.lengthSq() < 1e-6) e1.set(1, 0, 0);
+    e1.normalize();
+    const e2 = c.clone().cross(e1);
+    const pos = this.brush.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      p.copy(c).multiplyScalar(Math.cos(size)).addScaledVector(e1, Math.sin(size) * Math.cos(a)).addScaledVector(e2, Math.sin(size) * Math.sin(a)).multiplyScalar(1.004);
+      pos.setXYZ(i, p.x, p.y, p.z);
+    }
+    pos.needsUpdate = true;
+    this.brush.material.color.set(erase ? 0xff6b6b : 0xffffff);
+    this.brush.visible = true;
   }
 
   /** Après un précalcul fait ailleurs (export), les textures de la planète devront être refaites. */
@@ -370,8 +458,10 @@ export class PlanetObject extends THREE.Group {
     if (!this.params) return;
     const s = this.params.orientation.spin;
     for (const m of this.moons) m.object.tick(dt, sunDir, sunColor);
-    this.spin.rotation.y += dt * s * 0.25;
-    this.clouds.rotation.y += dt * s * 0.03;
+    if (!this.painting) {
+      this.spin.rotation.y += dt * s * 0.25;
+      this.clouds.rotation.y += dt * s * 0.03;
+    }
     this.ringUniforms.uCloudTurn.value = this.clouds.rotation.y;
     const u = this.atmosphere.material.uniforms;
     this.getWorldPosition(u.uCenter.value);
@@ -427,6 +517,9 @@ export class PlanetObject extends THREE.Group {
     for (const m of this.moons) m.object.dispose();
     this.moons = [];
     this.baker.dispose();
+    this.paint.dispose();
+    this.brush?.geometry.dispose();
+    this.brush?.material.dispose();
     this.surface.geometry.dispose();
     this.surface.material.dispose();
     this.clouds.geometry.dispose();

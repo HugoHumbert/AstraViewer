@@ -79,7 +79,7 @@ export class PlanetBaker {
           'uContrast', 'uStorms', 'uGas1', 'uGas2', 'uGas3', 'uStormColor', 'uCloudCoverage', 'uCloudScale',
           'uCloudSwirl', 'uCloudOpacity', 'uCloudColor', 'uCapsBalance', 'uCapsEdge', 'uCapsFade', 'uCloudEquator', 'uCloudBands', 'uCyclones',
           'uCycloneSize', 'uCycloneLatitude', 'uCirrus', 'uCities', 'uCityColor', 'uCityDayColor', 'uCityDay', 'uStormGreat', 'uStormSize', 'uStormStretch',
-          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro', 'uVolcanoSites'].map((k) => [k, { value: null as unknown }]),
+          'uStormSwirl', 'uStormLatitude', 'uStormStrength', 'uStormGreatPos', 'uCitySites', 'uCityMetro', 'uVolcanoSites', 'uPaint', 'uPainted'].map((k) => [k, { value: null as unknown }]),
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.heightMat);
     this.quad.frustumCulled = false;
@@ -149,7 +149,11 @@ export class PlanetBaker {
       });
   }
 
-  bake(p: PlanetParams, width: number) {
+  /**
+   * `paint` : retouches peintes (`PaintMask`) : texture lue par la passe 2, et si des villes y sont peintes
+   * (la carte des villes est alors nécessaire même sans urbanisation).
+   */
+  bake(p: PlanetParams, width: number, paint?: { texture: THREE.Texture; painted: boolean; cities: boolean }) {
     this.ensureTargets(width);
     const seed = seedVector(p.seed);
     const prevTarget = this.renderer.getRenderTarget();
@@ -240,13 +244,15 @@ export class PlanetBaker {
     set('uCloudEquator', p.clouds.equator);
     set('uCloudBands', p.clouds.bands);
     set('uCirrus', p.kind === 'terrestrial' ? p.clouds.cirrus : 0);
+    set('uPaint', paint?.texture ?? null);
+    set('uPainted', p.kind === 'terrestrial' && paint?.painted ? 1 : 0);
     set('uCyclones', p.storms.count);
     set('uCycloneSize', p.storms.size);
     set('uCycloneLatitude', THREE.MathUtils.degToRad(p.storms.latitude));
 
     const kind = p.kind === 'gas' ? 1 : 0;
     // Villes : couche calculée (et allouée) seulement si la planète en a.
-    const cities = p.cities.amount > 0;
+    const cities = p.cities.amount > 0 || (p.kind === 'terrestrial' && !!paint?.cities);
     if (cities && !this.targets.has('cities')) this.targets.set('cities', this.makeTarget('cities', width));
     for (const layer of LAYERS) {
       if (layer === 'cities' && !cities) continue;

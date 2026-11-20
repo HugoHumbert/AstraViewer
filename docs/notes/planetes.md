@@ -205,6 +205,49 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   Pendant un glissement de curseur (textures réduites, `planetDraft`), le relief fin reste réglé sur la largeur du
   rendu complet (`PlanetObject.update(p, width, detailWidth)`) : réglé sur les textures réduites, il s'allumait
   partout (touffes très visibles sur les forêts) et s'éteignait au relâchement (signalé par Hugo).
+- **Pinceau et gomme** (demande d'Hugo, 2026-11-20 ; étape 1 : villes, forêts, glace ; ensuite le relief, puis
+  zones arides, lave, cratères, géantes gazeuses ; pas les nuages pour l'instant). **Décisions d'Hugo** : la
+  peinture est une couche **par-dessus** le curseur (le pinceau force la présence, la gomme l'absence) ; **le
+  curseur de l'objet ne bouge pas** quand on peint (sinon des villes apparaîtraient ailleurs) ; part peinte affichée
+  sous le curseur (« Retouches : +X % / −Y % », œil pour masquer sans effacer, × pour effacer) ; **clic droit =
+  gomme** ; un doigt ne peint **qu'en mode peinture**, mode très visible ; villes peintes en mer = villes flottantes ;
+  plafond élevé, au-delà les plus anciens coups sont regroupés automatiquement (message).
+  Données (`shared/paint.ts`, pur et testé) : `params.paint` = `{ strokes, base, hidden }`, donnée **cachée** de la
+  spécification (`ObjectSpec.data` : jamais envoyée à l'IA, `visibleParams`, gardée par un prompt, vide après le dé).
+  Coup = couche, gomme, rayon (radians), force, points en base64 (deux entiers de 16 bits au centième de degré, 4
+  octets par point). Plafonds : 30 000 points, 3 000 coups, 4 000 points par coup (un coup plus long en fait deux).
+  `consolidate` : à 90 % du plafond, les plus anciens coups jusqu'à la moitié passent dans l'image de base de leur
+  couche (1024 × 512, octets par plages, base64 ; même rendu à la quantification près, testé). Valeur d'une couche :
+  -1 (gommé) à 1 (peint) ; un coup mène vers sa cible selon sa couverture (max des touches, pas d'accumulation où
+  le tracé se recoupe ; le dernier coup l'emporte). `paintSignature` : empreinte du contenu (carte pas refaite pour
+  une copie). Champ `paint` d'un `Field` (`cities.amount`, `land.forests`, `ice.caps`) = icône pinceau du curseur.
+  Rendu : `PaintMask` (`src/render/planet/paintMask.ts`) : carte 2048 × 1024 par couche sur le processeur
+  (`PaintRaster`, touches sur la sphère, bord adouci sur le dernier tiers du rayon), une texture RGBA (R villes, G
+  forêts, B glace, A libre pour le relief), allouée seulement si la planète est retouchée ; le coup en cours se
+  peint segment par segment et la planète est recalculée en textures réduites à chaque image (`repaint`), puis en
+  entier au relâchement. Dans `surface.frag`, `paintAt` (hors branche, `textureLod`) : carte lue en un point déplacé
+  par un bruit (≈ 0,035 rad : baies et caps quelle que soit la taille du pinceau ; sans lui, une forme de pilule)
+  puis seuil déplacé par un second bruit ; `gPaint`. Villes : `cityRegions` = max(curseur × (1 − gomme), peint),
+  peintes même en mer (plateformes mates), pas sous la glace ni la lave, avec des quartiers denses par endroits
+  (`gCityCore`, sinon un semis clairsemé de jour) ; carte des villes allouée dès qu'il y a des villes peintes
+  (`PlanetObject.hasCities`). Forêts : gomme sur celles du curseur, forêts peintes partout sur les terres (même en
+  altitude, la neige vient dessus). Glace : `paintedIce` (couleur, villes, normales aplaties) ; le relief sous une
+  calotte gommée reste lisse (érosion faite avant). Exports (PNG, GLB) : même précalcul (`bakeFor`).
+  Interface (`src/app/paint.ts`) : icône pinceau au survol de la ligne (visible sur écran tactile), mode avec bordure
+  jaune par-dessus le rendu, barre flottante (couche, Pinceau / Gomme, taille, Terminé, aide ; compacte sur
+  téléphone), cercle du pinceau qui suit le relief (rouge pour la gomme) ; rotation arrêtée et nuages masqués (avec
+  leurs ombres) le temps du mode ; à côté de la planète, la caméra tourne ; deux doigts : coup abandonné, la caméra
+  tourne et zoome ; Ctrl + molette, `[` `]` (taille mémorisée, échelle logarithmique) ; Échap ou Terminé. Écoute en
+  capture sur `#viewport` (avant OrbitControls et le clic sur une lune). Chaque coup passe par `setObject` (fiche
+  validée, réglages à jour) puis `undo.commit` : une étape d'annulation par coup. Mode arrêté en changeant d'onglet
+  ou si la planète devient gazeuse (décidé d'après la fiche : le rendu a une image de retard).
+  **Retours d'Hugo (2026-11-20)** : **clic molette = tourner la vue** en mode peinture (`mouseButtons.MIDDLE`,
+  rétabli en sortant) ; formes du pinceau (rond, doux, carré) essayées puis **retirées** (Hugo : « ne change pas
+  grand-chose » : le bord bruité du shader efface la différence). Clics sur la barre du pinceau : ne peignent
+  plus la planète dessous (seuls les clics sur le canvas comptent). Bugs
+  corrigés : pendant le tracé il ne restait que l'océan (`repaint` précalculait à la largeur réduite, nouvelles
+  cibles, mais les matériaux gardaient les anciennes, libérées : il passe maintenant par `update`) ; bouton du
+  pinceau décalé (la classe `icon` lui donnait 16 px, celle de l'icône).
 - **Transition autour des calottes** (demande d'Hugo, 2026-11-12 : passage aux pôles trop brutal) : curseur
   `ice.transition` (0,5 par défaut ; planètes enregistrées avant : 0, bord franc). Bande centrée sur le bord
   (`capApproach`, largeur `CAP_FADE_WIDTH` × transition, dans `caps.glsl`) : la glace y devient un motif seuillé au

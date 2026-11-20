@@ -1,6 +1,7 @@
 import type { Field, ObjectSpec, Params, Value } from '../../shared/spec.ts';
 import { getLocale, specLabel, t, type MessageKey } from '../i18n/index.ts';
 import { powerOfTen } from './format.ts';
+import { icon } from './icons.ts';
 
 export type ChangeKind = 'input' | 'commit';
 
@@ -9,6 +10,21 @@ export type ChangeKind = 'input' | 'commit';
  * `change` transmet la fiche modifiée ; `rerender` reconstruit le panneau (ajout, suppression).
  */
 export type ExtraSection = (params: Params, change: (params: Params, kind: ChangeKind, rerender?: boolean) => void) => HTMLElement | null;
+
+/**
+ * Pinceau sur les curseurs peignables (`Field.paint`, voir `src/app/paint.ts`) : icône à côté du curseur,
+ * et ligne « Retouches » (part peinte et gommée, œil, effacer) sous une couche retouchée.
+ */
+export interface PaintHooks {
+  /** Peindre est possible pour cette fiche (planète tellurique, onglet affiché). */
+  available(params: Params): boolean;
+  /** Couche du mode peinture en cours (null hors du mode). */
+  active(): string | null;
+  start(layer: string): void;
+  info(params: Params, layer: string): { added: number; erased: number; hidden: boolean } | null;
+  toggle(layer: string): void;
+  clear(layer: string): void;
+}
 
 /** Ligne curseur + champ numérique (même aspect que les réglages générés depuis la spécification). */
 export function rangeRow(
@@ -55,6 +71,7 @@ export class ControlsPanel {
     private spec: ObjectSpec,
     private onChange: (params: Params, kind: ChangeKind) => void,
     private extra?: ExtraSection,
+    private paint?: PaintHooks,
   ) {
     this.el.className = 'controls';
   }
@@ -137,6 +154,50 @@ export class ControlsPanel {
     return det;
   }
 
+  /**
+   * Curseur peignable : icône pinceau dans la ligne (mode peinture sur cette couche), et ligne des retouches
+   * dessous si la couche en a. Renvoie cette ligne, ou null.
+   */
+  private paintRow(f: Field, row: HTMLElement): HTMLElement | null {
+    const hooks = this.paint;
+    if (!f.paint || !hooks || !hooks.available(this.params)) return null;
+    const layer = f.paint;
+    const brush = document.createElement('button');
+    brush.type = 'button';
+    brush.className = 'paint-start' + (hooks.active() === layer ? ' active' : '');
+    brush.title = t(`paint.start.${layer}` as MessageKey);
+    brush.setAttribute('aria-label', brush.title);
+    brush.append(icon('brush'));
+    brush.addEventListener('click', (e) => {
+      e.preventDefault();
+      hooks.start(layer);
+    });
+    row.append(brush);
+    const info = hooks.info(this.params, layer);
+    if (!info) return null;
+    const line = document.createElement('div');
+    line.className = 'paint-info' + (info.hidden ? ' off' : '');
+    const pct = (v: number) => (v * 100).toLocaleString(getLocale(), { maximumFractionDigits: v < 0.1 ? 1 : 0 });
+    line.append(Object.assign(document.createElement('span'), { textContent: t('paint.touched', { added: pct(info.added), erased: pct(info.erased) }) }));
+    const eye = document.createElement('button');
+    eye.type = 'button';
+    eye.className = 'paint-btn';
+    eye.title = t(info.hidden ? 'paint.show' : 'paint.hide');
+    eye.setAttribute('aria-label', eye.title);
+    eye.setAttribute('aria-pressed', String(!info.hidden));
+    eye.append(icon(info.hidden ? 'eyeOff' : 'eye'));
+    eye.addEventListener('click', () => hooks.toggle(layer));
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'paint-btn';
+    clear.title = t('paint.clear');
+    clear.setAttribute('aria-label', clear.title);
+    clear.append(icon('close'));
+    clear.addEventListener('click', () => hooks.clear(layer));
+    line.append(eye, clear);
+    return line;
+  }
+
   private get(f: Field, groupKey: string | null): Value {
     return groupKey ? (this.params[groupKey] as Record<string, Value>)[f.key] : (this.params[f.key] as Value);
   }
@@ -152,9 +213,11 @@ export class ControlsPanel {
 
   private row(f: Field, groupKey: string | null): Node {
     const row = this.control(f, groupKey);
-    if (!f.note && !f.help) return row;
+    const touched = this.paintRow(f, row);
+    if (!f.note && !f.help && !touched) return row;
     const wrap = document.createDocumentFragment();
     wrap.append(row);
+    if (touched) wrap.append(touched);
     if (f.note) wrap.append(Object.assign(document.createElement('p'), { className: 'row-note', textContent: t(f.note as MessageKey) }));
     if (f.help) {
       // « ? » après le libellé : l'aide au survol ; un clic l'affiche sous le contrôle (tactile).

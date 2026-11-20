@@ -1,5 +1,6 @@
 import { defaults, sanitize, type ObjectSpec, type Params, type Value } from './spec.ts';
 import { MOON_STYLES, migrateMoonGroup, moonName, newMoon, sanitizeMoons, type Moon } from './moons.ts';
+import { emptyPaint, sanitizePaint, type Paint } from './paint.ts';
 
 const isRocky = (p: Params) => p.kind === 'terrestrial';
 const isGas = (p: Params) => p.kind === 'gas';
@@ -95,7 +96,7 @@ export const planetSpec: ObjectSpec = {
       fields: [
         { type: 'color', key: 'lowland', label: 'Plaines', default: '#3f5f2a', doc: 'Low altitude color (vegetation, sand, basalt...)' },
         { type: 'color', key: 'forest', label: 'Forêts', default: '#1e3518', doc: 'Forest color, in patches over the humid lowlands (Earth: dark green #1e3518; alien: dark teal, purple, rust...)' },
-        { type: 'number', key: 'forests', label: 'Étendue des forêts', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Forest cover of the humid lowlands: 0 = none (deserts, ice, lava, barren and airless worlds), 0.5 = Earth-like, 1 = jungle world' },
+        { type: 'number', key: 'forests', paint: 'forests', label: 'Étendue des forêts', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Forest cover of the humid lowlands: 0 = none (deserts, ice, lava, barren and airless worlds), 0.5 = Earth-like, 1 = jungle world' },
         { type: 'color', key: 'dry', label: 'Zones sèches', default: '#a68b5b', doc: 'Arid regions color, mixed with lowland by a moisture pattern' },
         { type: 'color', key: 'highland', label: 'Plateaux', default: '#6b5a44', doc: 'Mid altitude color' },
         { type: 'color', key: 'rock', label: 'Roche', default: '#77716b', doc: 'High altitude bare rock color' },
@@ -107,7 +108,7 @@ export const planetSpec: ObjectSpec = {
     {
       key: 'ice', label: 'Glace', visibleIf: isRocky, category: 'surface',
       fields: [
-        { type: 'number', key: 'caps', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.12, doc: 'Polar ice caps extent: 0.1-0.15 = Earth-like small caps, 0.3 = large caps, 1 = fully frozen world' },
+        { type: 'number', key: 'caps', paint: 'ice', label: 'Calottes polaires', min: 0, max: 1, step: 0.01, default: 0.12, doc: 'Polar ice caps extent: 0.1-0.15 = Earth-like small caps, 0.3 = large caps, 1 = fully frozen world' },
         { type: 'number', key: 'balance', label: 'Calotte nord / sud', min: -1, max: 1, step: 0.01, default: 0, doc: 'Cap asymmetry: 1 = only a north cap (double size), -1 = only a south cap, 0 = equal caps' },
         { type: 'number', key: 'edge', label: 'Déformation du bord', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Irregularity of the ice cap edge: 0 = smooth regular edge, 0.5 = natural lobes, bays and scattered ice floes, 1 = very ragged, broken edge' },
         { type: 'number', key: 'transition', label: 'Transition', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Soft transition around the caps: paler tundra and growing snow patches on land, broken sea ice (pack ice) on the oceans; 0 = sharp edge, 0.5 = natural, 1 = very wide' },
@@ -126,7 +127,7 @@ export const planetSpec: ObjectSpec = {
     {
       key: 'cities', label: 'Villes', altLabel: { when: (p) => p.kind === 'gas', key: 'floating', label: 'Villes flottantes' }, category: 'life',
       fields: [
-        { type: 'number', key: 'amount', label: 'Urbanisation', min: 0, max: 1, step: 0.01, default: 0, doc: 'City lights on the night side, cities appear one by one then spread: 0 = uninhabited, 0.01 = one or two cities, 0.3 = Earth today, 0.7+ = heavily urbanized, 1 = ecumenopolis. On a gas giant: floating cities, glowing clusters drifting in the clouds (0 for most gas giants)' },
+        { type: 'number', key: 'amount', paint: 'cities', label: 'Urbanisation', min: 0, max: 1, step: 0.01, default: 0, doc: 'City lights on the night side, cities appear one by one then spread: 0 = uninhabited, 0.01 = one or two cities, 0.3 = Earth today, 0.7+ = heavily urbanized, 1 = ecumenopolis. On a gas giant: floating cities, glowing clusters drifting in the clouds (0 for most gas giants)' },
         { type: 'number', key: 'metro', label: 'Métropoles', min: 0, max: 1, step: 0.01, default: 0.35, doc: 'Size and brightness of the big city cores: 0 = only scattered towns, 0.35 = a few bright metropolises, 1 = huge glowing megacities' },
         { type: 'color', key: 'color', label: 'Couleur', default: '#ffb066', doc: 'City light color (sodium orange #ffb066, LED white #fff2dd, sci-fi cyan #66e0ff)' },
         { type: 'number', key: 'intensity', label: 'Intensité', min: 0, max: 3, step: 0.01, default: 1, doc: 'City light brightness' },
@@ -255,9 +256,14 @@ export interface PlanetParams {
   rings: { enabled: boolean; inner: number; outer: number; color1: string; color2: string; opacity: number; gaps: number; count: number; separation: number; tiltSpread: number };
   /** Lunes proches (au plus 5), chacune une planète complète : donnée hors curseurs (`extra`). */
   moons: Moon[];
+  /** Retouches peintes (pinceau, gomme) : donnée cachée, jamais montrée à l'IA (`shared/paint.ts`). */
+  paint: Paint;
   orientation: { tilt: number; azimuth: number; spin: number };
 }
 
+
+// Retouches peintes : gardées par un prompt, remises à zéro par le dé.
+planetSpec.data = [{ key: 'paint', default: emptyPaint, sanitize: sanitizePaint }];
 
 // Les lunes sont des planètes : leur validation passe par cette même spécification (définie après elle).
 planetSpec.extra = {
