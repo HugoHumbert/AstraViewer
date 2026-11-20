@@ -18,17 +18,22 @@ const BEHIND_MAX = 4096;
 /** Taille d'un rayon de Schwarzschild en unités de scène (le disque par défaut fait ~3,5 unités). */
 const WORLD_PER_RS = 0.25;
 
-/** Table de couleurs du corps noir (linéaire), 1000 K → 40000 K. */
+/**
+ * Table de couleurs du corps noir (linéaire), 1000 K → 40000 K. En demi-flottants : WebGL2 sait toujours les
+ * interpoler. En flottants 32 bits, l'interpolation linéaire demande `OES_texture_float_linear`, absente de la
+ * plupart des téléphones : la table s'y lisait en noir, et le disque d'accrétion était invisible (signalé par Hugo).
+ */
 function blackbodyLut(): THREE.DataTexture {
   const n = 256;
-  const data = new Float32Array(n * 4);
+  const data = new Uint16Array(n * 4);
   const c = new THREE.Color();
+  const half = THREE.DataUtils.toHalfFloat;
   for (let i = 0; i < n; i++) {
     const [r, g, b] = blackbody(1000 + (39000 * i) / (n - 1));
     c.setRGB(r, g, b, THREE.SRGBColorSpace);
-    data.set([c.r, c.g, c.b, 1], i * 4);
+    data.set([half(c.r), half(c.g), half(c.b), half(1)], i * 4);
   }
-  const tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat, THREE.FloatType);
+  const tex = new THREE.DataTexture(data, n, 1, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;

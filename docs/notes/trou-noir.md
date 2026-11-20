@@ -76,3 +76,8 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
 - **Dé et disque éteint** (2026-11-09, choix d'Hugo) : sans disque, l'image n'est qu'une ombre sur les étoiles. Le
   dé l'éteignait une fois sur quatre (tirage commun des cases à cocher) ; `blackholeSpec.constrain` le rallume deux
   fois sur trois : environ une fois sur douze (test dans `tests/randomize.test.ts`).
+- **Disque invisible sur mobile** (signalé par Hugo, 2026-11-20) : la table de couleurs du corps noir
+  (`blackbodyLut`) était en flottants 32 bits interpolés ; sans `OES_texture_float_linear` (la plupart des
+  téléphones), elle se lisait en noir. Passée en demi-flottants. Même règle pour la mise au point du panneau Photo
+  (cible d'un texel, maintenant lue sans interpolation). Pas reproductible en émulation (carte graphique du PC) :
+  à vérifier sur un vrai téléphone.

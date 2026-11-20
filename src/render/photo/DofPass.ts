@@ -166,7 +166,8 @@ const halfTarget = (w = 1, h = 1) =>
  * lieu de sauter). Les captures lisent celle de l'affichage : même netteté à l'écran et dans l'export.
  */
 export class FocusTracker {
-  private targets = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false }));
+  // Un seul texel, lu sans interpolation : un flottant 32 bits interpolé n'est pas lisible sur la plupart des téléphones.
+  private targets = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
   private index = 0;
   private quad = new FullScreenQuad(
     material(FOCUS, {

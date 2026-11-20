@@ -81,7 +81,7 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
     repliables, dépliées par défaut, rubriques en retrait de 12 px dessous), libellés traduits par `type.category.clé`. Planètes :
     Surface, Atmosphère et météo, Civilisation, Anneaux, lunes et rotation ; étoiles, galaxies, astéroïdes aussi ;
     trous noirs et skyboxes sans (trop peu de rubriques). Un test vérifie que chaque groupe a une catégorie connue. `ObjectSpec.extra` porte une donnée
-    structurée hors curseurs (la composition `scene` d'une vue), validée par `sanitize`. `registry.ts` : registre et types d'API.
+    structurée hors curseurs (la composition `scene` d'une vue), validée par `sanitize` ; `ObjectSpec.data` des données cachées (retouches peintes d'une planète : jamais envoyées à l'IA, gardées par un prompt, vides après le dé). `registry.ts` : registre et types d'API.
 - `server/` : Express. `app.ts` (`createApp(store, { userOf, demo, queue, libraryFolder, accounts, service })`, testable), `store.ts` (`LibraryStore` cloisonné par
   utilisateur, `FileStore` ; l'utilisateur `local` garde `library/<type>/`), `index.ts` (démarrage), `llm.ts`
   (prompts système, conseils de direction artistique par type, appel Ollama avec `format` = schéma, `think: false` ;
@@ -114,7 +114,8 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `src/render/planet/` : **planètes** (le plus gros morceau) : textures précalculées (`bake.ts`, passe 2 par
   variante), niveau de détail selon la taille à l'écran et relief fin au rendu, tectonique, érosion, villes (plans
   des rues, villes flottantes en flocons), lave, neige, cratères, calottes, nuages en couches et volumétriques
-  (expérimental), atmosphère, anneaux et leurs ombres, lunes (`shared/moons.ts`), orientation. **Lire
+  (expérimental), atmosphère, anneaux et leurs ombres, lunes (`shared/moons.ts`), orientation, **pinceau et gomme**
+  (villes, forêts, glace peintes par-dessus les curseurs : `shared/paint.ts`, `paintMask.ts`, `src/app/paint.ts`). **Lire
   [docs/notes/planetes.md](docs/notes/planetes.md) avant d'y toucher** : choix d'Hugo, essais refusés, pièges.
 - `src/render/sky/` : **ciel** (étoiles évaluées à la résolution finale, fond diffus en direct sur ordinateur,
   précalculé sur mobile ; voie lactée refaite d'après le panorama de l'ESO). Détails :
@@ -224,6 +225,11 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   test de charge maximale sur la machine d'Hugo** : mesurer en petite fenêtre et extrapoler.
 - Teinte artistique (étoile, disque du trou noir) : une seule couleur ; blanc = couleur physique, une couleur saturée
   la remplace en gardant la luminance (le couple teinte + force était déroutant : changer la couleur ne faisait rien).
+- **Textures en flottants 32 bits (`FloatType`) jamais interpolées** (`LinearFilter`, le défaut des cibles de
+  rendu) : il faut `OES_texture_float_linear`, absente de la plupart des téléphones, où la texture se lit en noir.
+  Disque du trou noir invisible sur mobile (signalé par Hugo, 2026-11-20) : sa table de couleurs était ainsi. Prendre
+  `HalfFloatType` (`DataUtils.toHalfFloat`) ou `NearestFilter`. L'émulation mobile de Playwright ne le montre pas
+  (carte graphique du PC).
 - `Color.setStyle(hex, SRGBColorSpace)` donne déjà du linéaire : ne pas reconvertir (rochers presque noirs sinon).
 - GLSL : `pow(x, y)` est indéfini pour x < 0 (NaN selon le pilote, et un NaN **précalculé dans une texture** échappe
   au filet de sécurité) : carré par multiplication, ou `max(x, 0.0)` avant `pow`.
