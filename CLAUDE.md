@@ -54,7 +54,7 @@ npm run dev:service   # comme dev, en mode service en ligne (comptes et biblioth
 npm run db:migrate    # applique supabase/migrations/ (SUPABASE_DB_URL) ; -- --dry-run pour voir, -- --prod pour la production
 npm run test:supabase # essai contre le vrai projet Supabase d'essai (jamais dans npm test)
 npm run dev:code -- adresse@exemple.fr   # code de connexion sans e-mail (projet d'essai)
-npm run beta:invite -- adresse@exemple.fr [--note "…"]   # bêta sur invitation ; aussi beta:list, beta:revoke -- adresse
+npm run beta:invite -- adresse@exemple.fr [--note "…"] [--prod]   # bêta sur invitation (essai, ou production avec --prod) ; aussi beta:list, beta:revoke -- adresse
 npm run build:server  # serveur du service en un fichier (build/server/index.mjs) + build/dist/, pour l'image Docker
 gh workflow run deploy.yml [-f target=production]   # déploie sur Scaleway (essai par défaut) l'image du dernier commit de main (voir docs/notes/service.md)
 ```

@@ -238,3 +238,9 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   remplacer avant). Variables du dépôt `SCW_CONTAINER_PROD`, `SERVICE_URL_PROD` ; déploiement
   `gh workflow run deploy.yml -f target=production` (environnement GitHub `production`), sans repli possible sur le
   conteneur d'essai. Vérifié à la création : `/api/session` donne l'adresse et la clé publique de la production.
+  Crochet de la bêta activé (adresse non invitée refusée : `notInvited`). Invitations : `npm run beta:invite --
+  adresse --prod` (aussi `beta:list -- --prod`, `beta:revoke -- adresse --prod` ; sans `--prod` : projet d'essai).
+- **Domaine** `app.astraviewer.com` (2026-11-20) : CNAME dans Cloudflare vers l'adresse `…scw.cloud` du conteneur,
+  **DNS only** (nuage gris : Scaleway délivre le certificat lui-même, et le proxy de Cloudflare ajouterait un relais,
+  faussant `TRUST_PROXY=3`). **Piège** : domaine ajouté dans Scaleway avant le CNAME = certificat refusé, sans
+  nouvel essai ; le supprimer et le recréer une fois le CNAME en place.
