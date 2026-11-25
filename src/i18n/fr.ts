@@ -91,6 +91,7 @@ export const fr = {
   'account.error.send': 'Envoi du code impossible : {detail}',
   'account.error.tooMany': 'Trop de demandes : réessayez dans une minute.',
   'account.error.code': 'Code incorrect ou expiré.',
+  'account.error.requested': 'AstraViewer est en bêta sur invitation. Votre demande d’accès est enregistrée : réessayez avec cette adresse dans quelques jours.',
   'account.error.notInvited': 'AstraViewer est en bêta sur invitation, et cette adresse n’est pas encore invitée.',
   'account.local': 'Vous préférez ne pas créer de compte ? AstraViewer s’installe aussi sur votre ordinateur, avec une IA locale gratuite.',
   'account.localLink': 'Télécharger',

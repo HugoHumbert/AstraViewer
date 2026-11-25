@@ -164,6 +164,14 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
      `SIGNED_OUT` rechargeait la page et le motif se perdait) puis montre l'écran de connexion avec le motif.
      Retirer quelqu'un de la liste lui coupe l'accès en une minute au plus. Fin de la bêta : variable retirée et
      crochet désactivé.
+- **Demandes d'accès** (2026-11-25, avant le post Reddit d'Hugo) : le crochet note chaque adresse refusée dans
+  `beta_requests` (migration `20261125120000` : langue, nombre d'essais ; plafond de 20 000 lignes contre les
+  adresses inventées en masse ; écriture dans un bloc `exception` pour qu'un échec ne change jamais la réponse).
+  **L'écriture survit au refus** (vérifié en vrai par `test:supabase`). L'écran de connexion dit « Votre demande
+  d'accès est enregistrée : réessayez dans quelques jours » (`account.error.requested`). Hugo :
+  `npm run beta:requests -- --prod` (liste), `beta:requests -- --invite-all --prod` (tout inviter, note
+  « demande »), `beta:dismiss -- adresse --prod` (écarter) ; `beta:invite` retire la demande. Pas encore d'e-mail
+  pour prévenir l'invité (piste : `admin.inviteUserByEmail` et le modèle « Invite user » de Supabase).
 - **Hébergement, déploiements sans coupure** (préparation du 2026-11-05 ; hébergeur : Scaleway conteneurs
   serverless, voir plus bas ; Hugo préfère payer à l'usage, Cloud Run était le second choix ; Render jugé trop cher
   en prix fixe, Fly.io coupe un court instant au déploiement avec une seule machine). Le serveur ne garde rien en

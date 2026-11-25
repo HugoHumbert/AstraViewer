@@ -367,7 +367,8 @@ test('service en ligne, bêta sur invitation : adresse refusée avant l’envoi 
   await expect(gate).toBeVisible();
   await page.fill('#sign-in-address', 'inconnu@exemple.fr');
   await page.click('#sign-in-email button');
-  await expect(page.locator('#sign-in-error')).toHaveText('AstraViewer est en bêta sur invitation, et cette adresse n’est pas encore invitée.');
+  // Demande notée par le crochet (table beta_requests).
+  await expect(page.locator('#sign-in-error')).toHaveText('AstraViewer est en bêta sur invitation. Votre demande d’accès est enregistrée : réessayez avec cette adresse dans quelques jours.');
   await expect(page.locator('#sign-in-code')).toBeHidden();
 
   // Compte créé avant la liste (ou retiré) : connecté, il revient à l'écran de connexion, avec le message.

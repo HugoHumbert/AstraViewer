@@ -91,6 +91,7 @@ export const en: Record<MessageKey, string> = {
   'account.changeEmail': 'Use another address',
   'account.error.send': 'Could not send the code: {detail}',
   'account.error.tooMany': 'Too many requests: try again in a minute.',
+  'account.error.requested': 'AstraViewer is in invite-only beta. Your access request has been recorded: try again with this address in a few days.',
   'account.error.notInvited': 'AstraViewer is in invite-only beta, and this address has not been invited yet.',
   'account.error.code': 'Wrong or expired code.',
   'account.local': 'Rather not create an account? AstraViewer can also be installed on your computer, with a free local AI.',

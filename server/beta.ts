@@ -22,6 +22,14 @@ export interface BetaInvites {
   list(): Promise<BetaInvite[]>;
 }
 
+/** Demande d'accès : adresse refusée par le crochet d'inscription (table `beta_requests`). */
+export interface BetaRequest {
+  email: string;
+  locale: string | null;
+  attempts: number;
+  createdAt: string;
+}
+
 /** Adresse telle que la liste la garde (casse ignorée). */
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
@@ -72,7 +80,21 @@ export class SupabaseBetaInvites implements BetaInvites {
   async add(email: string, note?: string) {
     const e = normalizeEmail(email);
     checked(await this.db.from('beta_invites').upsert({ email: e, ...(note !== undefined ? { note } : {}) }), 'beta');
+    // Demande satisfaite : elle quitte la liste des demandes.
+    checked(await this.db.from('beta_requests').delete().eq('email', e), 'beta');
     this.cache.delete(e);
+  }
+
+  /** Demandes en attente, les plus anciennes d'abord. */
+  async requests(): Promise<BetaRequest[]> {
+    const rows = checked(await this.db.from('beta_requests').select('email, locale, attempts, created_at').order('created_at'), 'beta');
+    return (rows ?? []).map((r: { email: string; locale: string | null; attempts: number; created_at: string }) => ({ email: r.email, locale: r.locale, attempts: r.attempts, createdAt: r.created_at }));
+  }
+
+  /** Écarte une demande sans inviter. */
+  async dismiss(email: string) {
+    const rows = checked(await this.db.from('beta_requests').delete().eq('email', normalizeEmail(email)).select('email'), 'beta');
+    return (rows ?? []).length > 0;
   }
 
   async remove(email: string) {

@@ -188,5 +188,13 @@ describe.runIf(live)('Supabase (projet d’essai)', () => {
     // Connexion par code : refusée de même, avant tout envoi (sinon un e-mail partirait vers example.com).
     const otp = await client.auth.signInWithOtp({ email: outsider, options: { shouldCreateUser: true } });
     expect(otp.error?.message).toContain('notInvited');
+    // Demande notée malgré le refus (le crochet écrit avant de refuser), invisible à la clé publique ;
+    // inviter la retire des demandes.
+    const pending = (await invites.requests()).find((r) => r.email === outsider);
+    expect(pending?.attempts).toBeGreaterThanOrEqual(2);
+    expect((await client.from('beta_requests').select('*')).data ?? []).toEqual([]);
+    await invites.add(outsider, 'essai');
+    expect((await invites.requests()).some((r) => r.email === outsider)).toBe(false);
+    await invites.remove(outsider);
   });
 });

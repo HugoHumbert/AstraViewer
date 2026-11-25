@@ -164,8 +164,9 @@ export class Account {
       const { error: e } = await this.client!.auth.signInWithOtp({ email: this.pending, options: { shouldCreateUser: true, data: { locale: getLocale() } } });
       button.disabled = false;
       if (e) {
-        // Adresse hors de la liste de la bêta : refusée par Supabase avant tout envoi (`hook_beta_invite`).
-        const text = e.message.includes('notInvited') ? t('account.error.notInvited') : e.status === 429 ? t('account.error.tooMany') : t('account.error.send', { detail: e.message });
+        // Adresse hors de la liste de la bêta : refusée par Supabase avant tout envoi (`hook_beta_invite`),
+        // qui note la demande (table `beta_requests`).
+        const text = e.message.includes('notInvited') ? t('account.error.requested') : e.status === 429 ? t('account.error.tooMany') : t('account.error.send', { detail: e.message });
         return fail(text), false;
       }
       $('#sign-in-sent').textContent = t('account.sent', { email: this.pending });

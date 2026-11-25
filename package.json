@@ -20,6 +20,8 @@
     "beta:invite": "tsx scripts/beta.ts invite",
     "beta:list": "tsx scripts/beta.ts list",
     "beta:revoke": "tsx scripts/beta.ts revoke",
+    "beta:requests": "tsx scripts/beta.ts requests",
+    "beta:dismiss": "tsx scripts/beta.ts dismiss",
     "dev:code": "tsx scripts/dev-code.ts",
     "test": "vitest run",
     "test:watch": "vitest",
