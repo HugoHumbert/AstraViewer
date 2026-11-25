@@ -248,6 +248,10 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   corrigés : pendant le tracé il ne restait que l'océan (`repaint` précalculait à la largeur réduite, nouvelles
   cibles, mais les matériaux gardaient les anciennes, libérées : il passe maintenant par `update`) ; bouton du
   pinceau décalé (la classe `icon` lui donnait 16 px, celle de l'icône).
+  **Zoom à deux doigts** (signalé par Hugo sur son téléphone) : le premier doigt, gardé par le pinceau, n'arrivait
+  pas à la caméra, qui ne voyait que le second (pas de pincement possible). En mode peinture, les doigts vont
+  aussi à la caméra, réglée pour ne rien faire à un doigt (`touches.ONE` nul) et zoomer / tourner à deux
+  (`DOLLY_ROTATE`) ; le deuxième doigt abandonne le coup en cours. Réglages rétablis en sortant.
 - **Transition autour des calottes** (demande d'Hugo, 2026-11-12 : passage aux pôles trop brutal) : curseur
   `ice.transition` (0,5 par défaut ; planètes enregistrées avant : 0, bord franc). Bande centrée sur le bord
   (`capApproach`, largeur `CAP_FADE_WIDTH` × transition, dans `caps.glsl`) : la glace y devient un motif seuillé au

@@ -127,3 +127,30 @@ test('pinceau : le dé repart sans retouche, un autre onglet arrête le mode', a
   await page.click('#randomize');
   await expect.poll(() => strokes(page)).toEqual([]);
 });
+
+test('pinceau sur écran tactile : un doigt peint, deux doigts zooment et tournent', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.route('**/api/library/**', (r) => (r.request().method() === 'GET' ? r.continue() : r.abort()));
+  await open(page);
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.tabs button[data-tab="manual"]')!.click());
+  await startPainting(page, 'villes');
+  const { cx, cy } = await center(page);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: [number, number][]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const distance = () => page.evaluate(() => window.astra.viewer.camera.position.length() as number);
+  // Pincer, le premier doigt posé sur la planète : zoom, aucun coup.
+  const before = await distance();
+  await touch('touchStart', [[cx - 20, cy]]);
+  await touch('touchStart', [[cx - 20, cy], [cx + 20, cy]]);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', [[cx - 20 - i * 10, cy], [cx + 20 + i * 10, cy]]);
+  await touch('touchEnd', []);
+  await expect.poll(distance).toBeLessThan(before - 0.2);
+  expect(await strokes(page)).toEqual([]);
+  // Un doigt : un coup.
+  await touch('touchStart', [[cx - 30, cy + 10]]);
+  for (let i = 1; i <= 6; i++) await touch('touchMove', [[cx - 30 + i * 10, cy + 10]]);
+  await touch('touchEnd', []);
+  await expect.poll(() => strokes(page)).toEqual(['cities+']);
+  await context.close();
+});

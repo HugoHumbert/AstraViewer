@@ -31,8 +31,9 @@ export class PaintTool {
   layer: PaintLayer | null = null;
   private erase = false;
   private size = Math.min(MAX_BRUSH, Math.max(MIN_BRUSH, Number(storage.get(SIZE_KEY)) || 0.06));
-  /** Bouton du milieu de la caméra hors du mode (il tourne la vue en mode peinture). */
+  /** Bouton du milieu et gestes tactiles de la caméra hors du mode (rétablis en sortant). */
   private middle: THREE.MOUSE | null = null;
+  private touchGestures: { ONE?: THREE.TOUCH | null; TWO?: THREE.TOUCH | null } | null = null;
   private bar: HTMLElement;
   private stroke: { pointerId: number; last: LatLon; points: number } | null = null;
   private touches = new Set<number>();
@@ -80,6 +81,11 @@ export class PaintTool {
     const buttons = this.app.viewer.controls.mouseButtons;
     if (this.middle === null) this.middle = buttons.MIDDLE ?? THREE.MOUSE.DOLLY;
     buttons.MIDDLE = THREE.MOUSE.ROTATE;
+    // Écran tactile : la caméra voit tous les doigts (sinon, le premier gardé par le pinceau, elle ne voyait que
+    // le second et ne zoomait jamais) ; un doigt ne la fait pas tourner (il peint), deux doigts zooment et tournent.
+    const controls = this.app.viewer.controls;
+    if (!this.touchGestures) this.touchGestures = { ...controls.touches };
+    controls.touches = { ONE: null as unknown as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this.render();
     this.onChange();
   }
@@ -92,6 +98,8 @@ export class PaintTool {
     this.bar.hidden = true;
     if (this.middle !== null) this.app.viewer.controls.mouseButtons.MIDDLE = this.middle;
     this.middle = null;
+    if (this.touchGestures) this.app.viewer.controls.touches = this.touchGestures as typeof this.app.viewer.controls.touches;
+    this.touchGestures = null;
     this.editor.setPainting(false);
     this.onChange();
   }
@@ -171,9 +179,12 @@ export class PaintTool {
     const at = this.editor.surfaceAt(e.clientX, e.clientY);
     // À côté de la planète : la caméra tourne, comme hors du mode.
     if (!at) return;
-    e.preventDefault();
-    e.stopPropagation();
-    this.viewport.setPointerCapture?.(e.pointerId);
+    // Souris : le coup garde le pointeur (la caméra ne tourne pas). Doigt : la caméra le voit aussi (pincer).
+    if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.viewport.setPointerCapture?.(e.pointerId);
+    }
     const erase = this.erase || e.button === 2;
     this.editor.beginStroke(this.layer, erase, this.size);
     this.editor.extendStroke(at);
@@ -192,7 +203,7 @@ export class PaintTool {
       return;
     }
     if (e.pointerId !== this.stroke.pointerId) return;
-    e.stopPropagation();
+    if (e.pointerType !== 'touch') e.stopPropagation();
     if (!at) return;
     this.editor.showBrush(at, this.size, this.strokeErase);
     if (angle(at, this.stroke.last) < this.size * SPACING) return;
@@ -210,7 +221,7 @@ export class PaintTool {
   private up(e: PointerEvent) {
     this.touches.delete(e.pointerId);
     if (!this.stroke || e.pointerId !== this.stroke.pointerId) return;
-    e.stopPropagation();
+    if (e.pointerType !== 'touch') e.stopPropagation();
     if (e.type === 'pointercancel') this.cancelStroke();
     else this.finishStroke();
     if (e.pointerType !== 'mouse') this.editor.showBrush(null, 0, false);
