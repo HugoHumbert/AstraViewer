@@ -46,7 +46,11 @@ le faisaient lister les réglages inchangés avec leur valeur actuelle : d'où �
 garde sa valeur ». **Aucun exemple dans la consigne du plan** : « clouds.coverage: much more » était recopié, et
 « un peu plus de nuages » donnait 0,85 au lieu de 0,55 ; à la place, « la force demandée (a little = un petit pas) ». Avec en plus `COLOR_RULE` (une couleur nommée l'emporte sur le réalisme : vert franc, pas
 turquoise) et « prairies, plaines → land.lowland » : qwen3:14b 5/5 en ≈ 5 s ; qwen3:8b fait un plan juste mais le
-reporte mal (atmosphère oubliée 3 fois sur 5) : sa limite. Création sans fiche et IA hébergées : un seul appel
+reporte mal (atmosphère oubliée 3 fois sur 5). **Rubriques du second temps = celles que le plan nomme, dans
+l'ordre du plan** (`pickedKeys`) : qwen3:8b ajoutait à `groups` des rubriques sans rapport (bandes gazeuses) et,
+dans l'ordre du schéma, l'atmosphère venait en dernier ; il la recopiait bleue malgré son plan (signalé par Hugo sur
+le site : nuages verts, atmosphère bleue). Après : atmosphère verte 9 fois sur 9 avec qwen3:8b. Il teinte encore
+parfois les nuages sans qu'on le demande, malgré la consigne (« Clouds keep their color unless… »). Création sans fiche et IA hébergées : un seul appel
 (elles réussissent déjà ; un appel payant de plus pour rien). Essais sans suite : réglages facultatifs dans le schéma
 (le modèle ne renvoie que ce qui change : 1 à 5 s, mais l'ordre du schéma lui interdit de revenir à une rubrique
 précédente) ; liste libre `{field, value}` (valeurs inventées, adresses web à la place de nombres).

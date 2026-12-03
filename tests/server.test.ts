@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { createApp, MAX_THUMBNAIL } from '../server/app.ts';
 import { FileStore } from '../server/store.ts';
-import { OLLAMA_CONTEXT } from '../server/llm.ts';
+import { OLLAMA_CONTEXT, pickedKeys } from '../server/llm.ts';
 import { defaults } from '../shared/spec.ts';
 import { specs } from '../shared/registry.ts';
 import { VIEW_LIMITS } from '../shared/view.ts';
@@ -159,9 +159,9 @@ describe('génération par IA', () => {
       // Même message système : Ollama réutilise ce qu'il a déjà lu.
       expect(write.messages[0].content).toBe(plan.messages[0].content);
       expect(plan.messages[1].content).toContain('Step 1 of 2');
-      // Seulement les rubriques choisies (connues, dans l'ordre du schéma), plan sous les yeux.
-      expect(write.format.properties.params.required).toEqual(['ocean', 'atmosphere']);
-      expect(Object.keys(write.format.properties.params.properties)).toEqual(['ocean', 'atmosphere']);
+      // Seulement les rubriques que le plan nomme (connues), dans l'ordre du plan, plan sous les yeux.
+      expect(write.format.properties.params.required).toEqual(['atmosphere', 'ocean']);
+      expect(Object.keys(write.format.properties.params.properties)).toEqual(['atmosphere', 'ocean']);
       expect(write.messages[1].content).toContain('- atmosphere.color: #5cd65c');
       // Le reste de la fiche est gardé.
       expect(res.body.params.atmosphere.color).toBe('#5cd65c');
@@ -171,6 +171,14 @@ describe('génération par IA', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('rubriques du second temps : celles du plan, dans son ordre, sinon la liste du modèle, sinon toutes', () => {
+    const keys = ['kind', 'ocean', 'land', 'gas', 'clouds', 'atmosphere'];
+    // L'atmosphère, demandée d'abord, est écrite d'abord ; « gas » choisi sans raison est écarté.
+    expect(pickedKeys(keys, ['atmosphere.color: green', 'ocean.deep: dark green', 'atmosphere.density: more', 'nope.x: 1'], ['atmosphere', 'gas', 'ocean'])).toEqual(['atmosphere', 'ocean']);
+    expect(pickedKeys(keys, ['plus de nuages'], ['clouds', 'inconnue'])).toEqual(['clouds']);
+    expect(pickedKeys(keys, [], 'n/a')).toEqual(keys);
   });
 
   it('création ou IA hébergée : un seul appel', async () => {

@@ -24,7 +24,7 @@ export const RECOMMENDED_MODEL = { model: env.OLLAMA_RECOMMENDED ?? 'qwen3:8b', 
 const HINTS: Record<string, string> = {
   planet: `Art direction hints:
 - Realism first: natural, slightly desaturated tones and dark deep oceans, unless the user asks for vivid or alien colors or names colors.
-- Where things are: grasslands, prairies, plains and meadows are land.lowland (land.forest only for forests); the sky color seen from space is atmosphere.color.
+- Where things are: grasslands, prairies, plains and meadows are land.lowland (land.forest only for forests); the color of the atmosphere or the sky is atmosphere.color. Clouds keep their color unless the request talks about clouds.
 - Only use features the description implies: no craters, lava or rings unless asked or typical for that kind of world.
 - Earth-like: terrestrial, ocean.level ~0.6, blue atmosphere, clouds coverage ~0.5, green/brown land, land.forests ~0.5 with a dark green land.forest, small polar caps.
 - Forests: land.forests 0.8-1 for jungle or forest worlds; 0 for deserts, ice, lava, barren or airless worlds.
@@ -343,6 +343,24 @@ Write "params" with only ${keys.join(', ')}, complete: apply every item of the p
 }
 
 /**
+ * Rubriques du second temps : celles que le plan nomme (« atmosphere.color: … »), **dans l'ordre du plan** ;
+ * à défaut, la liste `groups` du modèle ; à défaut, toute la fiche. qwen3:8b ajoutait à `groups` des rubriques
+ * sans rapport (bandes gazeuses pour une planète tellurique) et, dans l'ordre du schéma, l'atmosphère venait en
+ * dernier : il la recopiait bleue alors que son plan la disait verte (signalé par Hugo, 2026-12-03).
+ */
+export function pickedKeys(keys: string[], plan: string[], groups: unknown): string[] {
+  const named: string[] = [];
+  for (const item of plan) {
+    const key = /^\s*([A-Za-z]+)/.exec(item)?.[1];
+    if (key && keys.includes(key) && !named.includes(key)) named.push(key);
+  }
+  if (named.length) return named;
+  const asked = Array.isArray(groups) ? groups : [];
+  const chosen = keys.filter((k) => asked.includes(k));
+  return chosen.length ? chosen : keys;
+}
+
+/**
  * Retouche par Ollama en deux temps. En un seul, le modèle réécrivait les ~100 réglages d'une planète : il
  * changeait les premières rubriques concernées puis recopiait la fiche, et oubliait les suivantes
  * (« atmosphère verte, océans verts, prairies bleues » : atmosphère restée bleue 5 fois sur 6, qwen3:14b 1/5 en
@@ -361,10 +379,7 @@ async function twoSteps(spec: ObjectSpec, req: GenerateRequest): Promise<unknown
   };
   const first = (await llmChat(req.provider, req.model, system, `${user}\n\n${PLAN_STEP}`, planSchema, 0.3)) as { plan?: unknown; groups?: unknown };
   const plan = (Array.isArray(first.plan) ? first.plan : []).filter((s): s is string => typeof s === 'string').slice(0, 16).map((s) => s.slice(0, 200));
-  const asked = Array.isArray(first.groups) ? first.groups : [];
-  // Ordre du schéma ; aucune rubrique reconnue : toute la fiche, comme en un seul temps.
-  const chosen = keys.filter((k) => asked.includes(k));
-  const picked = chosen.length ? chosen : keys;
+  const picked = pickedKeys(keys, plan, first.groups);
   return llmChat(req.provider, req.model, system, `${user}\n\n${writeStep(plan, picked)}`, responseSchema(spec, picked), 0.3);
 }
 
