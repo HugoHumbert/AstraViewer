@@ -152,6 +152,8 @@ tunnel, local AI only). Guide (in French): [docs/demo.md](docs/demo.md).
 
 ## Static website (GitHub Pages)
 
+Try it online: <https://app.astraviewer.com>.
+
 `npm run build:static` builds a version that needs no server at all (`build/pages/`), published on GitHub Pages
 by GitHub Actions on every push to `main`: the library is stored in the browser (IndexedDB), and prompts go
 straight from the browser to the visitor's own AI, Ollama on their computer (started with

@@ -44,6 +44,11 @@ sans transition pour les comptes de la bêta.
 
 - `.github/workflows/ci.yml`, tâche `pages` : après les tests, sur main, `vite build --mode static` puis
   `actions/deploy-pages`. Pages réglé sur « GitHub Actions » dans le dépôt.
+- Domaine : **<https://app.astraviewer.com>** (2026-12-03 ; `hugohumbert.github.io/AstraViewer` y redirige).
+  DNS chez Cloudflare : CNAME `app` → `hugohumbert.github.io`, **sans proxy** (nuage gris : GitHub délivre
+  le certificat), et TXT `_github-pages-challenge-HugoHumbert` (domaine vérifié chez GitHub, personne d'autre
+  ne peut prendre ses sous-domaines). Domaine réglé dans l'API Pages (`cname`), pas de fichier `CNAME` (inutile
+  avec une publication par Actions). Origine à autoriser dans Ollama : `OLLAMA_ORIGINS=https://app.astraviewer.com`.
 - L'image Docker du service est toujours construite et essayée, mais plus envoyée à Scaleway (variable du dépôt
   `PUSH_SERVICE_IMAGE` à `true` pour reprendre).
 

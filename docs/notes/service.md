@@ -6,9 +6,16 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
 > Scaleway et l'IA fournie pour rien). Le site public est la version statique ([statique.md](statique.md)). Tout
 > le code ci-dessous reste et ses tests tournent. Pour relancer : projet Supabase (migrations de
 > `supabase/migrations/`), conteneur Scaleway et ses secrets, variable du dépôt `PUSH_SERVICE_IMAGE=true` (envoi de
-> l'image par `ci.yml`), `deploy.yml`, DNS de `app.astraviewer.com` vers Scaleway, et les mentions légales du
+> l'image par `ci.yml`), `deploy.yml`, DNS de `app.astraviewer.com` vers Scaleway (il pointe maintenant vers GitHub Pages), et les mentions légales du
 > service (`public/legal/`, version du 2026-11-08 dans l'historique Git). Le reste de cette note décrit le service
 > tel qu'il était.
+>
+> **Supprimé le 2026-12-03 (tout est à recréer)** : chez Scaleway, l'espace de noms des conteneurs (essai et
+> production, avec leurs secrets), le registre `astraviewer` et la clé d'API ; sur GitHub, les secrets `SCW_*` et
+> les variables `SCW_CONTAINER_*` / `SERVICE_URL_*` ; la clé Anthropic de production ; le projet Supabase de
+> production (comptes de la bêta non repris). L'organisation Supabase est repassée en offre gratuite ; seul reste
+> le projet d'essai `astraviewer-dev` (mis en pause après une semaine sans activité : le réveiller avant
+> `npm run test:supabase`).
 
 - **Politique économique** (décisions d'Hugo du 2026-11-08) :
   1. **Bêta gratuite**, sur invitation ; on absorbe les coûts. Pas de paiement tant qu'on ne sait pas comment le
