@@ -8,9 +8,9 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 
 - Types d'objets : planètes, étoiles, trous noirs, galaxies, astéroïdes, skyboxes (faits). Stations spatiales essayées
   le 2026-10-30 (formes simples assemblées : roue, modulaire, cylindre, flèche, sphère), **pas convaincantes pour
-  Hugo : abandonnées** (commit retiré : c9600dc). **Vaisseaux** (prototype des 2026-11-28 et 29 : coque en mètres,
+  Hugo : abandonnées** (commit retiré : 9ad6aa4). **Vaisseaux** (prototype des 2026-11-28 et 29 : coque en mètres,
   pièces glissées-déposées, matière procédurale) : **rendu pas convaincant pour Hugo, onglet retiré** le 2026-11-29 ;
-  le travail est gardé sur la branche locale `vaisseaux-prototype` (abaa4be, note `docs/notes/vaisseaux.md`
+  le travail est gardé sur la branche locale `vaisseaux-prototype` (d6f2c2f, note `docs/notes/vaisseaux.md`
   dedans), à reprendre peut-être plus tard.
 - Systèmes d'étoiles : une étoile peut avoir 1 ou 2 compagnons (étoiles ou trous noirs) en orbite, comme les lunes.
 - Lunes : les **lunes proches** font partie de la planète (demandé par Hugo pour donner l'échelle) : ajoutées une à une
