@@ -13,7 +13,8 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
 > **Supprimé le 2026-12-03 (tout est à recréer)** : chez Scaleway, l'espace de noms des conteneurs (essai et
 > production, avec leurs secrets), le registre `astraviewer` et la clé d'API ; sur GitHub, les secrets `SCW_*` et
 > les variables `SCW_CONTAINER_*` / `SERVICE_URL_*` ; la clé Anthropic de production ; le projet Supabase de
-> production (comptes de la bêta non repris). L'organisation Supabase est repassée en offre gratuite ; seul reste
+> production (comptes de la bêta non repris) ; les clés Resend (`supabase-prod`, `supabase-smtp` : en créer une
+pour le SMTP de Supabase au besoin) ; lignes de production de `.env` mises en commentaire. L'organisation Supabase est repassée en offre gratuite ; seul reste
 > le projet d'essai `astraviewer-dev` (mis en pause après une semaine sans activité : le réveiller avant
 > `npm run test:supabase`).
 
