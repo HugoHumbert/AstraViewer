@@ -23,7 +23,8 @@ export const RECOMMENDED_MODEL = { model: env.OLLAMA_RECOMMENDED ?? 'qwen3:8b', 
 /** Conseils de direction artistique propres à chaque type d'objet. */
 const HINTS: Record<string, string> = {
   planet: `Art direction hints:
-- Realism first: natural, slightly desaturated tones and dark deep oceans, unless the user asks for vivid or alien colors.
+- Realism first: natural, slightly desaturated tones and dark deep oceans, unless the user asks for vivid or alien colors or names colors.
+- Where things are: grasslands, prairies, plains and meadows are land.lowland (land.forest only for forests); the sky color seen from space is atmosphere.color.
 - Only use features the description implies: no craters, lava or rings unless asked or typical for that kind of world.
 - Earth-like: terrestrial, ocean.level ~0.6, blue atmosphere, clouds coverage ~0.5, green/brown land, land.forests ~0.5 with a dark green land.forest, small polar caps.
 - Forests: land.forests 0.8-1 for jungle or forest worlds; 0 for deserts, ice, lava, barren or airless worlds.
@@ -105,6 +106,12 @@ const NO_MOON_WORDS = wordsRegex([
   '(remov|delet)\\p{L}* (all )?(the |its )?(moons|satellites)',
 ]);
 
+/**
+ * Couleurs nommées dans la demande : elles l'emportent sur le réalisme (« océans verts » donnait du turquoise,
+ * « prairies bleues » du bleu-vert : qwen3:8b, 2026-12-03).
+ */
+const COLOR_RULE = `Colors named in the request win over realism and over the current colors: give each named element a clearly recognizable hue of that color (green = clearly green, not teal; blue = clearly blue, not cyan or teal); only its lightness may follow the art direction (deep oceans stay darker than shallow water).`;
+
 /** Règle des noms (demande d'Hugo : un nom propre, pas une description). */
 const NAME_RULE = `"name" is a proper name, ideally a single word, that sounds like the name of a real celestial body: a new invented word (unusual syllables, never a common English word), a word borrowed from a foreign or ancient language, or a catalog designation in the style of real catalogs (a survey name or letters, a number, and a letter for a planet). Never a description or an adjective phrase such as "Blue ocean world" or "Planète rouge". If the user gives a name, use it.`;
 
@@ -141,6 +148,8 @@ Answer with a JSON object { "name": string, "params": object${spec.type === 'pla
 ${JSON.stringify(jsonSchema(spec))}
 
 ${HINTS[spec.type] ?? ''}
+
+${COLOR_RULE}
 
 ${NAME_RULE}${spec.type === 'planet' ? `\n\n${MOONS_RULE}` : ''}`;
 }
@@ -200,10 +209,18 @@ ${req.nameIsPlaceholder ? 'The current name is a placeholder: give the object a 
 Request: ${req.prompt}`;
 }
 
-function responseSchema(spec: ObjectSpec) {
+/**
+ * Schéma de la réponse ; `keys` = seulement ces champs racine et rubriques de la fiche (second temps d'une
+ * retouche par Ollama, voir `twoSteps`).
+ */
+function responseSchema(spec: ObjectSpec, keys?: string[]) {
+  const full = jsonSchema(spec) as { properties: Record<string, object>; required: string[] };
+  const params = keys
+    ? { ...full, properties: Object.fromEntries(keys.map((k) => [k, full.properties[k]])), required: keys }
+    : full;
   return {
     type: 'object',
-    properties: { name: { type: 'string' }, params: jsonSchema(spec), ...(spec.type === 'planet' ? { moons: moonsSchema } : {}) },
+    properties: { name: { type: 'string' }, params, ...(spec.type === 'planet' ? { moons: moonsSchema } : {}) },
     required: ['name', 'params', ...(spec.type === 'planet' ? ['moons'] : [])],
     additionalProperties: false,
   };
@@ -313,9 +330,50 @@ export function keepMissing(answer: unknown, current: unknown): unknown {
   return out;
 }
 
+/** Premier temps d'une retouche : le plan et les rubriques qu'il touche, sans encore écrire de valeur. */
+const PLAN_STEP = `Step 1 of 2. Do not write the parameters yet.
+Write "plan": one item per parameter that must change, as "group.field: what it becomes", in words, with the strength the request asks for ("a little" = a small step, "much" = a big one). Cover every part of the request. Never list a parameter that keeps its current value.
+Then "groups": the top-level keys of "params" (groups or root fields) that those items belong to.`;
+
+/** Second temps : seulement les rubriques choisies, complètes, avec le plan sous les yeux. */
+function writeStep(plan: string[], keys: string[]): string {
+  return `Step 2 of 2. Your plan:
+${plan.map((s) => `- ${s}`).join('\n') || '- (no change)'}
+Write "params" with only ${keys.join(', ')}, complete: apply every item of the plan and keep the other fields unchanged.`;
+}
+
+/**
+ * Retouche par Ollama en deux temps. En un seul, le modèle réécrivait les ~100 réglages d'une planète : il
+ * changeait les premières rubriques concernées puis recopiait la fiche, et oubliait les suivantes
+ * (« atmosphère verte, océans verts, prairies bleues » : atmosphère restée bleue 5 fois sur 6, qwen3:14b 1/5 en
+ * 13 s). D'abord le plan et les rubriques touchées, puis seulement ces rubriques : 5/5 en 5,5 s (2026-12-03).
+ * Même message système aux deux appels : Ollama réutilise le début déjà lu.
+ */
+async function twoSteps(spec: ObjectSpec, req: GenerateRequest): Promise<unknown> {
+  const system = systemPrompt(spec);
+  const user = userPrompt(spec, req);
+  const keys = Object.keys((jsonSchema(spec) as { properties: object }).properties);
+  const planSchema = {
+    type: 'object',
+    properties: { plan: { type: 'array', items: { type: 'string' }, maxItems: 16 }, groups: { type: 'array', items: { enum: keys } } },
+    required: ['plan', 'groups'],
+    additionalProperties: false,
+  };
+  const first = (await llmChat(req.provider, req.model, system, `${user}\n\n${PLAN_STEP}`, planSchema, 0.3)) as { plan?: unknown; groups?: unknown };
+  const plan = (Array.isArray(first.plan) ? first.plan : []).filter((s): s is string => typeof s === 'string').slice(0, 16).map((s) => s.slice(0, 200));
+  const asked = Array.isArray(first.groups) ? first.groups : [];
+  // Ordre du schéma ; aucune rubrique reconnue : toute la fiche, comme en un seul temps.
+  const chosen = keys.filter((k) => asked.includes(k));
+  const picked = chosen.length ? chosen : keys;
+  return llmChat(req.provider, req.model, system, `${user}\n\n${writeStep(plan, picked)}`, responseSchema(spec, picked), 0.3);
+}
+
 export async function generate(spec: ObjectSpec, request: GenerateRequest): Promise<GenerateResponse> {
   const req = trustedRequest(spec, request);
-  const raw = (await llmChat(req.provider, req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8)) as {
+  // Les IA hébergées réussissent en un seul temps (banc d'essai) : un appel payant de plus ne servirait à rien.
+  const raw = (req.provider === 'ollama' && req.current
+    ? await twoSteps(spec, req)
+    : await llmChat(req.provider, req.model, systemPrompt(spec), userPrompt(spec, req), responseSchema(spec), req.current ? 0.3 : 0.8)) as {
     name?: unknown;
     params?: unknown;
     moons?: unknown;

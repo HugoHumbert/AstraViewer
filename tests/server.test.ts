@@ -126,8 +126,12 @@ describe('génération par IA', () => {
       expect(res.body.params.seed).toBe(42);
       expect(res.body.params.gas.bands).toBe(40);
       expect(res.body.params.gas.color1).toMatch(/^#[0-9a-f]{6}$/);
-      const sent = JSON.parse(fake.mock.calls[0][1]!.body as string);
+      // Retouche par Ollama : plan, puis la fiche (entière ici : le faux modèle ne choisit aucune rubrique).
+      expect(fake).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(fake.mock.calls[0][1]!.body as string).format.required).toEqual(['plan', 'groups']);
+      const sent = JSON.parse(fake.mock.calls[1][1]!.body as string);
       expect(sent.format.required).toEqual(['name', 'params', 'moons']);
+      expect(sent.format.properties.params.required).toContain('orientation');
       expect(sent.think).toBe(false);
       // Contexte assez grand pour tout le prompt (≈ 3 caractères par jeton au pire) et la réponse (≈ 1500
       // jetons) : sinon Ollama tronque en silence le début, c'est-à-dire les consignes.
@@ -135,6 +139,45 @@ describe('génération par IA', () => {
       const promptChars = sent.messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
       expect(sent.options.num_ctx).toBe(OLLAMA_CONTEXT);
       expect(promptChars / 3 + 1500).toBeLessThan(OLLAMA_CONTEXT);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('retouche par Ollama en deux temps : plan et rubriques, puis seulement ces rubriques', async () => {
+    const replies = [
+      { plan: ['atmosphere.color: #5cd65c', 'ocean.deep: #0b3d1e', 'bogus: 1'], groups: ['ocean', 'atmosphere', 'inconnue'] },
+      { name: 'Virelia', params: { atmosphere: { enabled: true, color: '#5cd65c', density: 1, thickness: 0.05 }, ocean: { level: 0.55, deep: '#0b3d1e', shallow: '#1f6b2c' } }, moons: { action: 'keep', list: [] } },
+    ];
+    const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ message: { content: JSON.stringify(replies.shift()) } })));
+    vi.stubGlobal('fetch', fn);
+    try {
+      const current = defaults(specs.planet);
+      const res = await call('POST', '/api/llm/generate', { type: 'planet', prompt: 'atmosphère et océans verts', provider: 'ollama', model: 'test', current: { name: 'Nouvelle planète', params: current } });
+      expect(res.status).toBe(200);
+      const [plan, write] = fn.mock.calls.map((c) => JSON.parse(String(c[1]?.body)));
+      // Même message système : Ollama réutilise ce qu'il a déjà lu.
+      expect(write.messages[0].content).toBe(plan.messages[0].content);
+      expect(plan.messages[1].content).toContain('Step 1 of 2');
+      // Seulement les rubriques choisies (connues, dans l'ordre du schéma), plan sous les yeux.
+      expect(write.format.properties.params.required).toEqual(['ocean', 'atmosphere']);
+      expect(Object.keys(write.format.properties.params.properties)).toEqual(['ocean', 'atmosphere']);
+      expect(write.messages[1].content).toContain('- atmosphere.color: #5cd65c');
+      // Le reste de la fiche est gardé.
+      expect(res.body.params.atmosphere.color).toBe('#5cd65c');
+      expect(res.body.params.ocean.deep).toBe('#0b3d1e');
+      expect(res.body.params.land).toEqual(current.land);
+      expect(res.body.params.rings).toEqual(current.rings);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('création ou IA hébergée : un seul appel', async () => {
+    const fn = fakeOllama({ name: 'Rigel', params: {} });
+    try {
+      await call('POST', '/api/llm/generate', { type: 'star', prompt: 'une géante bleue', provider: 'ollama', model: 'test' });
+      expect(fn).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }

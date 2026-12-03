@@ -176,6 +176,10 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
   `HISTORY_LENGTH` (4) derniers prompts réussis de l'objet (`history`, aussi pour les vues), pour « encore plus »,
   « l'inverse ». Formulation testée sur qwen3:8b : l'historique sert seulement à comprendre la nouvelle demande, avec un
   exemple ; une consigne du type « réapplique » faisait refaire la première demande au lieu de la nouvelle.
+  **Ollama** : contexte demandé à 16 384 jetons (`OLLAMA_CONTEXT` ; à 4096 par défaut, le prompt d'une planète était
+  tronqué en silence) et **retouche en deux temps** (`twoSteps` : plan en mots et rubriques touchées, puis seulement
+  ces rubriques ; en un temps, le modèle recopiait la fiche et oubliait les dernières rubriques). Détails et mesures :
+  [docs/notes/ia.md](docs/notes/ia.md).
 - **Prompt en attente** : un seul à la fois ; le résultat ne va qu'à l'objet du prompt, reconnu à son tableau
   `history`, **remplacé à chaque changement d'objet** (à respecter pour toute nouvelle façon de changer d'objet).
   Détails : [docs/notes/interface.md](docs/notes/interface.md).

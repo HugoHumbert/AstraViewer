@@ -94,7 +94,7 @@ export const planetSpec: ObjectSpec = {
     {
       key: 'land', label: 'Couleurs du sol', visibleIf: isRocky, category: 'surface',
       fields: [
-        { type: 'color', key: 'lowland', label: 'Plaines', default: '#3f5f2a', doc: 'Low altitude color (vegetation, sand, basalt...)' },
+        { type: 'color', key: 'lowland', label: 'Plaines', default: '#3f5f2a', doc: 'Low altitude ground color: plains, grasslands, prairies, meadows (vegetation, sand, basalt...)' },
         { type: 'color', key: 'forest', label: 'Forêts', default: '#1e3518', doc: 'Forest color, in patches over the humid lowlands (Earth: dark green #1e3518; alien: dark teal, purple, rust...)' },
         { type: 'number', key: 'forests', paint: 'forests', label: 'Étendue des forêts', min: 0, max: 1, step: 0.01, default: 0.5, doc: 'Forest cover of the humid lowlands: 0 = none (deserts, ice, lava, barren and airless worlds), 0.5 = Earth-like, 1 = jungle world' },
         { type: 'color', key: 'dry', label: 'Zones sèches', default: '#a68b5b', doc: 'Arid regions color, mixed with lowland by a moisture pattern' },

@@ -69,8 +69,10 @@ test('Ollama sur l’ordinateur du visiteur : prompt envoyé directement', async
   await page.fill('#prompt', 'une planète rouge');
   await page.click('#edit');
   await expect(page.locator('#history li').first()).toContainText('Rougeoyante');
-  expect(chats).toHaveLength(1);
-  expect(chats[0]).toMatchObject({ model: 'qwen3:8b', format: expect.any(Object) });
+  // Retouche en deux temps (plan, puis les rubriques touchées), contexte assez grand pour tout le prompt.
+  expect(chats).toHaveLength(2);
+  expect(chats[0]).toMatchObject({ model: 'qwen3:8b', format: { required: ['plan', 'groups'] }, options: { num_ctx: 16384 } });
+  expect(chats[1]).toMatchObject({ model: 'qwen3:8b', format: { required: ['name', 'params', 'moons'] } });
 });
 
 test('Claude avec la clé du visiteur : gardée dans le navigateur, appel direct à Anthropic', async ({ page }) => {

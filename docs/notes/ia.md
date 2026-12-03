@@ -34,14 +34,24 @@ marche, sinon une IA hébergée déjà configurée. En démo, pas d'onglets.
 **Contexte d'Ollama** (`OLLAMA_CONTEXT`, 16 384, `OLLAMA_NUM_CTX` pour changer) : sans `num_ctx`, Ollama prend 4096
 jetons et **tronque en silence le début** du prompt (les consignes). Constaté le 2026-12-03 (Hugo : « une planète avec
 une atmosphère verte, des océans verts, et des prairies bleues » ne changeait presque rien) : prompt de retouche d'une
-planète ≈ 6500 jetons, 2050 lus. Un test vérifie la marge (`tests/server.test.ts`). Même corrigé, cette demande
-à plusieurs couleurs reste ratée en local : qwen3:8b 0/5 (8,4 s), qwen3:14b 1/5 (13,3 s) ; le modèle réécrit
-les ~100 réglages (≈ 1000 jetons en sortie, d'où la lenteur) et en oublie. Essais sans suite le même jour : réglages
-facultatifs (le modèle ne renvoie que ce qui change : 1 à 5 s, mais l'ordre du schéma lui interdit de revenir à
-une rubrique précédente, il ne change que l'atmosphère) ; liste libre `{field, value}` (valeurs inventées,
-adresses web à la place de nombres).
+planète ≈ 6500 jetons, 2050 lus. Un test vérifie la marge (`tests/server.test.ts`).
+**Retouche par Ollama en deux temps** (`twoSteps`, 2026-12-03) : même corrigé, cette demande restait ratée (qwen3:8b
+0/5 en 8,4 s, qwen3:14b 1/5 en 13,3 s). Le modèle **comprenait** (un plan demandé d'abord était juste) mais, devant
+réécrire les ~100 réglages (≈ 1000 jetons en sortie, d'où la lenteur), changeait les premières rubriques puis
+recopiait la fiche : l'atmosphère, presque à la fin, restait bleue 5 fois sur 6. Maintenant : (1) un **plan en mots**
+(« atmosphere.color: green ») et les rubriques touchées, (2) seulement ces rubriques, complètes, plan sous les yeux ;
+`keepMissing` garde le reste. Même message système aux deux appels (Ollama réutilise le début lu). Pièges du plan :
+un exemple de couleur (« ocean.deep: #0b3d1e ») était recopié tel quel à chaque fois, et des valeurs en hexadécimal
+le faisaient lister les réglages inchangés avec leur valeur actuelle : d'où « en mots » et « jamais un réglage qui
+garde sa valeur ». **Aucun exemple dans la consigne du plan** : « clouds.coverage: much more » était recopié, et
+« un peu plus de nuages » donnait 0,85 au lieu de 0,55 ; à la place, « la force demandée (a little = un petit pas) ». Avec en plus `COLOR_RULE` (une couleur nommée l'emporte sur le réalisme : vert franc, pas
+turquoise) et « prairies, plaines → land.lowland » : qwen3:14b 5/5 en ≈ 5 s ; qwen3:8b fait un plan juste mais le
+reporte mal (atmosphère oubliée 3 fois sur 5) : sa limite. Création sans fiche et IA hébergées : un seul appel
+(elles réussissent déjà ; un appel payant de plus pour rien). Essais sans suite : réglages facultatifs dans le schéma
+(le modèle ne renvoie que ce qui change : 1 à 5 s, mais l'ordre du schéma lui interdit de revenir à une rubrique
+précédente) ; liste libre `{field, value}` (valeurs inventées, adresses web à la place de nombres).
 Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>` ;
-`BENCH_ONLY=<morceau du prompt>` pour un seul cas, `BENCH_RUNS=<n>` essais par cas) (`scripts/bench-llm.ts`, 20 cas vérifiables × 2 ; le 2026-12-03, après la correction du contexte, hors demande d'Hugo : qwen3:8b 37/38 en 4,4 s, qwen3:14b 38/38 en 6,9 s ; le 2026-10-29, qwen3:8b et qwen3:14b 38/38 avec les deux demandes d'Hugo sur les vues). Le 2026-11-04 : claude-haiku-5-5 38/38 en 4,3 s, ≈ 0,0012 $ par prompt (≈ 8000 jetons lus, 850 écrits) ; claude-sonnet-5-5 36/38 en 3,8 s, ≈ 0,021 $ : **Haiku retenu pour le service en ligne**. Résultats
+`BENCH_ONLY=<morceau du prompt>` pour un seul cas, `BENCH_RUNS=<n>` essais par cas) (`scripts/bench-llm.ts`, 20 cas vérifiables × 2 ; le 2026-12-03, contexte corrigé et retouche en deux temps : **qwen3:14b 40/40 en 5,8 s, qwen3:8b 39/40 en 3,7 s** (contexte corrigé seul : 37/38 en 4,4 s et 38/38 en 6,9 s, sans la demande d'Hugo) ; le 2026-10-29, qwen3:8b et qwen3:14b 38/38 avec les deux demandes d'Hugo sur les vues). Le 2026-11-04 : claude-haiku-5-5 38/38 en 4,3 s, ≈ 0,0012 $ par prompt (≈ 8000 jetons lus, 850 écrits) ; claude-sonnet-5-5 36/38 en 3,8 s, ≈ 0,021 $ : **Haiku retenu pour le service en ligne**. Résultats
 du 2026-10-27 sur RTX 5080 : qwen3:8b 34/34 en 4,0 s, qwen3:14b 34/34 en 5,9 s, gemma3:4b 29/34, qwen3:4b 26/34 (3 s ;
 échouent sur les retouches nuancées et les vues). **qwen3:8b est le modèle recommandé** (`RECOMMENDED_MODEL`, 5,2 Go) ;
 le modèle par défaut reste `OLLAMA_MODEL` s'il est installé, sinon le recommandé, sinon le premier trouvé.
