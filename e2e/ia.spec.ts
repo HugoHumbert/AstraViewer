@@ -1,6 +1,6 @@
 // IA et accès : sans IA, démo sur invitation, source de l'IA, service en ligne.
 import { expect, test } from '@playwright/test';
-import { open } from './helpers';
+import { open, showPrompt } from './helpers';
 
 test('sans IA : encart explicatif, installation du modèle, bascule vers le mode manuel', async ({ page }) => {
   let status: object = { providers: [{ id: 'ollama', label: 'Ollama (local)', available: false, models: [], defaultModel: null, reason: 'offline', error: 'fetch failed' }] };
@@ -11,6 +11,7 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers le mode
     r.fulfill({ contentType: 'application/x-ndjson', body: ['{"status":"pulling","total":100,"completed":40}', '{"status":"success"}', ''].join('\n') }),
   );
   await open(page, { mockLlm: false });
+  await showPrompt(page);
   const box = page.locator('#ai-setup');
   await expect(box).toBeVisible();
   await expect(page.locator('#prompt')).toBeHidden();
@@ -39,6 +40,7 @@ test('sans IA : encart explicatif, installation du modèle, bascule vers le mode
   await page.route('**/api/llm/status', (r) => r.fulfill({ status: 502, body: '' }));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.reload();
+  await showPrompt(page);
   await expect(box).toContainText('ne répond pas');
   await box.getByRole('button', { name: 'Passer en mode manuel' }).click();
   await expect(page.locator('.tab[data-tab="manual"]')).toBeVisible();
@@ -70,6 +72,7 @@ test('démo avec invitation : prompts restants, quota atteint expliqué, pas d�
     return r.fulfill({ status: 429, json: { error: 'Quota', code: 'quota' } });
   });
   await open(page);
+  await showPrompt(page);
   const badge = page.locator('#demo-badge');
   await expect(badge).toHaveText('Démo · prompts : 1');
   // En démo, seule l'IA de l'hôte : pas d'onglets Claude / ChatGPT.
@@ -106,6 +109,7 @@ test('prompt en attente : un seul à la fois, et le résultat va au bon objet', 
     waiting.shift()!();
   };
   await open(page);
+  await showPrompt(page);
   const name = page.locator('#name');
   const toast = page.locator('#toast');
 
@@ -176,6 +180,7 @@ test('source de l’IA : Local, Claude ou ChatGPT, une seule à la fois', async 
     return r.fulfill({ json: { name: 'Héliodore', params: body.current.params } });
   });
   await open(page, { mockLlm: false });
+  await showPrompt(page);
   const options = () => page.$$eval('#model option', (os) => os.map((o) => (o as HTMLOptionElement).value));
 
   // Local par défaut : seulement les modèles d'Ollama, pas de champ de clé.
@@ -266,7 +271,7 @@ test('service en ligne : connexion par code, jeton envoyé au serveur, IA fourni
   const gate = page.locator('#sign-in');
   await expect(gate).toBeVisible();
   // Mentions légales et confidentialité lisibles avant de créer un compte.
-  await expect(page.locator('#sign-in-legal')).toHaveAttribute('href', '/legal/fr.html');
+  await expect(page.locator('#sign-in-legal')).toHaveAttribute('href', 'legal/fr.html');
   await page.waitForTimeout(300);
   // Avant la connexion, rien d'autre n'est chargé.
   expect(calls).toEqual([]);
@@ -293,6 +298,7 @@ test('service en ligne : connexion par code, jeton envoyé au serveur, IA fourni
   expect(calls.some((u) => u.includes('/api/settings/library'))).toBe(false);
   // IA fournie : ni onglets de source ni clé à saisir, prompts restants dans l'en-tête.
   await expect(page.locator('#demo-badge')).toHaveText('Prompts : 7');
+  await showPrompt(page);
   await expect(page.locator('#demo-badge')).toHaveAttribute('title', /Créations enregistrées : 4 sur 50/);
   await expect(page.locator('#ai-source-tabs')).toBeHidden();
   await expect(page.locator('#ai-key')).toBeHidden();
@@ -303,7 +309,7 @@ test('service en ligne : connexion par code, jeton envoyé au serveur, IA fourni
 
   await page.click('#settings-btn');
   await expect(page.locator('#account-setting')).toContainText('hugo@exemple.fr');
-  await expect(page.locator('#account-setting a.legal-link')).toHaveAttribute('href', '/legal/fr.html');
+  await expect(page.locator('#account-setting a.legal-link')).toHaveAttribute('href', 'legal/fr.html');
   // Suppression du compte : rien ne part tant qu'on ne confirme pas.
   let deleted = 0;
   await page.route('**/api/account', (r) => (r.request().method() === 'DELETE' ? (deleted++, r.fulfill({ json: { ok: true } })) : r.abort()));

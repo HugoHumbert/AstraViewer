@@ -46,3 +46,8 @@ export async function open(page: Page, { mockLlm = true } = {}) {
   await page.waitForFunction(() => window.astra?.state);
   await page.waitForTimeout(800);
 }
+
+/** Affiche l'onglet Prompt (le mode manuel est l'onglet par défaut). */
+export async function showPrompt(page: Page) {
+  await page.locator('.tabs button[data-tab="prompt"]').click();
+}

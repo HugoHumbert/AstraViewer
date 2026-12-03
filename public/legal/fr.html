@@ -4,78 +4,58 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mentions légales et confidentialité · AstraViewer</title>
-  <link rel="icon" href="/icon.svg" />
-  <link rel="stylesheet" href="/legal/legal.css" />
+  <link rel="icon" href="../icon.svg" />
+  <link rel="stylesheet" href="legal.css" />
 </head>
 <body>
 <main>
   <div class="brand">Astra<span>Viewer</span></div>
-  <nav><a href="#mentions">Mentions légales</a><a href="#confidentialite">Confidentialité</a><a href="/legal/en.html" hreflang="en">English</a></nav>
+  <nav><a href="#mentions">Mentions légales</a><a href="#confidentialite">Confidentialité</a><a href="en.html" hreflang="en">English</a></nav>
   <h1>Mentions légales et confidentialité</h1>
-  <p class="muted">Dernière mise à jour : 8 novembre 2026</p>
+  <p class="muted">Dernière mise à jour : 3 décembre 2026</p>
 
   <h2 id="mentions">Mentions légales</h2>
   <h3>Éditeur</h3>
   <p>AstraViewer est édité par Hugo Humbert, à titre personnel. Directeur de la publication : Hugo Humbert.<br />
     Contact : <a href="mailto:admin@astraviewer.com">admin@astraviewer.com</a></p>
   <h3>Hébergeur</h3>
-  <p>Scaleway SAS, 8 rue de la Ville-l’Évêque, 75008 Paris, France — <a href="https://www.scaleway.com">www.scaleway.com</a></p>
-  <h3>Service en bêta</h3>
-  <p>AstraViewer est en bêta, gratuite et sur invitation. Le service est fourni tel quel : il peut évoluer, être
-    interrompu ou perdre des données malgré nos précautions. Exportez les créations auxquelles vous tenez (menu
+  <p>GitHub, Inc. (GitHub Pages), 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis —
+    <a href="https://github.com">github.com</a></p>
+  <h3>Service</h3>
+  <p>AstraViewer est gratuit et fourni tel quel : il peut évoluer ou être interrompu. Vos créations sont rangées
+    dans votre navigateur : vider les données du site les efface. Exportez celles auxquelles vous tenez (menu
     Exporter).</p>
   <h3>Propriété</h3>
   <p>Vos créations vous appartiennent : vous êtes libre d’utiliser les objets et les images que vous créez et
     exportez. Le logiciel AstraViewer, son interface et ses textes restent la propriété de leur auteur.</p>
 
   <h2 id="confidentialite">Confidentialité</h2>
-  <p>Le responsable du traitement de vos données est Hugo Humbert (<a href="mailto:admin@astraviewer.com">admin@astraviewer.com</a>).
-    AstraViewer ne garde que ce qui sert à faire fonctionner le service : pas de publicité, pas de mesure d’audience,
-    pas de revente de données.</p>
-
-  <h3>Ce que nous gardons, et pourquoi</h3>
-  <ul>
-    <li><strong>Votre adresse e-mail</strong> : pour créer votre compte et vous envoyer les codes de connexion ;
-      pendant la bêta, pour vérifier votre invitation.</li>
-    <li><strong>La langue de l’interface</strong> : pour vous écrire dans votre langue.</li>
-    <li><strong>Vos créations</strong> (nom, réglages, vignette) : pour les retrouver sur tous vos appareils.</li>
-    <li><strong>Des compteurs</strong> (prompts utilisés chaque jour, nombre de créations) : pour appliquer les quotas
-      de la bêta gratuite.</li>
-    <li><strong>Vos prompts</strong> : ils sont envoyés à l’IA pour obtenir une réponse, avec les réglages de l’objet
-      en cours. AstraViewer ne les conserve pas.</li>
-  </ul>
-  <p>Base légale : l’exécution du service que vous demandez en créant un compte ; les quotas et la sécurité relèvent
-    de notre intérêt légitime à garder un service gratuit et fiable.</p>
+  <p>AstraViewer n’a ni serveur ni compte : <strong>nous ne recevons et ne gardons aucune donnée vous
+    concernant</strong>. Pas de publicité, pas de mesure d’audience, pas de cookie.</p>
 
   <h3>Dans votre navigateur</h3>
-  <p>Votre navigateur garde votre session de connexion et vos préférences (langue, thème, qualité d’affichage…).
-    Ce sont des données strictement nécessaires au fonctionnement : aucun cookie publicitaire ou de mesure d’audience.</p>
+  <p>Tout reste sur votre appareil, dans le stockage du site : vos créations (nom, réglages, vignette), vos
+    préférences (langue, thème, qualité d’affichage…) et, si vous en saisissez, vos clés d’API Claude ou ChatGPT.
+    Vous pouvez tout effacer à tout moment en supprimant les données du site dans votre navigateur.</p>
 
-  <h3>Combien de temps</h3>
-  <p>Vos données sont gardées tant que votre compte existe. Les traces techniques des prompts de vue sont effacées
-    après quelques minutes à 7 jours. Les journaux techniques de l’hébergeur sont conservés pour une durée limitée.</p>
-
-  <h3>Qui les traite</h3>
-  <p>Nous faisons appel à ces prestataires, qui n’utilisent vos données que pour nous rendre ce service :</p>
+  <h3>Prompts et IA</h3>
+  <p>Le mode manuel n’envoie rien. Un prompt part directement de votre navigateur vers l’IA que vous avez choisie,
+    avec les réglages de l’objet en cours, sans passer par nous :</p>
   <ul>
-    <li><strong>Scaleway</strong> (France) : hébergement de l’application.</li>
-    <li><strong>Supabase</strong> : comptes, connexion et stockage des créations, dans un centre de données en Irlande.</li>
-    <li><strong>Resend</strong> : envoi des e-mails de connexion.</li>
-    <li><strong>Anthropic</strong> (États-Unis) : l’IA Claude, qui répond à vos prompts. D’après ses conditions
-      commerciales, Anthropic n’entraîne pas ses modèles avec ces demandes.</li>
-    <li><strong>Cloudflare</strong> : nom de domaine et acheminement des e-mails envoyés à l’adresse de contact.</li>
+    <li><strong>IA locale (Ollama)</strong> : elle tourne sur votre ordinateur ; rien ne sort de chez vous.</li>
+    <li><strong>Claude (Anthropic) ou ChatGPT (OpenAI)</strong> : avec votre propre clé, sous votre compte chez ce
+      fournisseur, selon ses conditions et sa politique de confidentialité. Chaque prompt vous est facturé par lui.</li>
   </ul>
-  <p>Certains de ces prestataires sont des sociétés américaines. Quand des données quittent l’Union européenne, le
-    transfert est encadré par les garanties prévues par le RGPD (clauses contractuelles types de la Commission
-    européenne ou cadre de protection des données UE–États-Unis).</p>
+
+  <h3>Hébergement</h3>
+  <p>Comme tout hébergeur, GitHub reçoit l’adresse IP des visiteurs pour leur servir les pages et peut la garder
+    dans ses journaux techniques, selon sa
+    <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement">déclaration de
+    confidentialité</a>. Le nom de domaine et l’adresse de contact passent par Cloudflare.</p>
 
   <h3>Vos droits</h3>
   <ul>
-    <li><strong>Supprimer votre compte</strong> à tout moment : menu Paramètres (⚙), « Supprimer mon compte ». Votre
-      compte, vos créations et vos compteurs sont effacés aussitôt.</li>
-    <li><strong>Récupérer vos créations</strong> : menu Exporter (fiche, images, environnements).</li>
-    <li>Accès, rectification, limitation, opposition, portabilité : écrivez à
-      <a href="mailto:admin@astraviewer.com">admin@astraviewer.com</a>.</li>
+    <li>Pour toute question : <a href="mailto:admin@astraviewer.com">admin@astraviewer.com</a>.</li>
     <li>Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL
       (<a href="https://www.cnil.fr">www.cnil.fr</a>).</li>
   </ul>

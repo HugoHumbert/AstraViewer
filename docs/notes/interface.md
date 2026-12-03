@@ -2,8 +2,13 @@
 
 Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de travailler sur ce sujet.
 
-- **Onglets du panneau** : « Prompt » et « Mode manuel » (« Manual mode » ; `panel.manual`). Il s'appelait
-  « Réglages » / « Settings », jugé inadapté par Hugo (2026-11-08) : confusion avec le menu Paramètres.
+- **Onglets du panneau** : « Mode manuel » (« Manual mode » ; `panel.manual`) puis « Prompt ». Il s'appelait
+  « Réglages » / « Settings », jugé inadapté par Hugo (2026-11-08) : confusion avec le menu Paramètres. **Mode
+  manuel en premier et ouvert par défaut** (demande d'Hugo du 2026-11-25, après le lancement de la bêta). Le
+  panneau « Dans la scène » des vues suit l'onglet affiché (`placeScenePanel`, `main.ts` : en tête du mode manuel,
+  ou sous le prompt avant l'historique), sinon on ne voyait plus « + Ajouter » par défaut ; il est gardé avant
+  `replaceChildren` du mode manuel, qui le sortait du document. Tests e2e : `showPrompt` (`e2e/helpers.ts`) avant
+  tout usage du prompt.
 
 - **Prompt en attente** (passe du 2026-11-10 ; `Prompt.run`, `src/app/prompt.ts`) : un seul prompt à la fois
   (`running` : « Valider » désactivé, une seconde Entrée affiche « déjà en cours » ; avant, deux appels partaient,

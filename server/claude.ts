@@ -9,7 +9,7 @@ import { providerError } from './providerError.ts';
  * (`ANTHROPIC_API_KEY` ou saisie dans l'interface, voir `aiKeys.ts`) reste sur le serveur.
  * Modèles proposés : `ANTHROPIC_MODELS` (séparés par des virgules), le premier étant celui par défaut.
  */
-const CLAUDE_MODELS = (process.env.ANTHROPIC_MODELS ?? 'claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5')
+const CLAUDE_MODELS = (globalThis.process?.env.ANTHROPIC_MODELS ?? 'claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);
@@ -21,7 +21,7 @@ const key = () => getKey('claude');
  */
 export async function claudeCheckKey(apiKey: string): Promise<void> {
   try {
-    await new Anthropic({ apiKey, maxRetries: 1 }).models.list();
+    await new Anthropic({ apiKey, maxRetries: 1, dangerouslyAllowBrowser: true }).models.list();
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw providerError('providerAuth', 'Claude', e);
     throw providerError('providerFailed', 'Claude', e);
@@ -53,7 +53,9 @@ export async function claudeChat(model: string, system: string, user: string, sc
   const apiKey = key();
   if (!apiKey) throw Object.assign(new Error('Clé Claude absente'), { status: 503, code: 'noKey' });
   // Client créé à chaque appel : il prend le `fetch` du moment (les tests le simulent).
-  const client = new Anthropic({ apiKey, maxRetries: 1 });
+  // `dangerouslyAllowBrowser` : version statique, où le navigateur appelle Anthropic avec la clé de
+  // l'utilisateur lui-même (sans effet sur le serveur).
+  const client = new Anthropic({ apiKey, maxRetries: 1, dangerouslyAllowBrowser: true });
   const hosted = hostedSchema(schema) as Record<string, unknown>;
   const id = JSON.stringify(hosted);
   const ask = (asTool: boolean) =>

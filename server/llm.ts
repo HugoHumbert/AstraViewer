@@ -5,10 +5,12 @@ import { claudeChat, claudeStatus } from './claude.ts';
 import { openaiChat, openaiStatus } from './openai.ts';
 import { HISTORY_LENGTH, type GenerateRequest, type GenerateResponse, type LlmStatus, type PullProgress } from '../shared/registry.ts';
 
-const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
-const OLLAMA_DEFAULT_MODEL = process.env.OLLAMA_MODEL ?? 'qwen3:14b';
+// `globalThis.process?.env` : ce module tourne aussi dans le navigateur (version statique, sans serveur).
+const env = globalThis.process?.env ?? {};
+const OLLAMA_URL = env.OLLAMA_URL ?? 'http://localhost:11434';
+const OLLAMA_DEFAULT_MODEL = env.OLLAMA_MODEL ?? 'qwen3:14b';
 /** Modèle proposé à l'installation quand Ollama n'en a aucun (le seul que l'application installe). */
-export const RECOMMENDED_MODEL = { model: process.env.OLLAMA_RECOMMENDED ?? 'qwen3:8b', sizeGb: 5.2 };
+export const RECOMMENDED_MODEL = { model: env.OLLAMA_RECOMMENDED ?? 'qwen3:8b', sizeGb: 5.2 };
 
 /** Conseils de direction artistique propres à chaque type d'objet. */
 const HINTS: Record<string, string> = {

@@ -55,6 +55,8 @@ export interface LlmStatus {
 /** Session : mode démo (invités) ou utilisation locale. */
 export interface SessionInfo {
   demo: boolean;
+  /** Version statique (site sans serveur) : bibliothèque dans le navigateur, IA avec la clé du visiteur ou Ollama. */
+  static?: boolean;
   /** Invité connecté (mode démo seulement). */
   guest?: { name: string; expiresAt: string; prompts: { used: number; limit: number } };
   /** Service en ligne : de quoi se connecter (adresse et clé publique du fournisseur de comptes). */
@@ -105,6 +107,9 @@ export interface GenerateRequest {
 
 /** Nombre de prompts précédents envoyés à l'IA avec une demande. */
 export const HISTORY_LENGTH = 4;
+
+/** Longueur maximale d'un prompt (au-delà, ce n'est plus une demande mais un document). */
+export const MAX_PROMPT = 2000;
 
 export interface GenerateResponse {
   name: string;

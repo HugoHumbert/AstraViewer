@@ -1,10 +1,11 @@
 // Interface : mobile, langue, import, prompt, dé, dossier, Paramètres, bibliothèque, copie.
 import { expect, test } from '@playwright/test';
-import { collectErrors, open } from './helpers';
+import { collectErrors, open, showPrompt } from './helpers';
 
 test('mise en page mobile : le bouton Modifier est visible', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await open(page);
+  await showPrompt(page);
   await page.locator('#edit').scrollIntoViewIfNeeded();
   await expect(page.locator('#edit')).toBeVisible();
   await page.close();
@@ -55,6 +56,7 @@ test('prompt : Entrée valide, Maj+Entrée va à la ligne', async ({ page }) => 
     route.fulfill({ json: { name: 'Test', params: {} } });
   });
   await open(page);
+  await showPrompt(page);
   const prompt = page.locator('#prompt');
   await prompt.fill('');
   await prompt.pressSequentially('ligne 1');
@@ -360,6 +362,7 @@ test('annuler / rétablir et avant / après : curseurs, prompts, dé', async ({ 
     route.fulfill({ json: { name: 'Géante', params: { ...req.current.params, seed: 4242 } } });
   });
   await open(page);
+  await showPrompt(page);
   const params = () => page.evaluate(() => JSON.stringify(window.astra.state.params));
   const seed = () => page.evaluate(() => window.astra.state.params.seed);
   const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

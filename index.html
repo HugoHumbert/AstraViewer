@@ -53,6 +53,8 @@
             <label class="setting"><span class="setting-label" data-icon="quality"><span data-i18n="settings.quality"></span></span><select id="quality"></select></label>
             <div class="setting"><span class="setting-label" data-icon="theme"><span data-i18n="settings.theme"></span></span><div id="theme" class="segmented" role="group"></div></div>
             <div class="setting" id="account-setting" hidden></div>
+            <!-- Version statique : pas de compte, les mentions légales sont ici. -->
+            <div class="setting" id="legal-setting" hidden><a class="legal-link" target="_blank" rel="noopener" data-i18n="account.legal"></a></div>
             <div class="setting" id="updates" hidden></div>
           </div>
         </div>
@@ -152,10 +154,11 @@
 
       <aside class="panel">
         <div class="tabs">
-          <button data-tab="prompt" class="active" data-i18n="panel.prompt"></button>
-          <button data-tab="manual" data-i18n="panel.manual"></button>
+          <button data-tab="manual" class="active" data-i18n="panel.manual"></button>
+          <button data-tab="prompt" data-i18n="panel.prompt"></button>
         </div>
-        <div class="tab" data-tab="prompt">
+        <div class="tab" data-tab="manual"></div>
+        <div class="tab" data-tab="prompt" hidden>
           <div id="ai-source-tabs" class="segmented" role="tablist" data-i18n-aria="ai.source.label"></div>
           <section id="ai-key" hidden></section>
           <div class="prompt-box">
@@ -171,7 +174,6 @@
           <section id="scene-panel" hidden></section>
           <ol id="history"></ol>
         </div>
-        <div class="tab" data-tab="manual" hidden></div>
       </aside>
     </main>
 

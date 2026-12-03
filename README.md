@@ -150,9 +150,19 @@ language, see [src/i18n/index.ts](src/i18n/index.ts).
 `npm run demo` opens the app to invited guests from your computer (personal links, daily prompt quota, Cloudflare
 tunnel, local AI only). Guide (in French): [docs/demo.md](docs/demo.md).
 
-## Online service (in progress)
+## Static website (GitHub Pages)
 
-The same code also runs as an online service with accounts (sign-in with a code received by email, creations
+`npm run build:static` builds a version that needs no server at all (`build/pages/`), published on GitHub Pages
+by GitHub Actions on every push to `main`: the library is stored in the browser (IndexedDB), and prompts go
+straight from the browser to the visitor's own AI, Ollama on their computer (started with
+`OLLAMA_ORIGINS=<site address>`) or Claude / ChatGPT with their own API key, kept in their browser.
+`npm run dev:static` runs it locally; `npm run test:static` tests it. Notes (in French):
+[docs/notes/statique.md](docs/notes/statique.md).
+
+## Online service (stopped, code kept)
+
+The online service was stopped on 2026-12-03 in favour of the static website; its code is kept and tested, to
+bring it back if needed. The same code also runs as an online service with accounts (sign-in with a code received by email, creations
 stored online, available on every device). The AI is provided (Claude Haiku, with the server's key), with
 per-account quotas: `SERVICE_PROMPTS_PER_DAY` (10) and `SERVICE_MAX_ITEMS` (50). Every response carries strict security headers (content security policy, HSTS), and requests are rate-limited per address (`RATE_LIMIT_PER_MINUTE`, `TRUST_PROXY`). It uses [Supabase](https://supabase.com) for accounts, database and
 thumbnails: `SUPABASE_*` in `.env` (see [.env.example](.env.example)), tables in

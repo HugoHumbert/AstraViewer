@@ -267,6 +267,8 @@ export const fr = {
   'keys.label': 'Clé d’API',
   'keys.change': 'Changer',
   'keys.cancel': 'Annuler',
+  'ai.offlineStatic': 'Le prompt peut utiliser une IA locale, gratuite, qui tourne sur votre ordinateur (Ollama), ou bien Claude ou ChatGPT, payants, avec une clé d’API. Ollama n’est pas joignable : installez-le, puis relancez-le en autorisant ce site (variable d’environnement OLLAMA_ORIGINS={origin}), et réessayez.',
+  'keys.introStatic': 'La clé est vérifiée auprès de {company}, puis gardée dans ce navigateur seulement ; elle ne part que vers {company}.',
   'keys.intro': 'La clé est vérifiée auprès de {company}, puis gardée sur le serveur d’AstraViewer ; elle n’est plus jamais affichée.',
   'keys.create': 'Créer une clé chez {company}',
   'keys.saved': 'Clé enregistrée ({hint})',

@@ -34,7 +34,7 @@ export function renderSourceTabs(el: HTMLElement, current: AiSourceId, pick: (id
 /**
  * Clé d'une IA hébergée : son état (« enregistrée …WXYZ », fixée dans .env) avec « Changer »,
  * ou le champ de saisie. La clé part une fois vers le serveur, qui la vérifie et la garde ;
- * on n'en revoit que la fin. `saved` est appelé après un enregistrement ou un retrait.
+ * on n'en revoit que la fin (version statique : gardée dans le navigateur). `saved` est appelé après un enregistrement ou un retrait.
  */
 export function renderKeyForm(el: HTMLElement, provider: HostedProvider, info: KeyInfo | undefined, saved: () => Promise<void>, editing = false) {
   el.replaceChildren();
@@ -96,7 +96,7 @@ export function renderKeyForm(el: HTMLElement, provider: HostedProvider, info: K
   }
   el.append(row, message);
   el.append(
-    Object.assign(document.createElement('p'), { className: 'hint', textContent: t('keys.intro', { company }) }),
+    Object.assign(document.createElement('p'), { className: 'hint', textContent: t(__STATIC__ ? 'keys.introStatic' : 'keys.intro', { company }) }),
     Object.assign(document.createElement('a'), { href: link, target: '_blank', rel: 'noopener', className: 'key-link', textContent: t('keys.create', { company }) }),
   );
   if (editing) input.focus();

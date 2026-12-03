@@ -28,11 +28,14 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
   if (res.status === 401 && data.code === 'signIn') onSignedOut?.('signIn');
   if (res.status === 403 && data.code === 'notInvited') onSignedOut?.('notInvited');
-  if (!res.ok) {
-    const message = data.code && ERROR_CODES.includes(data.code) ? t(`error.${data.code}` as MessageKey, { detail: data.error ?? '' }) : (data.error ?? `Erreur ${res.status}`);
-    throw Object.assign(new Error(message), { status: res.status, code: data.code });
-  }
+  if (!res.ok) throw apiError(res.status, data.code, data.error ?? `Erreur ${res.status}`);
   return data as T;
+}
+
+/** Erreur de l'API : cause connue (`code`) traduite dans la langue de l'interface, sinon le message tel quel. */
+function apiError(status: number, code: string | undefined, error: string) {
+  const message = code && ERROR_CODES.includes(code) ? t(`error.${code}` as MessageKey, { detail: error }) : error;
+  return Object.assign(new Error(message), { status, code });
 }
 
 export type HostedProvider = 'claude' | 'openai';
@@ -63,7 +66,7 @@ async function pull(onProgress: (p: PullProgress) => void): Promise<void> {
   }
 }
 
-export const api = {
+const httpApi = {
   pull,
   session: () => call<SessionInfo>('GET', '/api/session'),
   keys: () => call<Record<HostedProvider, KeyInfo>>('GET', '/api/settings/keys'),
@@ -86,3 +89,27 @@ export const api = {
   /** Service en ligne : supprime le compte et toutes ses créations. */
   deleteAccount: () => call<{ ok: true }>('DELETE', '/api/account'),
 };
+
+export type Api = typeof httpApi;
+
+/**
+ * Version statique (sans serveur) : les mêmes fonctions, exécutées dans le navigateur
+ * (`src/static/backend.ts`, chargé au premier appel). Les erreurs sont traduites comme celles du serveur.
+ */
+function staticApi(): Api {
+  const out: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
+  for (const name of Object.keys(httpApi)) {
+    out[name] = async (...args) => {
+      const { staticBackend } = await import('./static/backend.ts');
+      try {
+        return await (staticBackend as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name](...args);
+      } catch (e) {
+        const err = e as Error & { status?: number; code?: string };
+        throw apiError(err.status ?? 500, err.code, err.message);
+      }
+    };
+  }
+  return out as unknown as Api;
+}
+
+export const api: Api = __STATIC__ ? staticApi() : httpApi;

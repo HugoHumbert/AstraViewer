@@ -1,7 +1,7 @@
 // Vues : composition, autocomplétion, panneau « Dans la scène », réglages, déplacement, ajout à la main.
 import { expect, test } from '@playwright/test';
 import { linkTo } from '../shared/link';
-import { collectErrors, open, viewStats } from './helpers';
+import { collectErrors, open, showPrompt, viewStats } from './helpers';
 
 test('vues : composition affichée dans le cadre 16:9, exports image et scène', async ({ page }) => {
   const errors = collectErrors(page);
@@ -58,6 +58,7 @@ test('vues : autocomplétion des noms de la bibliothèque dans le prompt', async
     route.fulfill({ json: (fake[type] ?? []).map((e) => ({ ...e, type, updatedAt: '2026-01-01', thumb: null })) });
   });
   await open(page);
+  await showPrompt(page);
   const prompt = page.locator('#prompt');
   // Hors des vues : pas de suggestions.
   await prompt.fill('');

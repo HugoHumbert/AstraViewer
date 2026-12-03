@@ -9,7 +9,7 @@ import { providerError } from './providerError.ts';
  * ou saisie dans l'interface, voir `aiKeys.ts`) reste sur le serveur.
  * Modèles proposés : `OPENAI_MODELS` (séparés par des virgules), le premier étant celui par défaut.
  */
-const OPENAI_MODELS = (process.env.OPENAI_MODELS ?? 'gpt-5.5,gpt-5-mini')
+const OPENAI_MODELS = (globalThis.process?.env.OPENAI_MODELS ?? 'gpt-5.5,gpt-5-mini')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);
@@ -21,7 +21,7 @@ const key = () => getKey('openai');
  */
 export async function openaiCheckKey(apiKey: string): Promise<void> {
   try {
-    await new OpenAI({ apiKey, maxRetries: 1 }).models.list();
+    await new OpenAI({ apiKey, maxRetries: 1, dangerouslyAllowBrowser: true }).models.list();
   } catch (e) {
     if (e instanceof OpenAI.AuthenticationError || e instanceof OpenAI.PermissionDeniedError) throw providerError('providerAuth', 'OpenAI', e);
     throw providerError('providerFailed', 'OpenAI', e);
@@ -44,7 +44,8 @@ export async function openaiChat(model: string, system: string, user: string, sc
   const apiKey = key();
   if (!apiKey) throw Object.assign(new Error('Clé OpenAI absente'), { status: 503, code: 'noKey' });
   // Client créé à chaque appel : il prend le `fetch` du moment (les tests le simulent).
-  const client = new OpenAI({ apiKey, maxRetries: 1 });
+  // `dangerouslyAllowBrowser` : version statique (voir `claude.ts`).
+  const client = new OpenAI({ apiKey, maxRetries: 1, dangerouslyAllowBrowser: true });
   let res: OpenAI.Responses.Response;
   try {
     res = await client.responses.create({

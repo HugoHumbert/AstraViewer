@@ -15,9 +15,12 @@ const RESEND_SECONDS = 60;
  * obligatoire avant tout (choix d'Hugo : on ne fait pas créer quelque chose pour réclamer un compte
  * ensuite). La session est gardée par la bibliothèque de Supabase, son jeton accompagne chaque requête.
  */
-/** Mentions légales et confidentialité (`public/legal/`), dans la langue de l'interface (anglais sinon). */
-const legalUrl = () => `/legal/${getLocale() === 'fr' ? 'fr' : 'en'}.html`;
-function legalLinks() {
+/**
+ * Mentions légales et confidentialité (`public/legal/`), dans la langue de l'interface (anglais sinon).
+ * Adresse relative : la version statique peut être servie dans un sous-dossier (GitHub Pages).
+ */
+const legalUrl = () => `legal/${getLocale() === 'fr' ? 'fr' : 'en'}.html`;
+export function legalLinks() {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('a.legal-link')) a.href = legalUrl();
 }
 

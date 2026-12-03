@@ -2,6 +2,14 @@
 
 Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de travailler sur ce sujet.
 
+> **Service arrêté le 2026-12-03** (décision d'Hugo : peu d'utilisateurs, pas question de payer Supabase Pro,
+> Scaleway et l'IA fournie pour rien). Le site public est la version statique ([statique.md](statique.md)). Tout
+> le code ci-dessous reste et ses tests tournent. Pour relancer : projet Supabase (migrations de
+> `supabase/migrations/`), conteneur Scaleway et ses secrets, variable du dépôt `PUSH_SERVICE_IMAGE=true` (envoi de
+> l'image par `ci.yml`), `deploy.yml`, DNS de `app.astraviewer.com` vers Scaleway, et les mentions légales du
+> service (`public/legal/`, version du 2026-11-08 dans l'historique Git). Le reste de cette note décrit le service
+> tel qu'il était.
+
 - **Politique économique** (décisions d'Hugo du 2026-11-08) :
   1. **Bêta gratuite**, sur invitation ; on absorbe les coûts. Pas de paiement tant qu'on ne sait pas comment le
      service est utilisé (encaisser demande statut, TVA, CGV, Stripe).

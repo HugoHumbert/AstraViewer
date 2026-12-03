@@ -18,7 +18,7 @@ export function watchForUpdates(banner: HTMLElement) {
   const check = async () => {
     if (shown || document.hidden) return;
     try {
-      const res = await fetch('/version.json', { cache: 'no-store' });
+      const res = await fetch(`${import.meta.env.BASE_URL}version.json`, { cache: 'no-store' });
       if (!res.ok) return;
       const { build } = (await res.json()) as { build?: string };
       if (build && build !== BUILD) show(banner, () => (shown = true));

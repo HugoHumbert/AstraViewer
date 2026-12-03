@@ -55,7 +55,8 @@ export class AiSetup {
         else p(t('ai.installHint'), 'hint');
       }
     } else if (ollama?.reason === 'offline') {
-      p(t('ai.offline'));
+      // Version statique : la page (un site web) appelle Ollama elle-même, qui doit autoriser son adresse.
+      p(__STATIC__ ? t('ai.offlineStatic', { origin: location.origin }) : t('ai.offline'));
       const actions = row();
       const link = Object.assign(document.createElement('a'), {
         href: OLLAMA_DOWNLOAD, target: '_blank', rel: 'noopener', className: 'button primary', textContent: t('ai.download'),

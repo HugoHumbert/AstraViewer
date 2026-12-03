@@ -268,6 +268,8 @@ export const en: Record<MessageKey, string> = {
   'keys.label': 'API key',
   'keys.change': 'Change',
   'keys.cancel': 'Cancel',
+  'ai.offlineStatic': 'The prompt can use a free local AI that runs on your computer (Ollama), or Claude or ChatGPT, paid, with an API key. Ollama cannot be reached: install it, then restart it allowing this site (environment variable OLLAMA_ORIGINS={origin}), and try again.',
+  'keys.introStatic': 'The key is checked with {company}, then kept in this browser only; it is only ever sent to {company}.',
   'keys.intro': 'The key is checked with {company}, then kept on the AstraViewer server; it is never shown again.',
   'keys.create': 'Create a key at {company}',
   'keys.saved': 'Key saved ({hint})',

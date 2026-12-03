@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitize } from '../shared/spec.ts';
-import { specs, type ComposeRequest, type ComposeResponse, type GenerateRequest, type LibraryEntry, type LibraryItem, type SessionInfo } from '../shared/registry.ts';
+import { MAX_PROMPT, specs, type ComposeRequest, type ComposeResponse, type GenerateRequest, type LibraryEntry, type LibraryItem, type SessionInfo } from '../shared/registry.ts';
 import { generate, llmStatus, ollamaPull, RECOMMENDED_MODEL } from './llm.ts';
 import { composeView, type Catalog } from './compose.ts';
 import { VIEW_ELEMENT_TYPES } from '../shared/view.ts';
@@ -34,8 +34,7 @@ function checkId(id: string) {
   if (!ID.test(id)) throw httpError(400, `Identifiant invalide : ${id}`);
 }
 
-/** Longueur maximale d'un prompt (au-delà, ce n'est plus une demande mais un document). */
-export const MAX_PROMPT = 2000;
+export { MAX_PROMPT };
 function checkPrompt(prompt: unknown) {
   if (typeof prompt !== 'string' || !prompt.trim()) throw httpError(400, 'Prompt vide');
   if (prompt.length > MAX_PROMPT) throw fail(400, 'promptTooLong', `Prompt trop long (${MAX_PROMPT} caractères au plus)`);

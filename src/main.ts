@@ -42,7 +42,7 @@ import { Importer } from './app/importer.ts';
 import { Prompt } from './app/prompt.ts';
 import { Exports } from './app/exports.ts';
 import { DemoSession } from './app/demo.ts';
-import { Account } from './app/account.ts';
+import { Account, legalLinks } from './app/account.ts';
 import { BUILD, watchForUpdates } from './ui/update.ts';
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t, type Locale, type MessageKey } from './i18n/index.ts';
 
@@ -271,7 +271,9 @@ function showEditorUi() {
   $('#background-row').hidden = !editor.usesBackground;
   $('#prompt-hint').hidden = !view;
   $('#randomize').hidden = view;
-  $('#scene-panel').hidden = !view;
+  // Gardé avant de remplacer le contenu du mode manuel, qui peut le contenir (il en sort du document).
+  const scenePanel = $('#scene-panel');
+  scenePanel.hidden = !view;
   scene.autocomplete.close();
   if (view) {
     scene.sync();
@@ -282,6 +284,7 @@ function showEditorUi() {
   $('.light summary').textContent = t(editor.usesLightDirection ? 'stage.light' : 'stage.exposure');
   photo.setContext(view ? viewPhoto : null);
   $('.tab[data-tab="manual"]').replaceChildren(panels[editor.type].el);
+  placeScenePanel(scenePanel);
   exportMenu.render();
   prompt.renderHistory();
   children.renderBanner();
@@ -431,11 +434,21 @@ nameInput.addEventListener('input', () => {
   children.renderBanner();
 });
 
-// Onglets Prompt / Réglages.
+/**
+ * Panneau « Dans la scène » des vues : il suit l'onglet affiché (en tête du mode manuel, ouvert par défaut ;
+ * sous le prompt, avant l'historique), pour qu'on ajoute et règle les objets d'une vue sans passer par le prompt.
+ */
+function placeScenePanel(panel = $('#scene-panel')) {
+  if (!$<HTMLElement>('.tab[data-tab="manual"]').hidden) $('.tab[data-tab="manual"]').prepend(panel);
+  else $('#history').before(panel);
+}
+
+// Onglets Mode manuel (par défaut) / Prompt.
 for (const btn of document.querySelectorAll<HTMLButtonElement>('.tabs button')) {
   btn.addEventListener('click', () => {
     for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('active', b === btn);
     for (const tab of document.querySelectorAll<HTMLElement>('.tab')) tab.hidden = tab.dataset.tab !== btn.dataset.tab;
+    placeScenePanel();
   });
 }
 
@@ -579,6 +592,12 @@ onLocaleChange(fillQualitySelect);
 
 const settingsMenu = new SettingsMenu($<HTMLButtonElement>('#settings-btn'), $('#settings-menu'), $('#theme'), $('#updates'));
 onLocaleChange(() => settingsMenu.render());
+// Version statique (site public sans compte) : mentions légales dans le menu Paramètres.
+if (__STATIC__) {
+  $('#legal-setting').hidden = false;
+  legalLinks();
+  onLocaleChange(legalLinks);
+}
 
 const folderPanel = new LibraryFolderPanel($('#library-folder'), toast, () => {
   library.refresh();

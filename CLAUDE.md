@@ -8,20 +8,28 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 
 - Types d'objets : planètes, étoiles, trous noirs, galaxies, astéroïdes, skyboxes (faits). Stations spatiales essayées
   le 2026-10-30 (formes simples assemblées : roue, modulaire, cylindre, flèche, sphère), **pas convaincantes pour
-  Hugo : abandonnées**, on reste sur les autres types (commit retiré : c9600dc).
+  Hugo : abandonnées** (commit retiré : c9600dc). **Vaisseaux** (prototype des 2026-11-28 et 29 : coque en mètres,
+  pièces glissées-déposées, matière procédurale) : **rendu pas convaincant pour Hugo, onglet retiré** le 2026-11-29 ;
+  le travail est gardé sur la branche locale `vaisseaux-prototype` (abaa4be, note `docs/notes/vaisseaux.md`
+  dedans), à reprendre peut-être plus tard.
 - Systèmes d'étoiles : une étoile peut avoir 1 ou 2 compagnons (étoiles ou trous noirs) en orbite, comme les lunes.
 - Lunes : les **lunes proches** font partie de la planète (demandé par Hugo pour donner l'échelle) : ajoutées une à une
   (5 au plus), chacune est une planète complète qu'on ouvre dans l'éditeur. Une lune lointaine peut aussi être une
   planète placée dans une **vue** (pas de type « lune »).
-- Chaque objet se crée ou s'édite **par prompt** (mode central) ou par **réglages manuels** (surtout pour retoucher).
+- Chaque objet se crée ou s'édite **par prompt** ou par **réglages manuels** ; le mode manuel est l'onglet ouvert par
+  défaut (demande d'Hugo du 2026-11-25), le prompt est le second onglet.
 - Les objets s'enregistrent et se nomment (bibliothèque).
 - **Vues** composées par prompt (« la skybox toto, et à droite la planète tata qui occupe une bonne partie de l'écran ») :
   faites. Si aucun objet nommé n'est donné, l'IA crée les objets puis la vue. Réglages manuels : position et taille de
   chaque élément, caméra et lumière.
 - Exports : images (PNG haute résolution) **et** environnements pour naviguer dans Blender ou Unreal (GLB, HDR, cubemaps).
 - Cible : navigateur desktop et mobile.
-- **À terme, un service en ligne avec des comptes** : chacun retrouve ses créations. À garder en tête dans chaque
-  choix d'architecture (voir « Service en ligne »).
+- **Site public = version statique sur GitHub Pages** (décision d'Hugo du 2026-12-03, pour ne pas payer un service
+  sans utilisateurs) : bibliothèque dans le navigateur, IA avec la clé du visiteur ou son Ollama, dépôt public.
+  Détails : [docs/notes/statique.md](docs/notes/statique.md).
+- **À terme, peut-être, un service en ligne avec des comptes** (fait puis arrêté le 2026-12-03, code gardé et testé
+  pour le redéployer si AstraViewer a du succès) : à garder en tête dans chaque choix d'architecture (voir « Service
+  en ligne »).
 
 ## Façon de travailler (préférences d'Hugo)
 
@@ -33,7 +41,9 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 - Dépôt : https://github.com/HugoHumbert/AstraViewer (branche `main`). Avant chaque push : vérifier qu'aucun secret ne
   fuit (clés, tokens, `.env`, chemins ou adresses personnels), que `npm run check` passe. Après le push, GitHub
   Actions (`.github/workflows/ci.yml`) refait types et tests unitaires, construit et essaie l'image Docker
-  (`scripts/docker-smoke.sh`), l'envoie au registre de Scaleway (hébergeur du service) si c'est main ; les tests de bout en bout (vrai GPU) restent locaux.
+  (`scripts/docker-smoke.sh`, plus envoyée à Scaleway sauf variable `PUSH_SERVICE_IMAGE`) et, sur main, publie la
+  version statique sur GitHub Pages ; les tests de bout en bout (vrai GPU) restent locaux. **Le dépôt est public** :
+  rien de personnel dans les fichiers ni les commits (adresse e-mail de GitHub `noreply`).
 - Le contenu de `library/` (objets enregistrés) n'est pas versionné.
 - **Notes détaillées par sujet dans [docs/notes/](docs/notes/)** (planètes, vues, ciel, service…) : ce fichier ne garde
   que l'essentiel et un renvoi. Avant de travailler sur un sujet, lire sa note (choix d'Hugo, essais refusés, pièges) ;
@@ -43,7 +53,7 @@ spatiaux : beaux, crédibles, navigables en 3D, dans un style à la fois réalis
 
 ```
 npm run dev        # interface http://localhost:5173 + API http://localhost:5174
-npm test           # tests unitaires (Vitest, tests/)
+npm test           # tests unitaires (Vitest, tests/) ; depuis PowerShell (sous Git Bash, « reading 'config' » : lettre du lecteur)
 npm run test:e2e   # bout en bout (Playwright, e2e/<thème>.spec.ts, aides dans e2e/helpers.ts) dans Edge avec le GPU
 npm run check      # TypeScript (aussi tests et scripts) + unitaires + bout en bout
 npm run app        # application de bureau (Electron) pour essayer ; npm run test:app la teste
@@ -55,6 +65,8 @@ npm run db:migrate    # applique supabase/migrations/ (SUPABASE_DB_URL) ; -- --d
 npm run test:supabase # essai contre le vrai projet Supabase d'essai (jamais dans npm test)
 npm run dev:code -- adresse@exemple.fr   # code de connexion sans e-mail (projet d'essai)
 npm run beta:invite -- adresse@exemple.fr [--note "…"] [--prod]   # bêta sur invitation (essai, ou production avec --prod) ; aussi beta:list, beta:revoke -- adresse, beta:requests [-- --invite-all] (demandes notées à la connexion), beta:dismiss -- adresse
+npm run dev:static    # version statique (sans serveur, GitHub Pages) ; build:static compile dans build/pages/
+npm run test:static   # bout en bout de la version statique (e2e-static/, compilée et servie sur :5176)
 npm run build:server  # serveur du service en un fichier (build/server/index.mjs) + build/dist/, pour l'image Docker
 gh workflow run deploy.yml [-f target=production]   # déploie sur Scaleway (essai par défaut) l'image du dernier commit de main (voir docs/notes/service.md)
 ```
@@ -242,7 +254,12 @@ Machine d'Hugo : Windows 11, RTX 5080 16 Go.
 - `-x ** 2` est une erreur de syntaxe JavaScript que TypeScript 7 ne signale pas : écrire `-(x ** 2)`.
 - Couleurs : les uniformes passent par `THREE.Color` (linéaire) ; les cibles sRGB encodent à l'écriture.
 
-## Service en ligne (en cours, demande d'Hugo du 2026-11-04)
+## Service en ligne (arrêté le 2026-12-03, code gardé ; demande d'Hugo du 2026-11-04)
+
+**Arrêté** pour ne pas payer sans utilisateurs : remplacé par la version statique (voir plus haut). Le code (comptes,
+IA fournie, quotas, image Docker, `deploy.yml`) reste et ses tests tournent toujours ; pour le relancer : projet
+Supabase, conteneur Scaleway, `PUSH_SERVICE_IMAGE`, mentions légales du service (historique Git). Ce qui suit
+décrit le service tel qu'il était.
 
 Produit principal à venir : service hébergé avec comptes, utilisable sur PC et mobile. L'application de bureau
 (winget) et l'auto-hébergement restent, avec leur bibliothèque locale séparée (plus tard : connecter le téléphone au
@@ -296,6 +313,7 @@ Guide : `docs/demo.md` ; notes : [docs/notes/demo.md](docs/notes/demo.md).
    · ~~mode démo~~ (invitations, file d'attente, quotas, tunnel)
 4. ~~Claude et ChatGPT comme fournisseurs d'IA~~ (Claude essayé avec une vraie clé, ChatGPT pas encore) ; ~~application de bureau~~ (installeur Windows, publié par GitHub Actions) ; script d'import
    Blender fidèle (matériaux, atmosphère)
-5. Comptes utilisateurs et hébergement (service en ligne) : ~~comptes~~ (connexion par code, bibliothèque Supabase) ;
+5. Site public en version statique sur GitHub Pages (2026-12-03) ; service en ligne arrêté, code gardé :
+   Comptes utilisateurs et hébergement (service en ligne) : ~~comptes~~ (connexion par code, bibliothèque Supabase) ;
    ~~IA fournie et quotas~~ ; mise en ligne ; bêta sur invitation ; puis interface mobile
-6. ~~Vaisseaux / stations spatiales~~ : ébauche de stations abandonnée (2026-10-30), pas au programme
+6. ~~Vaisseaux / stations spatiales~~ : stations abandonnées (2026-10-30) ; vaisseaux mis de côté (2026-11-29, branche locale `vaisseaux-prototype`)
