@@ -6,7 +6,7 @@ import { defaults } from '../shared/spec.ts';
 // Chaque cas a un critère vérifiable ; joué deux fois par modèle.
 const API = process.env.ASTRA_API ?? 'http://localhost:5174';
 const models = process.argv.slice(2);
-const RUNS = 2;
+const RUNS = Number(process.env.BENCH_RUNS) || 2;
 
 const hue = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -17,6 +17,8 @@ const hue = (hex: string) => {
 };
 const purple = (c: string) => { const h = hue(c); return h >= 250 && h <= 335; };
 const red = (c: string) => { const h = hue(c); return h >= 330 || (h >= 0 && h <= 25); };
+const green = (c: string) => { const h = hue(c); return h >= 75 && h <= 170; };
+const blue = (c: string) => { const h = hue(c); return h >= 180 && h <= 250; };
 
 type P = any;
 const dp = defaults(specs.planet) as P;
@@ -38,6 +40,9 @@ const cases = [
   gen('planet', 'planète désertique avec une atmosphère très fine', (p) => p.ocean.level <= 0.25 && p.atmosphere.density <= 0.6),
   gen('planet', 'ajoute des anneaux', (p) => p.rings.enabled && p.seed === dp.seed && p.kind === dp.kind && Math.abs(p.ocean.level - dp.ocean.level) < 0.05 && p.clouds.coverage === dp.clouds.coverage, dp),
   gen('planet', 'un peu plus de nuages', (p) => p.clouds.coverage > dp.clouds.coverage && p.clouds.coverage <= 0.8 && Math.abs(p.ocean.level - dp.ocean.level) < 0.05 && !p.rings.enabled, dp),
+  // Demande d'Hugo (2026-12-03) : plusieurs couleurs à changer à la fois sur la planète par défaut (avant la
+  // correction du contexte d'Ollama, prompt tronqué : presque rien ne changeait).
+  gen('planet', 'une planète avec une atmosphère verte, des océans verts, et des prairies bleues', (p) => green(p.atmosphere.color) && green(p.ocean.shallow) && green(p.ocean.deep) && blue(p.land.lowland), dp),
   gen('star', 'une naine rouge', (p) => p.temperature <= 4000),
   gen('star', 'une géante bleue', (p) => p.temperature >= 10000),
   gen('star', 'plus de taches solaires', (p) => p.surface.spots > ds.surface.spots && p.temperature === ds.temperature, ds),
@@ -82,7 +87,7 @@ for (const model of models) {
   await run(model, cases[7]);
   let pass = 0, total = 0, time = 0, errs = 0;
   const fails: string[] = [];
-  for (const c of cases) {
+  for (const c of cases.filter((k) => !process.env.BENCH_ONLY || k.prompt.includes(process.env.BENCH_ONLY))) {
     let n = 0;
     for (let i = 0; i < RUNS; i++) {
       const r = await run(model, c);

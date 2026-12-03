@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { createApp, MAX_THUMBNAIL } from '../server/app.ts';
 import { FileStore } from '../server/store.ts';
+import { OLLAMA_CONTEXT } from '../server/llm.ts';
 import { defaults } from '../shared/spec.ts';
 import { specs } from '../shared/registry.ts';
 import { VIEW_LIMITS } from '../shared/view.ts';
@@ -128,6 +129,12 @@ describe('génération par IA', () => {
       const sent = JSON.parse(fake.mock.calls[0][1]!.body as string);
       expect(sent.format.required).toEqual(['name', 'params', 'moons']);
       expect(sent.think).toBe(false);
+      // Contexte assez grand pour tout le prompt (≈ 3 caractères par jeton au pire) et la réponse (≈ 1500
+      // jetons) : sinon Ollama tronque en silence le début, c'est-à-dire les consignes.
+      // (Le schéma `format` contraint la sortie sans être lu comme du texte : mesuré, 6500 jetons pour 23 000 caractères de messages.)
+      const promptChars = sent.messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
+      expect(sent.options.num_ctx).toBe(OLLAMA_CONTEXT);
+      expect(promptChars / 3 + 1500).toBeLessThan(OLLAMA_CONTEXT);
     } finally {
       vi.unstubAllGlobals();
     }

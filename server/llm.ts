@@ -9,6 +9,14 @@ import { HISTORY_LENGTH, type GenerateRequest, type GenerateResponse, type LlmSt
 const env = globalThis.process?.env ?? {};
 const OLLAMA_URL = env.OLLAMA_URL ?? 'http://localhost:11434';
 const OLLAMA_DEFAULT_MODEL = env.OLLAMA_MODEL ?? 'qwen3:14b';
+/**
+ * Contexte demandé à Ollama (jetons lus + écrits). Sans lui, Ollama prend son défaut (4096) et **tronque en
+ * silence** un prompt plus long : celui d'une planète fait ≈ 6500 jetons (consignes, ~100 réglages décrits, fiche
+ * actuelle) et l'IA n'en lisait que 2050, sans la plupart des consignes (constaté le 2026-12-03 : « atmosphère
+ * verte, océans verts, prairies bleues » ne changeait presque rien). ≈ 2 Go de mémoire graphique de plus pour
+ * qwen3:8b. Vérifié par un test : la marge doit couvrir le plus long prompt et la réponse.
+ */
+export const OLLAMA_CONTEXT = Number(env.OLLAMA_NUM_CTX) || 16384;
 /** Modèle proposé à l'installation quand Ollama n'en a aucun (le seul que l'application installe). */
 export const RECOMMENDED_MODEL = { model: env.OLLAMA_RECOMMENDED ?? 'qwen3:8b', sizeGb: 5.2 };
 
@@ -220,7 +228,7 @@ async function ollamaChat(model: string, system: string, user: string, schema: o
       stream: false,
       think: false,
       format: schema,
-      options: { temperature },
+      options: { temperature, num_ctx: OLLAMA_CONTEXT },
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },

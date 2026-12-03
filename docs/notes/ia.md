@@ -31,7 +31,17 @@ Local indisponible → encart « L'IA locale n'est pas prête » (cause, Téléc
 ChatGPT » qui changent d'onglet) ; IA hébergée sans clé → champ de la clé à la place du prompt ; avec clé →
 état (« Clé enregistrée (…WXYZ) », Changer) et mention « facturé par … ». Premier lancement : Local si Ollama
 marche, sinon une IA hébergée déjà configurée. En démo, pas d'onglets.
-Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>`) (`scripts/bench-llm.ts`, 19 cas vérifiables × 2 ; le 2026-10-29, qwen3:8b et qwen3:14b 38/38 avec les deux demandes d'Hugo sur les vues). Le 2026-11-04 : claude-haiku-5-5 38/38 en 4,3 s, ≈ 0,0012 $ par prompt (≈ 8000 jetons lus, 850 écrits) ; claude-sonnet-5-5 36/38 en 3,8 s, ≈ 0,021 $ : **Haiku retenu pour le service en ligne**. Résultats
+**Contexte d'Ollama** (`OLLAMA_CONTEXT`, 16 384, `OLLAMA_NUM_CTX` pour changer) : sans `num_ctx`, Ollama prend 4096
+jetons et **tronque en silence le début** du prompt (les consignes). Constaté le 2026-12-03 (Hugo : « une planète avec
+une atmosphère verte, des océans verts, et des prairies bleues » ne changeait presque rien) : prompt de retouche d'une
+planète ≈ 6500 jetons, 2050 lus. Un test vérifie la marge (`tests/server.test.ts`). Même corrigé, cette demande
+à plusieurs couleurs reste ratée en local : qwen3:8b 0/5 (8,4 s), qwen3:14b 1/5 (13,3 s) ; le modèle réécrit
+les ~100 réglages (≈ 1000 jetons en sortie, d'où la lenteur) et en oublie. Essais sans suite le même jour : réglages
+facultatifs (le modèle ne renvoie que ce qui change : 1 à 5 s, mais l'ordre du schéma lui interdit de revenir à
+une rubrique précédente, il ne change que l'atmosphère) ; liste libre `{field, value}` (valeurs inventées,
+adresses web à la place de nombres).
+Banc d'essai des modèles : `npm run bench:llm -- <modèles>` (IA hébergées : `claude/<modèle>`, `openai/<modèle>` ;
+`BENCH_ONLY=<morceau du prompt>` pour un seul cas, `BENCH_RUNS=<n>` essais par cas) (`scripts/bench-llm.ts`, 20 cas vérifiables × 2 ; le 2026-12-03, après la correction du contexte, hors demande d'Hugo : qwen3:8b 37/38 en 4,4 s, qwen3:14b 38/38 en 6,9 s ; le 2026-10-29, qwen3:8b et qwen3:14b 38/38 avec les deux demandes d'Hugo sur les vues). Le 2026-11-04 : claude-haiku-5-5 38/38 en 4,3 s, ≈ 0,0012 $ par prompt (≈ 8000 jetons lus, 850 écrits) ; claude-sonnet-5-5 36/38 en 3,8 s, ≈ 0,021 $ : **Haiku retenu pour le service en ligne**. Résultats
 du 2026-10-27 sur RTX 5080 : qwen3:8b 34/34 en 4,0 s, qwen3:14b 34/34 en 5,9 s, gemma3:4b 29/34, qwen3:4b 26/34 (3 s ;
 échouent sur les retouches nuancées et les vues). **qwen3:8b est le modèle recommandé** (`RECOMMENDED_MODEL`, 5,2 Go) ;
 le modèle par défaut reste `OLLAMA_MODEL` s'il est installé, sinon le recommandé, sinon le premier trouvé.
