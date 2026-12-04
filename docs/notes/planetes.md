@@ -125,7 +125,9 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   rayons** (`moonRatio` = rayon de la lune / rayon de la planète, au plus 1) : agrandir la planète rapetisse ses
   lunes (demande d'Hugo) ; le curseur « Rayon (km) » d'une lune est le `radiusKm` de sa fiche, hors clé de cache des
   textures. Ancien champ `size` (rapport des diamètres = rapport des rayons) converti. `newMoon` : désert gris-beige
-  criblé de cratères, taille lunaire, au-delà des anneaux et des autres lunes, côtés alternés. `moonPlacement` :
+  criblé de cratères, taille lunaire, au-delà des anneaux et des autres lunes, côtés alternés. Au dé, la première
+  lune est 1,35 à 1,7 fois plus loin que `newMoon` ne la place (≈ 4 à 5 rayons au lieu de 3 : elle faisait à
+  l'étroit, signalé par Hugo le 2026-12-03 ; la caméra recule d'autant, la planète paraît plus petite). `moonPlacement` :
   orbite sur le plan de l'équateur (0° = à droite, 90° = derrière), jamais dans la planète. Ancien format (groupe de
   curseurs, éphémère) converti par `migrateMoonGroup`. Rendu : une `PlanetObject` par lune, enfant du groupe
   d'inclinaison, précalculée selon sa taille et **pas recalculée si sa fiche ne change pas** (`key`) ;

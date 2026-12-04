@@ -392,6 +392,16 @@ test('annuler / rétablir et avant / après : curseurs, prompts, dé', async ({ 
   await page.press('#prompt', 'Enter');
   await expect(page.locator('#history li')).toHaveCount(1);
   expect(await seed()).toBe(4242);
+  // Un clic sur le prompt de l'historique le remet dans le champ (relancé par Entrée, sans copier-coller).
+  await expect(page.locator('#prompt')).toHaveValue('');
+  await page.locator('#history .history-prompt').click();
+  await expect(page.locator('#prompt')).toHaveValue('plus grande');
+  await expect(page.locator('#prompt')).toBeFocused();
+  await page.fill('#prompt', '');
+  // Même chose par le bouton « Reprendre », visible sur chaque ligne.
+  await page.locator('#history .history-reuse').click();
+  await expect(page.locator('#prompt')).toHaveValue('plus grande');
+  await page.fill('#prompt', '');
   await blur();
   await page.keyboard.down('c');
   await expect(page.locator('#compare-badge')).toHaveText('Avant « plus grande »');

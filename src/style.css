@@ -657,13 +657,19 @@ select {
 }
 .hint { color: var(--muted); font-size: 12px; min-height: 1em; }
 #history { padding-left: 18px; margin: 0; display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
-#history li b { color: var(--text); font-weight: 500; }
+/* Prompt de l'historique : un clic le remet dans le champ (texte cliquable, pas l'allure d'un bouton). */
+#history .history-prompt {
+  all: unset; color: var(--text); font-weight: 500; cursor: pointer; overflow-wrap: anywhere;
+  border-radius: 3px;
+}
+#history .history-prompt:hover { text-decoration: underline; text-decoration-color: var(--muted); }
+#history .history-prompt:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #history li.err { color: var(--danger); }
 /* Prompt défait (Ctrl+Z) : barré, plus envoyé à l'IA. */
 #history li.undone { opacity: 0.6; }
-#history li.undone b { text-decoration: line-through; color: var(--muted); }
+#history li.undone .history-prompt { text-decoration: line-through; color: var(--muted); }
 #history .undone-tag { font-size: 12px; font-style: italic; }
-#history .history-back { margin-left: 6px; padding: 1px 6px; font-size: 12px; }
+#history .history-back, #history .history-reuse { margin-left: 6px; padding: 1px 6px; font-size: 12px; }
 
 .controls details { border-bottom: 1px solid var(--line); padding: 4px 0 8px; }
 .controls summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--accent-2); }

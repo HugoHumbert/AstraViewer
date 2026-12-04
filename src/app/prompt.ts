@@ -61,6 +61,14 @@ export class Prompt {
     });
   }
 
+  /** Un prompt de l'historique revient dans le champ, curseur à la fin. */
+  private reuse(prompt: string) {
+    this.input.value = prompt;
+    this.input.dispatchEvent(new Event('input'));
+    this.input.focus();
+    this.input.setSelectionRange(prompt.length, prompt.length);
+  }
+
   private pickSource(id: AiSourceId) {
     this.source = id;
     storage.set(SOURCE_KEY, id);
@@ -160,7 +168,14 @@ export class Prompt {
     for (const h of s.history) {
       const li = document.createElement('li');
       li.className = h.error ? 'err' : h.undone ? 'undone' : '';
-      li.append(Object.assign(document.createElement('b'), { textContent: h.prompt }), document.createElement('br'), h.result);
+      // Clic sur le prompt : il revient dans le champ, prêt à être relancé (Entrée) ou retouché (demande d'Hugo :
+      // ne plus le copier-coller à la main). Pas d'envoi direct : un clic par mégarde coûterait un appel.
+      const again = Object.assign(document.createElement('button'), { type: 'button', className: 'history-prompt', textContent: h.prompt, title: t('panel.reusePrompt') });
+      again.addEventListener('click', () => this.reuse(h.prompt));
+      // Bouton visible en plus du texte cliquable (Hugo ne voyait pas qu'on pouvait cliquer sur le texte).
+      const reuse = Object.assign(document.createElement('button'), { type: 'button', className: 'small history-reuse', textContent: t('panel.reuse'), title: t('panel.reusePrompt') });
+      reuse.addEventListener('click', () => this.reuse(h.prompt));
+      li.append(again, document.createElement('br'), h.result, reuse);
       if (h.undone) li.append(' ', Object.assign(document.createElement('span'), { className: 'undone-tag', textContent: t('undo.undoneTag') }));
       // Encore défaisable : on peut revenir à l'objet d'avant ce prompt (et ce qui a suivi), puis rétablir.
       else if (!h.error && this.app.undo.has(s, h)) {

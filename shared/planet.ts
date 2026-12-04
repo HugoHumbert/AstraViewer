@@ -282,6 +282,9 @@ planetSpec.extra = {
       const ratio = (i === 0 ? 0.1 + rand() * 0.2 : 0.04 + rand() * 0.12);
       const look = { style, radiusKm: Math.max(200, planet.radiusKm * ratio) };
       const moon = newMoon(planet, defaults(planetSpec) as unknown as PlanetParams, moonName(name, planet.moons.map((m) => m.name)), Math.floor(rand() * 100000), look);
+      // Plus d'écart que « Ajouter une lune » (3 rayons environ) : collée à la planète, la lune tirée au dé
+      // faisait à l'étroit (signalé par Hugo, 2026-12-03). Les suivantes se placent au-delà d'elle.
+      if (i === 0) moon.distance = +Math.min(15, moon.distance * (1.35 + rand() * 0.35)).toFixed(2);
       planet.moons.push(moon);
     }
     return planet.moons;

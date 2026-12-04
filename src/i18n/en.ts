@@ -282,6 +282,8 @@ export const en: Record<MessageKey, string> = {
   'panel.editing': 'Modifying with {model}…',
   'panel.result': '→ {name} ({secs} s)',
   'panel.running': 'A prompt is already running: wait for its result.',
+  'panel.reuse': '↻ Reuse',
+  'panel.reusePrompt': 'Reuse this prompt (Enter to run it again, or edit it first)',
   'panel.resultElsewhere': '“{name}” is ready in its tab.',
   'panel.resultDropped': 'Prompt result not applied: the object was replaced while waiting.',
 

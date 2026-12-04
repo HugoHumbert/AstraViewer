@@ -281,6 +281,8 @@ export const fr = {
   'panel.editing': 'Modification avec {model}…',
   'panel.result': '→ {name} ({secs} s)',
   'panel.running': 'Un prompt est déjà en cours : attends son résultat.',
+  'panel.reuse': '↻ Reprendre',
+  'panel.reusePrompt': 'Reprendre ce prompt (Entrée pour le relancer, ou retouche-le avant)',
   'panel.resultElsewhere': '« {name} » est prêt dans son onglet.',
   'panel.resultDropped': 'Résultat du prompt non appliqué : l’objet a été remplacé pendant l’attente.',
 

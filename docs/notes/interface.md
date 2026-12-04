@@ -21,6 +21,11 @@ Sorti de CLAUDE.md (2026-11-05) ; à tenir à jour comme lui, à lire avant de t
   vidée que si elle contient encore le prompt envoyé. Avant : résultat perdu alors que l'historique disait
   « réussi », texte tapé pour l'autre onglet effacé, « Nouveau » pendant l'attente écrasé par le résultat.
   Essai : `e2e/ia.spec.ts` (« prompt en attente »).
+- **Reprendre un prompt de l'historique** (demande d'Hugo du 2026-12-03 : ne plus le copier-coller) : un clic sur
+  son texte (`.history-prompt`, bouton à l'allure de texte, souligné au survol) ou sur le bouton « ↻ Reprendre »
+  (`.history-reuse`, à côté de « Revenir avant » : le texte seul ne se voyait pas, signalé par Hugo) le remet dans
+  le champ, curseur à la fin ; Entrée le relance, ou on le retouche. Pas d'envoi direct au clic : un clic par mégarde coûterait un
+  appel (IA payante). Essai : `e2e/interface.spec.ts` (« annuler / rétablir… »).
 - **Annuler / rétablir et avant / après** (demande d'Hugo du 2026-11-10 ; `src/app/undo.ts`, testé dans
   `tests/undo.test.ts` et `e2e/interface.spec.ts`). Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y (lettres selon la disposition du
   clavier ; dans une zone de texte, le navigateur les garde pour le texte) et boutons ↶ ↷ en haut à gauche de la
