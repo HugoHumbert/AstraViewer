@@ -12,7 +12,7 @@
   <div class="brand">Astra<span>Viewer</span></div>
   <nav><a href="#mentions">Mentions légales</a><a href="#confidentialite">Confidentialité</a><a href="en.html" hreflang="en">English</a></nav>
   <h1>Mentions légales et confidentialité</h1>
-  <p class="muted">Dernière mise à jour : 3 décembre 2026</p>
+  <p class="muted">Dernière mise à jour : 15 décembre 2026</p>
 
   <h2 id="mentions">Mentions légales</h2>
   <h3>Éditeur</h3>
@@ -23,35 +23,85 @@
     <a href="https://github.com">github.com</a></p>
   <h3>Service</h3>
   <p>AstraViewer est gratuit et fourni tel quel : il peut évoluer ou être interrompu. Vos créations sont rangées
-    dans votre navigateur : vider les données du site les efface. Exportez celles auxquelles vous tenez (menu
+    sur votre appareil (dans votre navigateur, ou dans votre dossier Documents avec l’application de bureau) :
+    vider les données du site ou supprimer ce dossier les efface. Exportez celles auxquelles vous tenez (menu
     Exporter).</p>
   <h3>Propriété</h3>
   <p>Vos créations vous appartiennent : vous êtes libre d’utiliser les objets et les images que vous créez et
     exportez. Le logiciel AstraViewer, son interface et ses textes restent la propriété de leur auteur.</p>
 
   <h2 id="confidentialite">Confidentialité</h2>
-  <p>AstraViewer n’a ni serveur ni compte : <strong>nous ne recevons et ne gardons aucune donnée vous
-    concernant</strong>. Pas de publicité, pas de mesure d’audience, pas de cookie.</p>
+  <p>Cette politique couvre le site AstraViewer (app.astraviewer.com) et l’application de bureau AstraViewer
+    (Windows, Linux). Ni l’un ni l’autre n’a de compte ni de serveur à nous : <strong>nous ne recevons, ne gardons,
+    ne vendons et ne partageons aucune donnée vous concernant</strong>. Pas de publicité, pas de mesure d’audience
+    ni de télémétrie, pas de cookie.</p>
 
-  <h3>Dans votre navigateur</h3>
+  <h3>Sur le site</h3>
   <p>Tout reste sur votre appareil, dans le stockage du site : vos créations (nom, réglages, vignette), vos
     préférences (langue, thème, qualité d’affichage…) et, si vous en saisissez, vos clés d’API Claude ou ChatGPT.
     Vous pouvez tout effacer à tout moment en supprimant les données du site dans votre navigateur.</p>
 
-  <h3>Prompts et IA</h3>
-  <p>Le mode manuel n’envoie rien. Un prompt part directement de votre navigateur vers l’IA que vous avez choisie,
-    avec les réglages de l’objet en cours, sans passer par nous :</p>
+  <h3 id="bureau">Dans l’application de bureau</h3>
+  <p>Tout reste sur votre ordinateur, dans des fichiers de votre compte d’utilisateur :</p>
+  <ul>
+    <li>vos créations, dans <code>Documents/AstraViewer/library</code> (ou le dossier choisi dans l’application) ;</li>
+    <li>vos clés d’API Claude ou ChatGPT, si vous en saisissez, dans <code>Documents/AstraViewer/.astra/keys.json</code> ;</li>
+    <li>vos préférences, dans le stockage du navigateur intégré à l’application ;</li>
+    <li>un journal technique (démarrage, mises à jour, erreurs ; ni prompt ni clé), dans
+      <code>%APPDATA%/AstraViewer/logs</code> sous Windows, remplacé dès qu’il atteint 1 Mo.</li>
+  </ul>
+  <p>Vous pouvez supprimer une création dans l’application, ou supprimer ces dossiers. Désinstaller l’application
+    laisse en place votre dossier <code>Documents/AstraViewer</code>, pour que vous gardiez vos créations :
+    supprimez-le à la main si vous voulez les effacer.</p>
+
+  <h3 id="ia">Prompts et IA</h3>
+  <p>Le mode manuel n’envoie rien. Un prompt part de votre navigateur ou de l’application directement vers l’IA que
+    vous avez choisie, avec le texte du prompt, les réglages de l’objet en cours et ses derniers prompts, sans
+    passer par nous :</p>
   <ul>
     <li><strong>IA locale (Ollama)</strong> : elle tourne sur votre ordinateur ; rien ne sort de chez vous.</li>
     <li><strong>Claude (Anthropic) ou ChatGPT (OpenAI)</strong> : avec votre propre clé, sous votre compte chez ce
-      fournisseur, selon ses conditions et sa politique de confidentialité. Chaque prompt vous est facturé par lui.</li>
+      fournisseur, selon ses conditions et sa politique de confidentialité, qui fixe aussi la durée de conservation
+      de vos prompts (<a href="https://www.anthropic.com/legal/privacy">Anthropic</a>,
+      <a href="https://openai.com/policies/privacy-policy/">OpenAI</a>). Chaque prompt vous est facturé par lui.</li>
   </ul>
 
-  <h3>Hébergement</h3>
+  <h3 id="cles">Clés d’API</h3>
+  <p>Vos clés d’API restent sur votre appareil. Elles ne sont envoyées qu’au fournisseur auquel elles appartiennent
+    (Anthropic ou OpenAI), par une connexion chiffrée (HTTPS), pour vérifier la clé quand vous la saisissez et avec
+    chaque prompt. Elles ne nous sont jamais envoyées, ni à personne d’autre. Sur le site, elles sont gardées dans
+    le stockage du navigateur ; dans l’application de bureau, dans le fichier indiqué plus haut, non chiffré mais
+    lisible seulement depuis votre compte d’utilisateur. Vous pouvez remplacer ou retirer une clé à tout moment ;
+    nous vous conseillons de fixer une limite de dépense dans votre compte chez le fournisseur.</p>
+
+  <h3 id="telechargements">Mises à jour et téléchargements</h3>
+  <ul>
+    <li><strong>Mises à jour</strong> : l’application de bureau cherche une nouvelle version au démarrage et la
+      télécharge depuis GitHub (<a href="https://github.com/HugoHumbert/AstraViewer-releases">AstraViewer-releases</a>),
+      qui voit votre adresse IP comme pour tout téléchargement. Rien vous concernant n’est envoyé avec la demande.</li>
+    <li><strong>Ollama</strong> : si vous cochez l’option dans l’installeur Windows, il télécharge l’installeur
+      d’Ollama depuis <a href="https://ollama.com">ollama.com</a>. Ollama est un programme distinct, avec sa propre
+      <a href="https://ollama.com/privacy">politique de confidentialité</a>.</li>
+    <li><strong>Modèles d’IA</strong> : quand vous téléchargez un modèle local depuis AstraViewer, il demande à votre
+      Ollama de le récupérer dans la bibliothèque d’Ollama (ollama.com).</li>
+  </ul>
+
+  <h3 id="conservation">Conservation, suppression et sécurité</h3>
+  <p>Nous ne gardons rien : il n’y a donc rien à effacer ni à perdre de notre côté. Vos données restent sur votre
+    appareil tant que vous les gardez, et vous les supprimez comme indiqué plus haut. Ce que vous envoyez à un
+    fournisseur d’IA est conservé selon la politique de ce fournisseur.</p>
+
+  <h3 id="tiers">Tiers</h3>
+  <p>Les seuls autres intervenants sont ceux que vous utilisez : Anthropic ou OpenAI si vous les choisissez, GitHub
+    (hébergement du site, téléchargements et mises à jour de l’application), Ollama (téléchargements de l’IA locale)
+    et Cloudflare (nom de domaine et adresse de contact). Nous n’avons aucun autre sous-traitant et ne partageons
+    rien avec personne.</p>
+
+  <h3>Hébergement du site</h3>
   <p>Comme tout hébergeur, GitHub reçoit l’adresse IP des visiteurs pour leur servir les pages et peut la garder
     dans ses journaux techniques, selon sa
     <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement">déclaration de
-    confidentialité</a>. Le nom de domaine et l’adresse de contact passent par Cloudflare.</p>
+    confidentialité</a>.</p>
 
   <h3>Vos droits</h3>
   <ul>

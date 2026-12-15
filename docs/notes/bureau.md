@@ -33,9 +33,10 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   après l'installation, une fenêtre PowerShell télécharge `OllamaSetup.exe` avec `curl.exe` puis lance l'installeur
   d'Ollama (en cas d'échec, la page de téléchargement). Le fichier `.nsh` est lu **avant** MUI2 : fonctions de la page
   dans la macro `customPageAfterChangeDir`. Mise à jour silencieuse : page non montrée, Ollama non réinstallé.
-- Dépôt du code **privé** : les versions vont dans le dépôt **public** `HugoHumbert/AstraViewer-releases` (installeurs,
-  `latest.yml` lu par les mises à jour ; aucun jeton dans l'application). Secret `RELEASES_TOKEN` du dépôt privé : jeton
-  « fine-grained » limité à ce dépôt public, Contents en lecture et écriture.
+- Les versions vont dans le dépôt **public** à part `HugoHumbert/AstraViewer-releases` (le code est public lui aussi
+  depuis le 2026-12-03, mais les applications installées lisent leurs mises à jour là : ne pas le déplacer ; installeurs,
+  `latest.yml` lu par les mises à jour ; aucun jeton dans l'application). Secret `RELEASES_TOKEN` du dépôt du code : jeton
+  « fine-grained » limité à ce dépôt public, Contents en lecture et écriture, **expire le 2027-10-28** (à renouveler avant).
 - Publication : `.github/workflows/release.yml` sur un tag `v*` (machine Windows de GitHub : `npm ci`, tag = version
   de `package.json`, TypeScript, unitaires, `npm run release` avec `RELEASES_TOKEN` ; ce dépôt-ci n'est que lu). La version est
   créée en **brouillon** avant electron-builder et publiée après : ses envois simultanés tentaient chacun de la créer
@@ -47,7 +48,10 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   `e464f30b-c6ca-54b8-8884-e981ce214886`, fixe car dérivée de l'appId), validée par `winget validate` ; installation
   silencieuse `/S` vérifiée (ni lancement ni Ollama). Soumise une fois à la main par Hugo (`wingetcreate submit`) ;
   ensuite l'étape « winget » du workflow propose chaque version (`wingetcreate update --submit`, secret
-  `WINGET_TOKEN`, jeton classique `public_repo` ; sautée sans lui). Smart App Control bloque quand même les
+  `WINGET_TOKEN`, jeton classique `public_repo` ; sautée sans lui). Le 2026-12-15, Microsoft a demandé une politique de confidentialité (règle 1.5.1 : stockage local, clés,
+  prompts envoyés aux IA, mises à jour et téléchargements) : section « Confidentialité » de `public/legal/` étendue à
+  l'application de bureau, `PrivacyUrl` dans les fiches de langue (`…/legal/en.html#privacy`, `fr.html#confidentialite`).
+  À tenir à jour si l'application envoie ou garde quelque chose de nouveau. Smart App Control bloque quand même les
   programmes non signés (seule la signature règle ce cas).
 - **Piège** : le terminal de VS Code (lui-même Electron) définit `ELECTRON_RUN_AS_NODE=1` ; Electron démarre alors
   comme Node. `build-app.ts run` et le test le retirent.

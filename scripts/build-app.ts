@@ -135,7 +135,7 @@ if (mode === 'prepare') {
         include: join(ROOT, 'desktop', 'installer.nsh'),
         artifactName: 'AstraViewer-Setup-${version}.${ext}',
       },
-      // Versions publiées dans un dépôt public à part : le code reste privé, mais chacun peut télécharger
+      // Versions publiées dans un dépôt public à part (les applications installées y lisent leurs mises à jour) : chacun peut télécharger
       // l'installeur et l'application installée peut vérifier ses mises à jour sans jeton.
       // Brouillon créé puis publié par le workflow de publication (voir .github/workflows/release.yml).
       publish: { provider: 'github', owner: 'HugoHumbert', repo: 'AstraViewer-releases', releaseType: 'draft' },

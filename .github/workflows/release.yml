@@ -1,6 +1,6 @@
 # Publication d'une version : `npm version minor` (ou patch / major) puis `git push --follow-tags`.
 # GitHub construit l'installeur Windows et les paquets Linux (.deb, AppImage) sur ses machines et les publie
-# dans le dépôt public HugoHumbert/AstraViewer-releases (le code, lui, reste privé) ;
+# dans le dépôt HugoHumbert/AstraViewer-releases (pages de téléchargement à part du code) ;
 # les applications installées se mettent à jour d'elles-mêmes depuis cette page.
 # Lancé à la main (onglet Actions, « Run workflow ») ou sur une branche essai-linux… : paquets Linux construits
 # et essayés seulement, rien n'est publié (fichiers téléchargeables dans les « artifacts » de l'exécution).
