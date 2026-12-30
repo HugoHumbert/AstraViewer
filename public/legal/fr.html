@@ -12,7 +12,7 @@
   <div class="brand">Astra<span>Viewer</span></div>
   <nav><a href="#mentions">Mentions légales</a><a href="#confidentialite">Confidentialité</a><a href="en.html" hreflang="en">English</a></nav>
   <h1>Mentions légales et confidentialité</h1>
-  <p class="muted">Dernière mise à jour : 15 décembre 2026</p>
+  <p class="muted">Dernière mise à jour : 30 décembre 2026</p>
 
   <h2 id="mentions">Mentions légales</h2>
   <h3>Éditeur</h3>
@@ -45,7 +45,7 @@
   <p>Tout reste sur votre ordinateur, dans des fichiers de votre compte d’utilisateur :</p>
   <ul>
     <li>vos créations, dans <code>Documents/AstraViewer/library</code> (ou le dossier choisi dans l’application) ;</li>
-    <li>vos clés d’API Claude ou ChatGPT, si vous en saisissez, dans <code>Documents/AstraViewer/.astra/keys.json</code> ;</li>
+    <li>vos clés d’API Claude ou ChatGPT, si vous en saisissez, chiffrées, dans <code>Documents/AstraViewer/.astra/keys.json</code> ;</li>
     <li>vos préférences, dans le stockage du navigateur intégré à l’application ;</li>
     <li>un journal technique (démarrage, mises à jour, erreurs ; ni prompt ni clé), dans
       <code>%APPDATA%/AstraViewer/logs</code> sous Windows, remplacé dès qu’il atteint 1 Mo.</li>
@@ -70,8 +70,11 @@
   <p>Vos clés d’API restent sur votre appareil. Elles ne sont envoyées qu’au fournisseur auquel elles appartiennent
     (Anthropic ou OpenAI), par une connexion chiffrée (HTTPS), pour vérifier la clé quand vous la saisissez et avec
     chaque prompt. Elles ne nous sont jamais envoyées, ni à personne d’autre. Sur le site, elles sont gardées dans
-    le stockage du navigateur ; dans l’application de bureau, dans le fichier indiqué plus haut, non chiffré mais
-    lisible seulement depuis votre compte d’utilisateur. Vous pouvez remplacer ou retirer une clé à tout moment ;
+    le stockage du navigateur ; dans l’application de bureau, elles sont chiffrées dans le fichier indiqué plus haut par
+    la protection du système : DPAPI sous Windows, qui les lie à votre compte Windows (un autre compte ou un autre
+    ordinateur ne peut pas les lire), et le trousseau du système sous Linux. Sur un Linux sans trousseau, les clés
+    restent en clair dans ce fichier, lisible seulement depuis votre compte d’utilisateur. Une clé que vous écrivez
+    vous-même dans un fichier <code>.env</code> reste telle que vous l’avez écrite. Vous pouvez remplacer ou retirer une clé à tout moment ;
     nous vous conseillons de fixer une limite de dépense dans votre compte chez le fournisseur.</p>
 
   <h3 id="telechargements">Mises à jour et téléchargements</h3>

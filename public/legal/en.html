@@ -12,7 +12,7 @@
   <div class="brand">Astra<span>Viewer</span></div>
   <nav><a href="#legal">Legal notice</a><a href="#privacy">Privacy</a><a href="fr.html" hreflang="fr">Français</a></nav>
   <h1>Legal notice and privacy</h1>
-  <p class="muted">Last updated: December 15, 2026</p>
+  <p class="muted">Last updated: December 30, 2026</p>
 
   <h2 id="legal">Legal notice</h2>
   <h3>Publisher</h3>
@@ -43,7 +43,7 @@
   <p>Everything stays on your computer, in files of your user account:</p>
   <ul>
     <li>your creations, in <code>Documents/AstraViewer/library</code> (or the folder you chose in the application);</li>
-    <li>your Claude or ChatGPT API keys, if you enter them, in <code>Documents/AstraViewer/.astra/keys.json</code>;</li>
+    <li>your Claude or ChatGPT API keys, if you enter them, encrypted, in <code>Documents/AstraViewer/.astra/keys.json</code>;</li>
     <li>your preferences, in the application’s own browser storage;</li>
     <li>a technical log (start-up, updates, errors; no prompts, no keys), in
       <code>%APPDATA%/AstraViewer/logs</code> on Windows, overwritten once it reaches 1 MB.</li>
@@ -69,7 +69,10 @@
   <p>Your API keys stay on your device. They are sent only to the provider they belong to (Anthropic or OpenAI),
     over an encrypted connection (HTTPS), to check the key when you enter it and with each prompt. They are never
     sent to us or to anyone else. On the website they are kept in the browser’s storage; in the desktop
-    application in the file named above, which is not encrypted but readable only from your user account. You can
+    application they are encrypted in the file named above with the operating system’s protection: DPAPI on
+    Windows, which ties them to your Windows user account (another account or another computer cannot read them),
+    and the system keyring on Linux. On a Linux system without a keyring, the keys stay unencrypted in that file,
+    readable only from your user account. A key you write yourself in a <code>.env</code> file stays as you wrote it. You can
     replace or remove a key at any time; we advise setting a spending limit in your provider account.</p>
 
   <h3 id="downloads">Updates and downloads</h3>

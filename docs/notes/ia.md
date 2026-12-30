@@ -6,7 +6,10 @@ IA : Ollama local (`OLLAMA_URL`, défaut http://localhost:11434 ; `OLLAMA_MODEL`
 aussi, meilleur mais plus lent). **IA hébergées, payantes** : Claude (`server/claude.ts`, kit `@anthropic-ai/sdk`) et
 ChatGPT (`server/openai.ts`, kit `openai`, API Responses), disponibles dès qu'une clé est connue : **saisie dans
 l'interface** (onglet Claude ou ChatGPT, `renderKeyForm` dans `src/ui/aiSource.ts` ; `PUT /api/settings/keys/:provider` la
-vérifie par la liste des modèles, gratuite, puis la garde dans `.astra/keys.json`, non versionné ; l'interface n'en
+vérifie par la liste des modèles, gratuite, puis la garde dans `.astra/keys.json`, non versionné, **chiffrée dans l'application de bureau** (`setKeyProtector`
+avec `safeStorage` d'Electron : DPAPI sous Windows, trousseau sous Linux, en clair sur un Linux sans trousseau ;
+exigé par winget, règle 1.5.4, 2026-12-30 ; ancien fichier en clair converti au chargement ; illisible = clé à
+ressaisir) ; l'interface n'en
 reçoit que les 4 derniers caractères) ou `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` dans `.env` (prioritaire, non
 modifiable depuis l'interface ; chargé par `server/env.ts`, importé en premier ; modèle `.env.example`).
 `server/aiKeys.ts` est le seul à lire les clés ; les tests pointent `ASTRA_KEYS_FILE` vers un dossier temporaire.

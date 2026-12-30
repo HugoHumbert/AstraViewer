@@ -73,7 +73,7 @@ gh workflow run deploy.yml [-f target=production]   # déploie sur Scaleway (ess
 
 IA : Ollama local (`OLLAMA_URL`, `OLLAMA_MODEL` ; **qwen3:8b recommandé**, `RECOMMENDED_MODEL`) ou IA hébergées payantes,
 Claude (`server/claude.ts`) et ChatGPT (`server/openai.ts`), dès qu'une clé est connue (saisie dans l'interface,
-gardée dans `.astra/keys.json`, ou `.env` prioritaire ; `server/aiKeys.ts` est le seul à les lire). `llmChat`
+gardée dans `.astra/keys.json`, chiffrée dans l'application de bureau, ou `.env` prioritaire ; `server/aiKeys.ts` est le seul à les lire). `llmChat`
 aiguille ; sortie structurée par schéma (`hostedSchema`), `sanitize` borne au retour. **Une seule source d'IA à la
 fois** (onglets Local / Claude / ChatGPT). **Jamais d'IA payante en démo.** Banc d'essai : `npm run bench:llm`.
 Détails (clés, modèles, effort, repli par outil, onglets, résultats des bancs) : [docs/notes/ia.md](docs/notes/ia.md).

@@ -51,7 +51,9 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   `WINGET_TOKEN`, jeton classique `public_repo` ; sautée sans lui). Le 2026-12-15, Microsoft a demandé une politique de confidentialité (règle 1.5.1 : stockage local, clés,
   prompts envoyés aux IA, mises à jour et téléchargements) : section « Confidentialité » de `public/legal/` étendue à
   l'application de bureau, `PrivacyUrl` dans les fiches de langue (`…/legal/en.html#privacy`, `fr.html#confidentialite`).
-  À tenir à jour si l'application envoie ou garde quelque chose de nouveau. Smart App Control bloque quand même les
+  À tenir à jour si l'application envoie ou garde quelque chose de nouveau. Le 2026-12-30, règle 1.5.4 : clés
+  d'API chiffrées sur le disque (`safeStorage`, branché dans `desktop/main.ts` ; voir [ia.md](ia.md)), à livrer dans
+  une nouvelle version, et la fiche winget à passer à cette version. Smart App Control bloque quand même les
   programmes non signés (seule la signature règle ce cas).
 - **Piège** : le terminal de VS Code (lui-même Electron) définit `ELECTRON_RUN_AS_NODE=1` ; Electron démarre alors
   comme Node. `build-app.ts run` et le test le retirent.

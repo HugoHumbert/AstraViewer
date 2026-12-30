@@ -8,7 +8,7 @@
  * - mises à jour depuis les versions publiées sur GitHub, installées à la fermeture ou sur demande ;
  * - pont avec la page (`preload.ts`) : thème de la fenêtre, mises à jour.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, safeStorage, shell } from 'electron';
 import type { Theme, UpdateState } from '../shared/desktop.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -204,6 +204,18 @@ async function main() {
   process.env.ASTRA_DIST = join(app.getAppPath(), 'dist');
   mkdirSync(process.env.ASTRA_LIBRARY, { recursive: true });
   await import('../server/env.ts');
+  // Clés d'API chiffrées sur le disque (exigé par winget, règle 1.5.4) : DPAPI sous Windows, trousseau du système
+  // sous Linux. Pas de chiffrement de façade : sous Linux sans trousseau, Electron se rabat sur un mot de passe
+  // fixe (`basic_text`), le fichier reste alors en clair (dit dans la politique de confidentialité).
+  const { setKeyProtector } = await import('../server/aiKeys.ts');
+  const linuxBasic = process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
+  if (safeStorage.isEncryptionAvailable() && !linuxBasic) {
+    setKeyProtector({
+      name: 'safeStorage',
+      encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+      decrypt: (cipher) => safeStorage.decryptString(Buffer.from(cipher, 'base64')),
+    });
+  } else console.error('Chiffrement des clés indisponible : clés d\'API gardées en clair.');
   const { createApp } = await import('../server/app.ts');
   const { FileStore } = await import('../server/store.ts');
   const { LibraryFolder, libraryRoot } = await import('../server/libraryFolder.ts');

@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,6 +22,8 @@ function env(home: string) {
     ASTRA_NO_UPDATE: '1',
   };
   delete e.ELECTRON_RUN_AS_NODE; // défini par le terminal de VS Code
+  delete e.ANTHROPIC_API_KEY;
+  delete e.OPENAI_API_KEY;
   return e;
 }
 
@@ -127,6 +129,30 @@ test('application de bureau : fermer avec des modifications non enregistrées po
     await closed; // « Quitter sans enregistrer » : l'application se ferme
   } finally {
     await app.close().catch(() => {});
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// Exigé par winget (règle 1.5.4) : clés d'API chiffrées sur le disque (safeStorage : DPAPI sous Windows).
+test('application de bureau : clés d\'API chiffrées, ancien fichier en clair converti', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'astra-app-'));
+  const keys = join(home, '.astra', 'keys.json');
+  mkdirSync(join(home, '.astra'), { recursive: true });
+  writeFileSync(keys, JSON.stringify({ claude: 'sk-ant-essai-chiffrement-1234' }));
+  const app = await electron.launch({ executablePath: EXE, args: launchArgs, env: env(home) });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => (window as unknown as { astra?: { state?: unknown } }).astra?.state, null, { timeout: 60_000 });
+    const info = await page.evaluate(() => fetch('/api/settings/keys').then((r) => r.json()));
+    expect(info.claude).toEqual({ source: 'app', hint: '…1234' });
+    const disk = readFileSync(keys, 'utf8');
+    expect(disk).not.toContain('sk-ant');
+    expect(JSON.parse(disk)).toMatchObject({ protected: 'safeStorage' });
+    // Retirer la clé l'enlève aussi du fichier.
+    await page.evaluate(() => fetch('/api/settings/keys/claude', { method: 'DELETE' }));
+    expect(JSON.parse(readFileSync(keys, 'utf8')).keys).toEqual({});
+  } finally {
+    await app.close();
     rmSync(home, { recursive: true, force: true });
   }
 });
