@@ -43,7 +43,7 @@ barre des tâches montre que l'application tourne ; fermer la fenêtre la quitte
   (422 « Published releases must have a valid tag », v0.1.0 restée sans installeur ni `latest.yml`). Version : `npm version minor`
   puis `git push --follow-tags`.
 - **winget** (`winget install HugoHumbert.AstraViewer`, pour éviter l'avertissement SmartScreen d'un installeur
-  téléchargé non signé ; diffusion sur Reddit visée par Hugo) : première fiche dans `packaging/winget/0.1.1/`
+  téléchargé non signé ; diffusion sur Reddit visée par Hugo) : fiche dans `packaging/winget/0.4.0/` (soumise en 0.1.1, passée en 0.4.0 le 2027-01-01 pour les clés chiffrées)
   (format 1.12.0, `nullsoft`, `Scope: user`, `ProductCode` = clé de désinstallation
   `e464f30b-c6ca-54b8-8884-e981ce214886`, fixe car dérivée de l'appId), validée par `winget validate` ; installation
   silencieuse `/S` vérifiée (ni lancement ni Ollama). Soumise une fois à la main par Hugo (`wingetcreate submit`) ;
